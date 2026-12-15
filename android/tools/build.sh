@@ -24,6 +24,10 @@ aapt package -f -m -J "$OUT/gen" -M AndroidManifest.xml -S res -A "$OUT/assets" 
 javac -nowarn -Xlint:-options -encoding UTF-8 -source 8 -target 8 -cp "$ANDROID_ALL" -d "$OUT/classes" \
   $(find "$OUT/gen" src -name '*.java')
 dalvik-exchange --dex --min-sdk-version=26 --output="$OUT/classes.dex" "$OUT/classes"
+if grep -q "LambdaMetafactory" "$OUT/classes.dex"; then
+  echo "ERROR: classes.dex contains invokedynamic/LambdaMetafactory which crashes on Android ART" >&2
+  exit 1
+fi
 (cd "$OUT" && zip -qj unsigned.apk classes.dex)
 zipalign -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 apksigner sign --ks "$KEYSTORE" --ks-pass pass:thehro-demo --key-pass pass:thehro-demo --min-sdk-version 29 \

@@ -98,11 +98,13 @@ public class MainActivity extends Activity {
   @Override protected void onStart() {
     super.onStart();
     if (Build.VERSION.SDK_INT >= 35) {
-      recordingCallback = state -> screenRecorded = state == android.view.WindowManager.SCREEN_RECORDING_STATE_VISIBLE;
+      recordingCallback = new Consumer<Integer>() {
+        @Override public void accept(Integer state) { screenRecorded = state == android.view.WindowManager.SCREEN_RECORDING_STATE_VISIBLE; }
+      };
       try {
         int now = getWindowManager().addScreenRecordingCallback(getMainExecutor(), recordingCallback);
         screenRecorded = now == android.view.WindowManager.SCREEN_RECORDING_STATE_VISIBLE;
-      } catch (SecurityException e) { recordingCallback = null; }
+      } catch (Throwable e) { recordingCallback = null; }
     }
     handler.post(tick);
   }
@@ -110,7 +112,7 @@ public class MainActivity extends Activity {
   @Override protected void onStop() {
     super.onStop();
     handler.removeCallbacks(tick);
-    if (Build.VERSION.SDK_INT >= 35 && recordingCallback != null) getWindowManager().removeScreenRecordingCallback(recordingCallback);
+    if (Build.VERSION.SDK_INT >= 35 && recordingCallback != null) { try { getWindowManager().removeScreenRecordingCallback(recordingCallback); } catch (Throwable ignored) { } }
     voice.stop();
   }
 
@@ -164,7 +166,7 @@ public class MainActivity extends Activity {
     if (h != null) {
       LinearLayout card = ui.card(c, Ui.AMBER);
       ui.text(card, "A payment of " + Upi.inr(h.optDouble("amount")) + " to " + h.optString("name") + " is on hold.", 19, Ui.INK, true);
-      ui.button(card, "Open it", Ui.INK, Ui.WHITE, v -> showHold());
+      ui.button(card, "Open it", Ui.INK, Ui.WHITE, new View.OnClickListener() { @Override public void onClick(View v) { showHold(); } });
     }
 
     LinearLayout live = ui.card(c, Ui.WHITE);
@@ -175,9 +177,9 @@ public class MainActivity extends Activity {
     liveMessage = ui.body(live, "", Ui.INK);
     updateLive();
 
-    ui.button(c, "Pay a UPI ID", Ui.INK, Ui.WHITE, v -> showManual());
+    ui.button(c, "Pay a UPI ID", Ui.INK, Ui.WHITE, new View.OnClickListener() { @Override public void onClick(View v) { showManual(); } });
     ui.body(c, "To pay a QR code, scan it with your camera or Google Lens and choose Thehro when the phone asks which app to open.", Ui.MUTED);
-    ui.button(c, "Check a message someone sent", Ui.WHITE, Ui.INK, v -> showMessage("", false));
+    ui.button(c, "Check a message someone sent", Ui.WHITE, Ui.INK, new View.OnClickListener() { @Override public void onClick(View v) { showMessage("", false); } });
 
     boolean screening = Signals.screeningOn(this);
     boolean phoneState = checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
@@ -186,18 +188,18 @@ public class MainActivity extends Activity {
       ui.text(setup, "Finish setting up", 17, Ui.INK, true);
       if (!screening) {
         ui.body(setup, "Let Thehro notice calls from numbers that are not in your contacts. It never blocks or records a call.", Ui.INK);
-        ui.button(setup, "Turn on call checking", Ui.WHITE, Ui.INK, v -> askScreeningRole());
+        ui.button(setup, "Turn on call checking", Ui.WHITE, Ui.INK, new View.OnClickListener() { @Override public void onClick(View v) { askScreeningRole(); } });
       }
       if (!phoneState) {
         ui.body(setup, "Let Thehro see when a call starts and ends, so the wait can start when you hang up.", Ui.INK);
-        ui.button(setup, "Allow call status", Ui.WHITE, Ui.INK, v -> requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE}, REQ_PHONE));
+        ui.button(setup, "Allow call status", Ui.WHITE, Ui.INK, new View.OnClickListener() { @Override public void onClick(View v) { requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE}, REQ_PHONE); } });
       }
       if (!store.paired()) {
         ui.body(setup, "Choose one person you trust who can release a held payment.", Ui.INK);
-        ui.button(setup, "Choose a trusted person", Ui.WHITE, Ui.INK, v -> showPair());
+        ui.button(setup, "Choose a trusted person", Ui.WHITE, Ui.INK, new View.OnClickListener() { @Override public void onClick(View v) { showPair(); } });
       }
     }
-    ui.button(c, "Settings", Ui.PAPER, Ui.MUTED, v -> showSettings());
+    ui.button(c, "Settings", Ui.PAPER, Ui.MUTED, new View.OnClickListener() { @Override public void onClick(View v) { showSettings(); } });
   }
 
   private void updateLive() {
@@ -244,7 +246,7 @@ public class MainActivity extends Activity {
     ui.h1(c, "Pay a UPI ID", Ui.INK);
     final EditText vpa = ui.field(c, "UPI ID or payment link", "name@bank", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
     final TextView err = ui.body(c, "", Ui.RED);
-    ui.button(c, "Next", Ui.INK, Ui.WHITE, v -> {
+    ui.button(c, "Next", Ui.INK, Ui.WHITE, new View.OnClickListener() { @Override public void onClick(View v) {
       String t = vpa.getText().toString().trim();
       Upi.Payee p = t.toLowerCase(Locale.ROOT).startsWith("upi:") ? Upi.parse(t) : null;
       if (p == null && Upi.isVpa(t)) {
@@ -253,8 +255,8 @@ public class MainActivity extends Activity {
       }
       if (p == null) { err.setText("That does not look like a UPI ID. It should look like name@bank."); return; }
       startPayment(p, false);
-    });
-    ui.button(c, "Back", Ui.PAPER, Ui.MUTED, v -> showHome());
+    } });
+    ui.button(c, "Back", Ui.PAPER, Ui.MUTED, new View.OnClickListener() { @Override public void onClick(View v) { showHome(); } });
   }
 
   private void startPayment(Upi.Payee p, boolean outside) {
@@ -269,12 +271,12 @@ public class MainActivity extends Activity {
     LinearLayout c = page(Ui.PAPER);
     ui.h1(c, "Are you paying, or receiving money?", Ui.INK);
     ui.body(c, "This QR code is from " + payee.name + " (" + payee.vpa + "), someone you have not paid before.", Ui.MUTED);
-    ui.button(c, "I am paying", Ui.INK, Ui.WHITE, v -> showAmount());
-    ui.button(c, "I am receiving money", Ui.WHITE, Ui.INK, v -> {
+    ui.button(c, "I am paying", Ui.INK, Ui.WHITE, new View.OnClickListener() { @Override public void onClick(View v) { showAmount(); } });
+    ui.button(c, "I am receiving money", Ui.WHITE, Ui.INK, new View.OnClickListener() { @Override public void onClick(View v) {
       Risk.Payment pay = new Risk.Payment(); pay.vpa = payee.vpa; pay.name = payee.name; pay.amount = amount; pay.intent = "receive";
       result = Risk.assess(pay, situation(null), store.history(), System.currentTimeMillis());
       showBlock();
-    });
+    } });
   }
 
   private void showAmount() {
@@ -284,14 +286,14 @@ public class MainActivity extends Activity {
     ui.body(c, "To " + payee.name + "\n" + payee.vpa, Ui.MUTED);
     final EditText amt = ui.field(c, "Amount in rupees", "0", amount > 0 ? String.valueOf(Math.round(amount)) : "", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
     final TextView err = ui.body(c, "", Ui.RED);
-    ui.button(c, "Continue", Ui.INK, Ui.WHITE, v -> {
+    ui.button(c, "Continue", Ui.INK, Ui.WHITE, new View.OnClickListener() { @Override public void onClick(View v) {
       double a;
       try { a = Double.parseDouble(amt.getText().toString().replaceAll("[^\\d.]", "")); } catch (NumberFormatException e) { a = 0; }
       if (a <= 0 || a > 100000) { err.setText("Enter an amount between 1 and 1,00,000."); return; }
       amount = a;
       runCheck();
-    });
-    ui.button(c, "Back", Ui.PAPER, Ui.MUTED, v -> showHome());
+    } });
+    ui.button(c, "Back", Ui.PAPER, Ui.MUTED, new View.OnClickListener() { @Override public void onClick(View v) { showHome(); } });
   }
 
   private void runCheck() {
@@ -316,11 +318,11 @@ public class MainActivity extends Activity {
     ui.body(c, Upi.inr(amount) + " to " + payee.name, Ui.INK);
     LinearLayout card = ui.card(c, Ui.WHITE);
     reasonsList(card, Ui.INK);
-    ui.button(c, "Hear this", Ui.WHITE, Ui.INK, v -> say(Voice.check(store.lang(), store.name(), amount)));
-    ui.button(c, "Cancel the payment", Ui.INK, Ui.WHITE, v -> showCancelled());
-    final Button anyway = ui.button(c, "Pay anyway (wait 5 seconds)", Ui.PAPER, Ui.MUTED, v -> handOff());
+    ui.button(c, "Hear this", Ui.WHITE, Ui.INK, new View.OnClickListener() { @Override public void onClick(View v) { say(Voice.check(store.lang(), store.name(), amount)); } });
+    ui.button(c, "Cancel the payment", Ui.INK, Ui.WHITE, new View.OnClickListener() { @Override public void onClick(View v) { showCancelled(); } });
+    final Button anyway = ui.button(c, "Pay anyway (wait 5 seconds)", Ui.PAPER, Ui.MUTED, new View.OnClickListener() { @Override public void onClick(View v) { handOff(); } });
     anyway.setEnabled(false);
-    handler.postDelayed(() -> { if ("check".equals(screen)) { anyway.setEnabled(true); anyway.setText("Pay anyway"); } }, 5000);
+    handler.postDelayed(new Runnable() { @Override public void run() { if ("check".equals(screen)) { anyway.setEnabled(true); anyway.setText("Pay anyway"); } } }, 5000);
     say(Voice.check(store.lang(), store.name(), amount));
   }
 
@@ -330,8 +332,8 @@ public class MainActivity extends Activity {
     ui.h1(c, "Stop. This would take money from you.", Ui.WHITE);
     reasonsList(c, Ui.WHITE);
     ui.body(c, "Nobody needs your PIN to send you money. Whoever asked you to scan this is trying to take money.", Ui.WHITE);
-    ui.button(c, "Hear this", Ui.RED, Ui.WHITE, v -> say(Voice.block(store.lang(), store.name())));
-    ui.button(c, "Close", Ui.WHITE, Ui.RED, v -> showCancelled());
+    ui.button(c, "Hear this", Ui.RED, Ui.WHITE, new View.OnClickListener() { @Override public void onClick(View v) { say(Voice.block(store.lang(), store.name())); } });
+    ui.button(c, "Close", Ui.WHITE, Ui.RED, new View.OnClickListener() { @Override public void onClick(View v) { showCancelled(); } });
     say(Voice.block(store.lang(), store.name()));
   }
 
@@ -373,29 +375,29 @@ public class MainActivity extends Activity {
     JSONArray reasons = h.optJSONArray("reasons");
     if (reasons != null) for (int i = 0; i < reasons.length(); i++) ui.body(why, "• " + reasons.optString(i), Ui.INK);
 
-    holdPay = ui.button(c, "Pay now", Ui.GREEN, Ui.WHITE, v -> releaseHold());
+    holdPay = ui.button(c, "Pay now", Ui.GREEN, Ui.WHITE, new View.OnClickListener() { @Override public void onClick(View v) { releaseHold(); } });
     holdPay.setVisibility(View.GONE);
-    ui.button(c, "Cancel this payment", Ui.INK, Ui.WHITE, v -> { store.saveHold(null); showCancelled(); });
-    ui.button(c, "Hear why", Ui.AMBER, Ui.INK, v -> {
+    ui.button(c, "Cancel this payment", Ui.INK, Ui.WHITE, new View.OnClickListener() { @Override public void onClick(View v) { store.saveHold(null); showCancelled(); } });
+    ui.button(c, "Hear why", Ui.AMBER, Ui.INK, new View.OnClickListener() { @Override public void onClick(View v) {
       Risk.Situation s = situation(null);
       String kind = Risk.suspiciousCallLive(s) ? s.callKind : "ended";
       say(Voice.hold(store.lang(), store.name(), h.optDouble("amount"), store.helperName(), h.optInt("minutes"), kind));
-    });
+    } });
     if (store.paired()) {
       final String helper = store.helperName();
-      ui.button(c, "Ask " + helper + " to check", Ui.AMBER, Ui.INK, v -> askHelper(h));
+      ui.button(c, "Ask " + helper + " to check", Ui.AMBER, Ui.INK, new View.OnClickListener() { @Override public void onClick(View v) { askHelper(h); } });
       final EditText code = ui.field(c, helper + "'s 6-digit code", "000000", "", InputType.TYPE_CLASS_NUMBER);
       final TextView codeErr = ui.body(c, "", Ui.RED);
-      ui.button(c, "Release with the code", Ui.AMBER, Ui.INK, v -> {
+      ui.button(c, "Release with the code", Ui.AMBER, Ui.INK, new View.OnClickListener() { @Override public void onClick(View v) {
         if (codeTries >= 5) { codeErr.setText("Too many wrong codes. Wait for the timer, or ask " + helper + " again."); return; }
         boolean ok = Release.check(store.helperSecret(), h.optString("id"), h.optString("vpa"), h.optDouble("amount"), code.getText().toString());
         if (ok) releaseHold();
         else { codeTries++; codeErr.setText("That code does not match this payment."); }
-      });
+      } });
     } else {
-      ui.button(c, "Choose a trusted person", Ui.AMBER, Ui.INK, v -> showPair());
+      ui.button(c, "Choose a trusted person", Ui.AMBER, Ui.INK, new View.OnClickListener() { @Override public void onClick(View v) { showPair(); } });
     }
-    ui.button(c, "Home", Ui.AMBER, Ui.MUTED, v -> showHome());
+    ui.button(c, "Home", Ui.AMBER, Ui.MUTED, new View.OnClickListener() { @Override public void onClick(View v) { showHome(); } });
     updateHold();
   }
 
@@ -507,7 +509,7 @@ public class MainActivity extends Activity {
     ui.h1(c, "No UPI app found", Ui.INK);
     ui.body(c, "Thehro passes the payment to your own UPI app, such as Google Pay, PhonePe, Paytm or BHIM. Install one, then try again.", Ui.INK);
     ui.body(c, link.toString(), Ui.MUTED);
-    ui.button(c, "Home", Ui.INK, Ui.WHITE, v -> showHome());
+    ui.button(c, "Home", Ui.INK, Ui.WHITE, new View.OnClickListener() { @Override public void onClick(View v) { showHome(); } });
   }
 
   @Override protected void onActivityResult(int req, int res, Intent data) {
@@ -529,13 +531,13 @@ public class MainActivity extends Activity {
     if (confirmed) {
       ui.h1(c, "Paid", Ui.GREEN);
       ui.body(c, "Your UPI app says " + Upi.inr(amount) + " went to " + payee.name + ".", Ui.INK);
-      ui.button(c, "Home", Ui.INK, Ui.WHITE, v -> showHome());
+      ui.button(c, "Home", Ui.INK, Ui.WHITE, new View.OnClickListener() { @Override public void onClick(View v) { showHome(); } });
       return;
     }
     ui.h1(c, "Did the payment go through?", Ui.INK);
     ui.body(c, Upi.inr(amount) + " to " + payee.name + ". Thehro remembers people you have paid, so they are not checked again.", Ui.MUTED);
-    ui.button(c, "Yes, it went through", Ui.INK, Ui.WHITE, v -> { store.addPayment(payee.vpa, payee.name, amount); showHome(); });
-    ui.button(c, "No", Ui.WHITE, Ui.INK, v -> showHome());
+    ui.button(c, "Yes, it went through", Ui.INK, Ui.WHITE, new View.OnClickListener() { @Override public void onClick(View v) { store.addPayment(payee.vpa, payee.name, amount); showHome(); } });
+    ui.button(c, "No", Ui.WHITE, Ui.INK, new View.OnClickListener() { @Override public void onClick(View v) { showHome(); } });
   }
 
   private void showCancelled() {
@@ -545,8 +547,8 @@ public class MainActivity extends Activity {
     ui.h1(c, "Payment cancelled", Ui.INK);
     ui.body(c, "No money left your account.", Ui.INK);
     ui.body(c, "If someone was pressuring you, call the cyber crime helpline on 1930 or report it at cybercrime.gov.in. If money has already gone, call within the first hour.", Ui.INK);
-    ui.button(c, "Call 1930", Ui.INK, Ui.WHITE, v -> startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:1930"))));
-    ui.button(c, "Home", Ui.WHITE, Ui.INK, v -> showHome());
+    ui.button(c, "Call 1930", Ui.INK, Ui.WHITE, new View.OnClickListener() { @Override public void onClick(View v) { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:1930"))); } });
+    ui.button(c, "Home", Ui.WHITE, Ui.INK, new View.OnClickListener() { @Override public void onClick(View v) { showHome(); } });
   }
 
   /* ---------------- Message check ---------------- */
@@ -578,7 +580,7 @@ public class MainActivity extends Activity {
     box.setMinLines(4);
     final TextView out = ui.text(c, "", 19, Ui.INK, true);
     final TextView detail = ui.body(c, "", Ui.INK);
-    View.OnClickListener check = v -> {
+    View.OnClickListener check = new View.OnClickListener() { @Override public void onClick(View v) {
       String t = box.getText().toString();
       if (t.trim().isEmpty()) { out.setText("Paste a message first."); return; }
       Classifier.Prediction p = model().predict(t);
@@ -589,9 +591,9 @@ public class MainActivity extends Activity {
       else { out.setText("Nothing here looks like a known scam script (" + pct + "%)."); out.setTextColor(Ui.GREEN); }
       detail.setText((p.top.isEmpty() ? "" : "Words that stood out: " + String.join(", ", p.top) + ".\n")
           + "For the next 24 hours, a payment from this phone takes this into account.");
-    };
+    } };
     ui.button(c, "Check", Ui.INK, Ui.WHITE, check);
-    ui.button(c, "Home", Ui.PAPER, Ui.MUTED, v -> showHome());
+    ui.button(c, "Home", Ui.PAPER, Ui.MUTED, new View.OnClickListener() { @Override public void onClick(View v) { showHome(); } });
     if (autoCheck && !text.trim().isEmpty()) check.onClick(null);
   }
 
@@ -606,7 +608,7 @@ public class MainActivity extends Activity {
     final EditText base = ui.field(c, "Thehro web page address", "https://...", store.baseUrl(), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
     ui.text(c, "Your trusted person opens the pairing link once, on their own phone. It works in any browser.", 15, Ui.MUTED, false);
     final TextView err = ui.body(c, "", Ui.RED);
-    ui.button(c, "Send the pairing link", Ui.INK, Ui.WHITE, v -> {
+    ui.button(c, "Send the pairing link", Ui.INK, Ui.WHITE, new View.OnClickListener() { @Override public void onClick(View v) {
       String n = name.getText().toString().trim();
       String b = base.getText().toString().trim();
       if (n.isEmpty()) { err.setText("Add their name."); return; }
@@ -621,8 +623,8 @@ public class MainActivity extends Activity {
       startActivity(Intent.createChooser(send, "Send to " + n));
       toast("Paired with " + n + " once they open the link.");
       showHome();
-    });
-    ui.button(c, "Back", Ui.PAPER, Ui.MUTED, v -> showHome());
+    } });
+    ui.button(c, "Back", Ui.PAPER, Ui.MUTED, new View.OnClickListener() { @Override public void onClick(View v) { showHome(); } });
   }
 
   /* ---------------- Settings ---------------- */
@@ -632,21 +634,21 @@ public class MainActivity extends Activity {
     LinearLayout c = page(Ui.PAPER);
     ui.h1(c, "Settings", Ui.INK);
     final EditText name = ui.field(c, "Your name, as Thehro says it", "Amma", store.name(), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-    ui.button(c, "Save name", Ui.WHITE, Ui.INK, v -> { store.p.edit().putString("name", name.getText().toString().trim().isEmpty() ? "Amma" : name.getText().toString().trim()).apply(); toast("Saved"); });
+    ui.button(c, "Save name", Ui.WHITE, Ui.INK, new View.OnClickListener() { @Override public void onClick(View v) { store.p.edit().putString("name", name.getText().toString().trim().isEmpty() ? "Amma" : name.getText().toString().trim()).apply(); toast("Saved"); } });
 
     ui.text(c, "Language for the voice", 16, Ui.MUTED, true);
     for (int i = 0; i < Voice.CODES.length; i++) {
       final String code = Voice.CODES[i];
       boolean on = code.equals(store.lang());
-      ui.button(c, (on ? "✓ " : "") + Voice.LABELS[i], on ? Ui.INK : Ui.WHITE, on ? Ui.WHITE : Ui.INK, v -> { store.p.edit().putString("lang", code).apply(); showSettings(); });
+      ui.button(c, (on ? "✓ " : "") + Voice.LABELS[i], on ? Ui.INK : Ui.WHITE, on ? Ui.WHITE : Ui.INK, new View.OnClickListener() { @Override public void onClick(View v) { store.p.edit().putString("lang", code).apply(); showSettings(); } });
     }
 
     ui.text(c, "For demos", 16, Ui.MUTED, true);
     final boolean fast = store.speed() > 1;
     ui.button(c, fast ? "✓ Demo speed: 30 minutes pass in 30 seconds" : "Demo speed: off", fast ? Ui.INK : Ui.WHITE, fast ? Ui.WHITE : Ui.INK,
-        v -> { store.p.edit().putInt("speed", fast ? 1 : 60).apply(); showSettings(); });
-    ui.button(c, "Fill sample payment history", Ui.WHITE, Ui.INK, v -> { store.fillSampleHistory(); toast("Added 4 everyday payments, including Ravi Kirana Store."); });
-    ui.button(c, "Clear the held payment", Ui.WHITE, Ui.INK, v -> { store.saveHold(null); toast("Cleared"); });
-    ui.button(c, "Home", Ui.PAPER, Ui.MUTED, v -> showHome());
+        new View.OnClickListener() { @Override public void onClick(View v) { store.p.edit().putInt("speed", fast ? 1 : 60).apply(); showSettings(); } });
+    ui.button(c, "Fill sample payment history", Ui.WHITE, Ui.INK, new View.OnClickListener() { @Override public void onClick(View v) { store.fillSampleHistory(); toast("Added 4 everyday payments, including Ravi Kirana Store."); } });
+    ui.button(c, "Clear the held payment", Ui.WHITE, Ui.INK, new View.OnClickListener() { @Override public void onClick(View v) { store.saveHold(null); toast("Cleared"); } });
+    ui.button(c, "Home", Ui.PAPER, Ui.MUTED, new View.OnClickListener() { @Override public void onClick(View v) { showHome(); } });
   }
 }

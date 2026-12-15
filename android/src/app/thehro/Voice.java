@@ -61,7 +61,9 @@ public final class Voice {
   private boolean ready;
 
   public Voice(Context c) {
-    tts = new TextToSpeech(c.getApplicationContext(), status -> ready = status == TextToSpeech.SUCCESS);
+    tts = new TextToSpeech(c.getApplicationContext(), new TextToSpeech.OnInitListener() {
+      @Override public void onInit(int status) { ready = status == TextToSpeech.SUCCESS; }
+    });
   }
 
   /** Returns null when speaking started, or a plain reason when it could not. */

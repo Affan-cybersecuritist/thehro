@@ -40,7 +40,7 @@ export function callMinutes(phone, now) {
 
 export function assess(payment, phone, history, now = Date.now()) {
   const reasons = [];
-  const add = (id, points, text) => reasons.push({ id, points, text });
+  const add = (id, points, text, meta) => reasons.push(meta ? { id, points, text, meta } : { id, points, text });
 
   if (payment.intent === 'receive') {
     return {
@@ -57,15 +57,15 @@ export function assess(payment, phone, history, now = Date.now()) {
 
   if (phone.call.kind === 'unknown') add('call-unknown', 30, 'You are on a call with a number that is not in your contacts.');
   if (phone.call.kind === 'internet') add('call-internet', 25, 'You are on a WhatsApp or other internet call.');
-  if (suspiciousCallLive(phone) && mins >= 10) add('call-long', 15, `The call has gone on for ${mins} minutes.`);
+  if (suspiciousCallLive(phone) && mins >= 10) add('call-long', 15, `The call has gone on for ${mins} minutes.`, { mins });
   if (suspiciousCallLive(phone) && mins >= 30) add('call-very-long', 10, 'Scam callers often keep people on the line for hours.');
 
   if (phone.screenRecorded) add('screen', 30, 'Your screen is being shared or recorded.');
-  if (phone.remoteApp) add('remote', 20, `${phone.remoteApp} is on this phone. It lets another person see and control your screen.`);
+  if (phone.remoteApp) add('remote', 20, `${phone.remoteApp} is on this phone. It lets another person see and control your screen.`, { remoteApp: phone.remoteApp });
 
   if (!known) add('new-payee', 15, 'You have never paid this UPI ID before.');
   if (usual > 0 && payment.amount >= usual * 3 && payment.amount >= 2000) {
-    add('big-amount', 15, `This is much more than you usually send (around ${formatINR(Math.round(usual))}).`);
+    add('big-amount', 15, `This is much more than you usually send (around ${formatINR(Math.round(usual))}).`, { usual: Math.round(usual) });
   }
   if (payment.amount >= 10000) add('over-10k', 10, 'It is above Rs 10,000, where most money is lost.');
 

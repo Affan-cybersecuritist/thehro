@@ -3,7 +3,8 @@ import { parseUpi, buildUpiLink, isVpa, showINR, formatINR } from './upi.js';
 import { newSecret, newRequestId, releaseCode, checkCode, encodePayload, decodePayload } from './release.js';
 import { train, predict } from './classifier.js';
 import { SCAM, NORMAL } from './messages.js';
-import { LANGS, holdScript, blockScript, checkScript, HOLD_HEADLINE, speak } from './voice.js';
+import { LANGS, holdScript, blockScript, checkScript, speak } from './voice.js';
+import { normalizeLang, t, screenTitle, holdTitleText, reasonText } from './i18n.js';
 import qrcode from '../vendor/qrcode.mjs';
 import { append, verify } from './record.js';
 
@@ -62,7 +63,10 @@ let lastPhase = null;
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE));
-    if (saved && saved.user) return saved;
+    if (saved && saved.user) {
+      saved.user.lang = normalizeLang(saved.user.lang);
+      return saved;
+    }
   } catch { /* first visit */ }
   return freshState();
 }
@@ -101,9 +105,13 @@ const icons = {
   tick: '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
 };
 
+const lang = () => normalizeLang(state.user.lang);
+let activeHelper = null;
+
 function langSwitch() {
-  return `<div class="lang" role="group" aria-label="Voice language">${Object.entries(LANGS)
-    .map(([k, v]) => `<button data-action="lang" data-lang="${k}" aria-pressed="${state.user.lang === k}">${v.label}</button>`)
+  const cur = lang();
+  return `<div class="lang" role="group" aria-label="${esc(t(cur, 'langGroupLabel'))}">${Object.entries(LANGS)
+    .map(([k, v]) => `<button type="button" data-action="lang" data-lang="${k}" aria-pressed="${cur === k}">${v.label}</button>`)
     .join('')}</div>`;
 }
 
@@ -111,23 +119,24 @@ function initials(name) {
   return name.replace(/\(.*?\)/g, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 }
 
-const back = (to = 'home', label = 'Back') => `<button class="back" data-action="${to}">${icons.chevron}${label}</button>`;
+const back = (to = 'home', label = t(lang(), 'back')) => `<button class="back" data-action="${to}">${icons.chevron}${esc(label)}</button>`;
 
 // The home screen's status card, like a scam-call alert: what Thehro can see right now.
 function watchState() {
+  const l = lang();
   const ph = state.phone;
   const live = suspiciousCallLive(ph);
-  const names = { unknown: 'a call from an unknown number', internet: 'a WhatsApp call', contact: 'a call with a saved contact' };
-  let cls = 'ok', title = 'Thehro is watching', text = 'No suspicious call right now. Payments to people you know go straight through.';
-  if (live) { cls = 'warn'; title = 'Suspicious call on now'; text = `You are on ${names[ph.call.kind]}. A new or large payment will wait until you hang up.`; }
-  else if (ph.call.kind === 'contact') text = `You are on ${names.contact}. That is fine. Pay as usual.`;
+  const names = { unknown: t(l, 'watchCallUnknown'), internet: t(l, 'watchCallInternet'), contact: t(l, 'watchCallContact') };
+  let cls = 'ok', title = t(l, 'watchOkTitle'), text = t(l, 'watchOkText');
+  if (live) { cls = 'warn'; title = t(l, 'watchWarnTitle'); text = t(l, 'watchWarnText', names[ph.call.kind]); }
+  else if (ph.call.kind === 'contact') text = t(l, 'watchContactText', names.contact);
   if (ph.screenRecorded || ph.remoteApp) {
     cls = 'warn';
-    if (!live) title = 'Check your screen';
-    text += ph.screenRecorded ? ' Your screen is being shared, so a caller may be watching.' : ` ${esc(ph.remoteApp)} can let someone control this phone.`;
+    if (!live) title = t(l, 'watchScreenTitle');
+    text += ph.screenRecorded ? t(l, 'watchScreenShared') : t(l, 'watchRemoteApp', esc(ph.remoteApp));
   }
-  const chip = ph.call.kind !== 'none' ? `<span class="live-chip ${live ? 'hot' : ''}"><i></i><span id="watch-timer">${mmss(Date.now() - ph.call.startedAt)}</span> on the call</span>` : '';
-  return { cls, html: `<span class="watch-icon">${cls === 'warn' ? icons.phone : icons.shield}</span><div class="watch-text"><b>${title}</b><span>${text}</span></div>${chip}` };
+  const chip = ph.call.kind !== 'none' ? `<span class="live-chip ${live ? 'hot' : ''}"><i></i><span id="watch-timer">${mmss(Date.now() - ph.call.startedAt)}</span></span>` : '';
+  return { cls, html: `<span class="watch-icon">${cls === 'warn' ? icons.phone : icons.shield}</span><div class="watch-text"><b>${esc(title)}</b><span>${text}</span></div>${chip}` };
 }
 function watchCard() {
   const w = watchState();
@@ -145,12 +154,13 @@ function refreshWatch() {
 
 // A bar from 0 to 100 with the two thresholds marked, filled to this payment's score.
 function riskMeter(score, level) {
+  const l = lang();
   const pct = Math.min(100, Math.max(0, score));
-  const words = { clear: 'Low risk', check: 'Some risk', hold: 'High risk', block: 'Blocked' };
-  return `<div class="meter lvl-${level}" role="img" aria-label="Risk score ${pct} out of 100: ${words[level]}">
-    <div class="meter-top"><b>${words[level]}</b><span>${pct} / 100</span></div>
+  const words = t(l, 'riskWords');
+  return `<div class="meter lvl-${level}" role="img" aria-label="${esc(t(l, 'riskAria', pct, words[level]))}">
+    <div class="meter-top"><b>${esc(words[level])}</b><span>${pct} / 100</span></div>
     <div class="meter-bar"><div class="meter-fill" style="--to:${pct}%"></div><i style="left:30%"></i><i style="left:60%"></i></div>
-    <div class="meter-scale"><span>Goes through</span><span>Check</span><span>Hold</span></div>
+    <div class="meter-scale"><span>${esc(t(l, 'scaleClear'))}</span><span>${esc(t(l, 'scaleCheck'))}</span><span>${esc(t(l, 'scaleHold'))}</span></div>
   </div>`;
 }
 
@@ -171,8 +181,6 @@ const CAPTIONS = {
   pair: "Pairing Priya's phone, so she can make release codes for Kamala's held payments.",
   helper: "Priya's phone. She sees the held payment and can make a 6-digit release code that only works for this payment.",
 };
-const TITLES = { login: 'Sign in', record: 'Tamper-proof record', home: 'Home', scan: 'Scan a QR', intent: 'Paying or receiving?', manual: 'Pay a UPI ID', amount: 'Amount', check: 'Take a look first',
-  hold: 'Payment on hold', block: 'Payment blocked', pay: 'Ready to pay', paid: 'Payment', cancelled: 'Cancelled', pair: 'Trusted person', helper: "Priya's phone" };
 const NAV = { home: 'home', scan: 'scan', intent: 'scan', manual: 'manual', amount: 'home', pair: 'pair', helper: 'pair' };
 
 function setCaption(key) {
@@ -180,12 +188,14 @@ function setCaption(key) {
   if (el) el.textContent = CAPTIONS[key] || CAPTIONS[key.split(':')[0]] || '';
 }
 
-// Top bar title, language buttons and the highlighted menu item follow the screen.
+// Top bar title, language buttons, sidebar/bottom-nav labels, and active menu follow the screen and language.
 function updateChrome(screen) {
-  const t = $('#appbar-title');
-  if (t) t.textContent = TITLES[screen] || 'Thehro';
+  const l = lang();
+  const titleEl = $('#appbar-title');
+  if (titleEl) titleEl.textContent = screenTitle(l, screen, state.helper.name);
   const tools = $('#appbar-tools');
   if (tools) tools.innerHTML = langSwitch();
+  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(l, el.dataset.i18n); });
   document.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('active', b.dataset.nav === NAV[screen]));
   const app = $('#app');
   if (app) app.dataset.screen = screen;
@@ -195,7 +205,6 @@ function updateChrome(screen) {
 // A real build would use a phone-auth service (for example Firebase Phone Auth, which also has test numbers).
 const DEMO_PHONE = '9876543210';
 const DEMO_CODE = '123456';
-const EVENT_LABEL = { held: 'Held during a call', released: 'Released', cancelled: 'Cancelled', blocked: 'Blocked receive-money QR' };
 let recordCheck = null;
 
 async function logEvent(event, src, note) {
@@ -206,83 +215,93 @@ async function logEvent(event, src, note) {
 
 const screens = {
   login() {
+    const cur = lang();
     const l = state.login || { step: 'number', phone: '' };
     const number = `<form class="stack" id="login-form">
-          <div class="field"><label for="login-phone">Mobile number</label><input id="login-phone" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="98765 43210" value="${esc(l.phone)}" required></div>
-          <p class="error" id="login-error" hidden>In demo mode only the test number works: 98765 43210.</p>
-          <button class="btn primary" type="submit">Send code</button>
-          <button class="btn quiet" type="button" data-action="fill-test">Fill in the test number</button>
+          <div class="field"><label for="login-phone">${esc(t(cur, 'mobileNumber'))}</label><input id="login-phone" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="98765 43210" value="${esc(l.phone)}" required></div>
+          <p class="error" id="login-error" hidden>${esc(t(cur, 'loginError'))}</p>
+          <button class="btn primary" type="submit">${esc(t(cur, 'sendCode'))}</button>
+          <button class="btn quiet" type="button" data-action="fill-test">${esc(t(cur, 'fillTestNumber'))}</button>
         </form>`;
     const code = `<form class="stack" id="otp-form">
-          <p>Code sent to +91 ${esc(l.phone.replace(/(\d{5})(\d{5})/, '$1 $2'))}. In demo mode the code is <b>123456</b>.</p>
-          <div class="field"><label for="otp">6-digit code</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" required></div>
-          <p class="error" id="otp-error" hidden>That code is wrong. In demo mode it is 123456.</p>
-          <button class="btn primary" type="submit">Verify and continue</button>
-          <button class="btn quiet" type="button" data-action="login-back">Change number</button>
+          <p>${t(cur, 'otpSent', esc(l.phone.replace(/(\d{5})(\d{5})/, '$1 $2')))}</p>
+          <div class="field"><label for="otp">${esc(t(cur, 'otpLabel'))}</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" required></div>
+          <p class="error" id="otp-error" hidden>${esc(t(cur, 'otpError'))}</p>
+          <button class="btn primary" type="submit">${esc(t(cur, 'verifyContinue'))}</button>
+          <button class="btn quiet" type="button" data-action="login-back">${esc(t(cur, 'changeNumber'))}</button>
         </form>`;
     return `<section class="screen sheet">
       <div class="sheet-card">
-        <span class="demo-badge">Demo mode</span>
-        <h1>Sign in with your mobile number</h1>
-        <p class="lede">No SMS is sent and no account is made. Use the test number 98765 43210 and the code 123456.</p>
+        <span class="demo-badge">${esc(t(cur, 'demoMode'))}</span>
+        <h1>${esc(t(cur, 'loginTitle'))}</h1>
+        <p class="lede">${esc(t(cur, 'loginLede'))}</p>
         ${l.step === 'code' ? code : number}
       </div>
     </section>`;
   },
 
   record() {
+    const l = lang();
+    const labels = t(l, 'recordEvents');
     const log = state.ledger || [];
-    const rows = log.slice().reverse().map((e) => `<li class="rec-row"><div><b>${esc(EVENT_LABEL[e.event] || e.event)}</b><span>${showINR(e.amount)} to ${esc(e.vpa)}${e.note ? `, ${esc(e.note)}` : ''}</span><small>${new Date(e.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</small></div><code title="${e.hash}">#${e.i + 1} ${e.hash.slice(0, 10)}</code></li>`).join('');
-    const msg = recordCheck ? `<p class="rec-check ${recordCheck.ok ? 'good' : 'bad'}" role="status">${esc(recordCheck.text)}</p>` : '';
+    const rows = log.slice().reverse().map((e) => `<li class="rec-row"><div><b>${esc(labels[e.event] || e.event)}</b><span>${esc(t(l, 'toPayee', showINR(e.amount), e.vpa))}${e.note ? `, ${esc(e.note)}` : ''}</span><small>${new Date(e.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</small></div><code title="${e.hash}">#${e.i + 1} ${e.hash.slice(0, 10)}</code></li>`).join('');
+    let msgText = '';
+    if (recordCheck) {
+      msgText = recordCheck.kind === 'match' ? t(l, 'recordMatch', recordCheck.n)
+        : recordCheck.kind === 'broken' ? t(l, 'recordBroken', recordCheck.n)
+        : t(l, 'recordTamperResult', recordCheck.was, recordCheck.now, recordCheck.badAt);
+    }
+    const msg = recordCheck ? `<p class="rec-check ${recordCheck.ok ? 'good' : 'bad'}" role="status">${esc(msgText)}</p>` : '';
     return `<section class="screen sheet">
       <div class="sheet-card">
         ${back()}
-        <h1>Tamper-proof record</h1>
-        <p class="lede">Every hold, release and cancel is saved here. Each entry carries a fingerprint (SHA-256) of the one before it, so if anyone edits an old entry, the check below shows exactly where.</p>
-        ${log.length ? `<ol class="rec-list">${rows}</ol>` : '<p>Nothing yet. A held, released or cancelled payment will show here.</p>'}
+        <h1>${esc(t(l, 'recordTitle'))}</h1>
+        <p class="lede">${esc(t(l, 'recordLede'))}</p>
+        ${log.length ? `<ol class="rec-list">${rows}</ol>` : `<p>${esc(t(l, 'recordEmpty'))}</p>`}
         ${msg}
         <div class="stack">
-          <button class="btn primary" data-action="verify-record"${log.length ? '' : ' disabled'}>Check the record</button>
-          <button class="btn quiet" data-action="tamper-record"${log.length ? '' : ' disabled'}>See what happens if someone edits it</button>
+          <button class="btn primary" data-action="verify-record"${log.length ? '' : ' disabled'}>${esc(t(l, 'recordCheckBtn'))}</button>
+          <button class="btn quiet" data-action="tamper-record"${log.length ? '' : ' disabled'}>${esc(t(l, 'recordTamperBtn'))}</button>
         </div>
       </div>
     </section>`;
   },
 
   home() {
+    const l = lang();
     const h = state.helper;
-    const pending = state.hold ? `<button class="pending" data-action="open-hold"><span class="pending-icon">${icons.pause}</span><span><b>${showINR(state.hold.amount)} to ${esc(state.hold.name)} is on hold</b><span>Open it to cancel, or see how long is left.</span></span>${icons.chevron}</button>` : '';
+    const pending = state.hold ? `<button class="pending" data-action="open-hold"><span class="pending-icon">${icons.pause}</span><span><b>${esc(t(l, 'pendingHoldTitle', showINR(state.hold.amount), state.hold.name))}</b><span>${esc(t(l, 'pendingHoldSub'))}</span></span>${icons.chevron}</button>` : '';
     return `<section class="screen home">
-      <div class="hello"><h1>Namaste, ${esc(state.user.name)}</h1><p class="lede">Pay the way you always do. Thehro steps in only when a call looks like a scam.</p></div>
+      <div class="hello"><h1>${esc(t(l, 'namaste', state.user.name))}</h1><p class="lede">${esc(t(l, 'homeSub'))}</p></div>
       ${watchCard()}
       ${nativeSetup()}
       ${pending}
-      <button class="rec-link" data-action="record">Tamper-proof record: ${(state.ledger || []).length} ${(state.ledger || []).length === 1 ? 'entry' : 'entries'}</button>
+      <button class="rec-link" data-action="record">${esc(t(l, 'recordLink', (state.ledger || []).length))}</button>
       <div class="home-grid">
         <div class="home-main">
           <div class="home-actions">
-            <button class="tile" data-action="scan"><span class="tile-icon">${icons.scan}</span><span><b>Scan a QR</b><small>A shop, a bill or a person</small></span></button>
-            <button class="tile" data-action="manual"><span class="tile-icon alt">${icons.id}</span><span><b>Pay a UPI ID</b><small>Type name@bank</small></span></button>
+            <button class="tile" data-action="scan"><span class="tile-icon">${icons.scan}</span><span><b>${esc(t(l, 'scanTileTitle'))}</b><small>${esc(t(l, 'scanTileSub'))}</small></span></button>
+            <button class="tile" data-action="manual"><span class="tile-icon alt">${icons.id}</span><span><b>${esc(t(l, 'manualTileTitle'))}</b><small>${esc(t(l, 'manualTileSub'))}</small></span></button>
           </div>
           <section class="panel">
-            <div class="panel-title"><h2>People you have paid</h2><span>Payments to them go straight through</span></div>
+            <div class="panel-title"><h2>${esc(t(l, 'peoplePaid'))}</h2><span>${esc(t(l, 'peoplePaidSub'))}</span></div>
             <div class="list">${state.history.slice(0, 5).map((p, i) => `
-              <button class="row" data-action="pay-known" data-vpa="${esc(p.vpa)}"><span class="avatar a${i % 4}" aria-hidden="true">${esc(initials(p.name))}</span><span class="who"><b>${esc(p.name)}</b><span>${esc(p.vpa)}</span></span><span class="last">Last ${showINR(p.amount)}</span></button>`).join('')}
+              <button class="row" data-action="pay-known" data-vpa="${esc(p.vpa)}"><span class="avatar a${i % 4}" aria-hidden="true">${esc(initials(p.name))}</span><span class="who"><b>${esc(p.name)}</b><span>${esc(p.vpa)}</span></span><span class="last">${esc(t(l, 'lastPaid', showINR(p.amount)))}</span></button>`).join('')}
             </div>
           </section>
         </div>
         <div class="home-side">
           <section class="panel helper-card">
-            <div class="helper-top"><div class="avatar big" aria-hidden="true">${esc(h.name[0])}</div><div><b>${esc(h.name)} can step in</b><span>Your ${esc(h.relation)}</span></div></div>
-            <p class="hint">If a payment is held, ${esc(h.name)} gets a message and can release it with a code, after talking to you.</p>
-            <button class="btn quiet" data-action="pair">Pair ${esc(h.name)}'s phone</button>
+            <div class="helper-top"><div class="avatar big" aria-hidden="true">${esc(h.name[0])}</div><div><b>${esc(t(l, 'helperCanStepIn', h.name))}</b><span>${esc(l === 'en' ? t(l, 'helperRelation', h.relation) : t(l, 'helperRelation'))}</span></div></div>
+            <p class="hint">${esc(t(l, 'helperCardHint', h.name))}</p>
+            <button class="btn quiet" data-action="pair">${esc(t(l, 'pairHelperPhone', h.name))}</button>
           </section>
           <section class="panel how">
-            <h2>How Thehro decides</h2>
+            <h2>${esc(t(l, 'howTitle'))}</h2>
             <ul>
-              <li><span class="how-icon">${icons.phone}</span><span>On a call with an unknown number or on WhatsApp? A new or large payment waits.</span></li>
-              <li><span class="how-icon">${icons.clock}</span><span>The wait starts only after you hang up. If they call back, it starts again.</span></li>
-              <li><span class="how-icon">${icons.key}</span><span>${esc(h.name)} can release it sooner with a code that works for that payment only.</span></li>
+              <li><span class="how-icon">${icons.phone}</span><span>${esc(t(l, 'how1'))}</span></li>
+              <li><span class="how-icon">${icons.clock}</span><span>${esc(t(l, 'how2'))}</span></li>
+              <li><span class="how-icon">${icons.key}</span><span>${esc(t(l, 'how3', h.name))}</span></li>
             </ul>
           </section>
         </div>
@@ -291,14 +310,16 @@ const screens = {
   },
 
   scan() {
+    const l = lang();
+    const notes = t(l, 'sampleNotes');
     return `<section class="screen scan">
-      <div class="screen-head">${back()}<h1>Scan a QR code</h1><p class="lede">Point the camera at the QR. Thehro looks at it before your UPI app opens.</p></div>
+      <div class="screen-head">${back()}<h1>${esc(t(l, 'scanTitle'))}</h1><p class="lede">${esc(t(l, 'scanSub'))}</p></div>
       <div class="scan-grid">
-        <div class="viewfinder" id="viewfinder"><span class="scanline" aria-hidden="true"></span><span id="cam-msg">Starting the camera</span></div>
+        <div class="viewfinder" id="viewfinder"><span class="scanline" aria-hidden="true"></span><span id="cam-msg">${esc(t(l, 'startingCamera'))}</span></div>
         <div>
-          <h2>Or try a sample QR</h2>
+          <h2>${esc(t(l, 'orSampleQr'))}</h2>
           <div class="samples">${SAMPLES.map((s, i) => `
-            <button class="sample" data-action="sample" data-i="${i}"><img src="${qrDataUrl(s.link, 2)}" alt=""><span><b>${esc(s.label)}</b><span class="hint">${esc(s.note)}</span></span>${icons.chevron}</button>`).join('')}
+            <button class="sample" data-action="sample" data-i="${i}"><img src="${qrDataUrl(s.link, 2)}" alt=""><span><b>${esc(s.label)}</b><span class="hint">${esc(notes[i] || s.note)}</span></span>${icons.chevron}</button>`).join('')}
           </div>
         </div>
       </div>
@@ -306,193 +327,210 @@ const screens = {
   },
 
   intent() {
+    const l = lang();
     const d = state.draft;
     return `<section class="screen sheet">
       <div class="sheet-card">
         ${back()}
         <span class="sheet-icon ask">${icons.question}</span>
-        <h1>Are you paying or receiving money?</h1>
-        <p class="lede">You scanned a code for <b>${esc(d.name)}</b>${d.amount ? ` with ${showINR(d.amount)} filled in` : ''}.</p>
+        <h1>${esc(t(l, 'intentTitle'))}</h1>
+        <p class="lede">${t(l, 'intentLede', esc(d.name), d.amount ? showINR(d.amount) : '')}</p>
         <div class="choice">
-          <button class="btn primary" data-action="intent" data-intent="pay">I am paying</button>
-          <button class="btn" data-action="intent" data-intent="receive">I am receiving money</button>
+          <button class="btn primary" data-action="intent" data-intent="pay">${esc(t(l, 'paying'))}</button>
+          <button class="btn" data-action="intent" data-intent="receive">${esc(t(l, 'receiving'))}</button>
         </div>
       </div>
     </section>`;
   },
 
   manual() {
+    const l = lang();
     return `<section class="screen sheet">
       <div class="sheet-card">
         ${back()}
-        <h1>Pay a UPI ID</h1>
+        <h1>${esc(t(l, 'manualTitle'))}</h1>
         <form class="stack" id="manual-form">
-          <div class="field"><label for="vpa">UPI ID</label><input id="vpa" name="vpa" autocomplete="off" inputmode="email" placeholder="name@bank" required></div>
-          <p class="error" id="manual-error" hidden>That does not look like a UPI ID. It should look like name@bank.</p>
-          <button class="btn primary" type="submit">Next</button>
+          <div class="field"><label for="vpa">${esc(t(l, 'upiIdLabel'))}</label><input id="vpa" name="vpa" autocomplete="off" inputmode="email" placeholder="${esc(t(l, 'upiPlaceholder'))}" required></div>
+          <p class="error" id="manual-error" hidden>${esc(t(l, 'manualError'))}</p>
+          <button class="btn primary" type="submit">${esc(t(l, 'next'))}</button>
         </form>
       </div>
     </section>`;
   },
 
   amount() {
+    const l = lang();
     const d = state.draft;
     return `<section class="screen sheet">
       <div class="sheet-card">
         ${back()}
         <div class="payee-head"><span class="avatar big a3" aria-hidden="true">${esc(initials(d.name))}</span><div><h1>${esc(d.name)}</h1><p class="payee">${esc(d.vpa)}</p></div></div>
         <form class="stack" id="amount-form">
-          <div class="field amount-field"><label for="amt">Amount</label><div class="amount-wrap"><span>₹</span><input id="amt" class="amount-input" inputmode="decimal" placeholder="0" value="${d.amount ? esc(d.amount) : ''}" required></div></div>
-          <p class="hint">Thehro checks what is happening on your phone before your UPI app opens.</p>
-          <button class="btn primary" type="submit">Check and pay</button>
+          <div class="field amount-field"><label for="amt">${esc(t(l, 'amountLabel'))}</label><div class="amount-wrap"><span>₹</span><input id="amt" class="amount-input" inputmode="decimal" placeholder="0" value="${d.amount ? esc(d.amount) : ''}" required></div></div>
+          <p class="hint">${esc(t(l, 'amountHint'))}</p>
+          <button class="btn primary" type="submit">${esc(t(l, 'checkAndPay'))}</button>
         </form>
       </div>
     </section>`;
   },
 
   check() {
+    const l = lang();
     const d = state.draft, r = state.result;
     return `<section class="screen sheet">
       <div class="sheet-card">
         ${back()}
         <span class="sheet-icon warn">${icons.alert}</span>
-        <h1>Take a look first</h1>
-        <p class="lede">${showINR(d.amount)} to ${esc(d.name)}</p>
+        <h1>${esc(t(l, 'checkTitle'))}</h1>
+        <p class="lede">${esc(t(l, 'toPayee', showINR(d.amount), d.name))}</p>
         ${riskMeter(r.score, r.level)}
-        <div class="reasons-box"><h2>What Thehro noticed</h2>${reasonList(r.reasons)}</div>
-        <button class="btn quiet" data-action="speak-check">${icons.speaker}Hear this</button>
+        <div class="reasons-box"><h2>${esc(t(l, 'whatNoticed'))}</h2>${reasonList(r.reasons)}</div>
+        <button class="btn quiet" data-action="speak-check">${icons.speaker}${esc(t(l, 'hearThis'))}</button>
+        <p class="hint" id="voice-msg" hidden></p>
         <div class="choice">
-          <button class="btn primary" data-action="cancel">Cancel payment</button>
-          <button class="btn wait" data-action="pay-anyway" id="pay-anyway" disabled><span class="wait-fill" aria-hidden="true"></span><span class="wait-label">Pay anyway (5)</span></button>
+          <button class="btn primary" data-action="cancel">${esc(t(l, 'cancelPayment'))}</button>
+          <button class="btn wait" data-action="pay-anyway" id="pay-anyway" disabled><span class="wait-fill" aria-hidden="true"></span><span class="wait-label">${esc(t(l, 'payAnywayCount', 5))}</span></button>
         </div>
       </div>
     </section>`;
   },
 
   hold() {
-    const hd = state.hold, h = state.helper, lang = state.user.lang;
+    const hd = state.hold, h = state.helper, l = lang();
     const st = holdStatus(hd, state.phone, Date.now(), state.speed);
     const ready = st.phase === 'ready';
-    const badge = st.phase === 'waiting-call' ? 'Call still on' : ready ? 'Wait over' : 'Cooling off';
-    const title = ready ? 'You can pay now.' : (st.phase === 'countdown' && lang === 'en') ? 'The call has ended. Take a few minutes.' : esc(HOLD_HEADLINE[lang]);
+    const badge = st.phase === 'waiting-call' ? t(l, 'badgeWaiting') : ready ? t(l, 'badgeReady') : t(l, 'badgeCountdown');
+    const title = ready ? t(l, 'holdReadyTitle') : st.phase === 'countdown' ? t(l, 'holdCountdownTitle') : holdTitleText(l);
     return `<section class="screen hold phase-${st.phase}">
       <div class="hold-grid">
         <div class="hold-hero">
-          <div class="hold-top">${back('home', 'Home')}<span class="hold-badge"><i></i>${badge}</span></div>
-          <p class="hold-title" lang="${LANGS[lang].tag}">${title}</p>
-          <p class="hold-sub">${ready ? 'The call ended a while ago. Pay only if you still want to.' : `${showINR(hd.amount)} to ${esc(hd.name)} is on hold. No money has left your account.`}</p>
+          <div class="hold-top">${back('home', t(l, 'home'))}<span class="hold-badge"><i></i>${esc(badge)}</span></div>
+          <p class="hold-title" lang="${LANGS[l].tag}">${esc(title)}</p>
+          <p class="hold-sub">${ready ? esc(t(l, 'holdReadySub')) : esc(t(l, 'holdSub', showINR(hd.amount), hd.name))}</p>
           <div class="timer" aria-live="off">
             <svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-track" cx="60" cy="60" r="52"/><circle class="ring-bar" id="ring-bar" cx="60" cy="60" r="52" style="stroke-dashoffset:${ringOffset(st)}"/></svg>
-            <div class="timer-inner"><span class="digits" id="clock-digits">${clockDigits(st)}</span><span class="timer-unit">${st.phase === 'waiting-call' ? 'on the call' : ready ? 'done' : 'left'}</span></div>
+            <div class="timer-inner"><span class="digits" id="clock-digits">${clockDigits(st)}</span><span class="timer-unit">${esc(st.phase === 'waiting-call' ? t(l, 'timerUnitCall') : ready ? t(l, 'timerUnitDone') : t(l, 'timerUnitLeft'))}</span></div>
           </div>
-          <p class="what" id="clock-what">${clockWhat(st)}</p>
+          <p class="what" id="clock-what">${esc(clockWhat(st))}</p>
           <div class="stack">
-            ${ready ? `<button class="btn go" data-action="release-timer">Continue to pay</button>` : ''}
-            <button class="btn primary" data-action="cancel">Cancel payment</button>
-            ${ready ? '' : `<button class="btn" data-action="ask-helper">Ask ${esc(h.name)} to check</button>`}
+            ${ready ? `<button class="btn go" data-action="release-timer">${esc(t(l, 'continueToPay'))}</button>` : ''}
+            <button class="btn primary" data-action="cancel">${esc(t(l, 'cancelPayment'))}</button>
+            ${ready ? '' : `<button class="btn" data-action="ask-helper">${esc(t(l, 'askHelper', h.name))}</button>`}
           </div>
         </div>
         <div class="hold-side">
           <div class="card">
-            <h2>Why Thehro stopped this</h2>
+            <h2>${esc(t(l, 'whyStopped'))}</h2>
             ${riskMeter(hd.score ?? hd.reasons.reduce((s, r) => s + r.points, 0), 'hold')}
             ${reasonList(hd.reasons)}
-            <button class="btn quiet hear" data-action="speak-hold">${icons.speaker}Hear why</button>
+            <button class="btn quiet hear" data-action="speak-hold">${icons.speaker}${esc(t(l, 'hearWhy'))}</button>
+            <p class="hint" id="voice-msg" hidden></p>
           </div>
           ${ready ? '' : `<form class="card stack" id="code-form">
-            <label for="code"><b>Got a code from ${esc(h.name)}?</b></label>
-            <div class="code-entry"><input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000" ${state.codeTries >= 3 ? 'disabled' : ''}><button class="btn primary" type="submit" ${state.codeTries >= 3 ? 'disabled' : ''}>Release</button></div>
-            <p class="error" id="code-error" ${state.codeTries ? '' : 'hidden'}>${state.codeTries >= 3 ? `Three wrong codes. Wait for the timer, or ask ${esc(h.name)} again.` : 'That code does not match this payment. Check it with ' + esc(h.name) + '.'}</p>
+            <label for="code"><b>${esc(t(l, 'gotCode', h.name))}</b></label>
+            <div class="code-entry"><input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000" ${state.codeTries >= 3 ? 'disabled' : ''}><button class="btn primary" type="submit" ${state.codeTries >= 3 ? 'disabled' : ''}>${esc(t(l, 'release'))}</button></div>
+            <p class="error" id="code-error" ${state.codeTries ? '' : 'hidden'}>${state.codeTries >= 3 ? esc(t(l, 'tooManyWrongCodes', h.name)) : esc(t(l, 'wrongCode', h.name))}</p>
           </form>`}
-          <button class="btn quiet demo-link" data-action="helper-demo">See ${esc(h.name)}'s phone (demo)</button>
+          <button class="btn quiet demo-link" data-action="helper-demo">${esc(t(l, 'seeHelperDemo', h.name))}</button>
         </div>
       </div>
     </section>`;
   },
 
   block() {
+    const l = lang();
     return `<section class="screen block">
       <div class="block-card">
         <span class="sheet-icon stop">${icons.stop}</span>
-        <h1>Stop. This QR code takes money from you.</h1>
-        <p class="hold-sub">Scanning a QR code can only send money from your account. Nobody needs your PIN to pay you. If a buyer says "scan to receive", it is a scam.</p>
-        <p class="block-who">${esc(state.draft.name)} (${esc(state.draft.vpa)}) asked for ${state.draft.amount ? showINR(state.draft.amount) : 'money'}.</p>
-        <button class="btn" data-action="speak-block">${icons.speaker}Hear this</button>
+        <h1>${esc(t(l, 'blockTitle'))}</h1>
+        <p class="hold-sub">${esc(t(l, 'blockSub'))}</p>
+        <p class="block-who">${esc(t(l, 'blockAsked', state.draft.name, state.draft.vpa, state.draft.amount ? showINR(state.draft.amount) : ''))}</p>
+        <button class="btn" data-action="speak-block">${icons.speaker}${esc(t(l, 'hearThis'))}</button>
+        <p class="small" id="voice-msg" style="color:inherit;opacity:.9" hidden></p>
         <div class="choice">
-          <button class="btn primary" data-action="cancel">Do not pay</button>
-          <button class="btn" data-action="intent" data-intent="pay">I made a mistake, I am paying</button>
+          <button class="btn primary" data-action="cancel">${esc(t(l, 'doNotPay'))}</button>
+          <button class="btn" data-action="intent" data-intent="pay">${esc(t(l, 'madeMistakePaying'))}</button>
         </div>
       </div>
     </section>`;
   },
 
   pay() {
+    const l = lang();
     const p = state.released;
     const link = buildUpiLink(p);
+    const viaText = p.via === 'helper' ? t(l, 'viaHelper', state.helper.name)
+      : p.via === 'timer' ? t(l, 'viaTimer')
+      : p.via === 'check' ? t(l, 'viaCheck')
+      : t(l, 'viaClear');
     return `<section class="screen sheet">
       <div class="sheet-card">
         ${back()}
         <span class="sheet-icon ok">${icons.shield}</span>
-        <h1>Ready to pay</h1>
+        <h1>${esc(t(l, 'readyToPay'))}</h1>
         <p class="amount-big">${showINR(p.amount)}</p><p class="payee">${esc(p.name)} · ${esc(p.vpa)}</p>
-        <p class="lede">${p.via === 'helper' ? `${esc(state.helper.name)} released this payment.` : p.via === 'timer' ? 'The hold ended after your call.' : p.via === 'check' ? 'You chose to pay after the check.' : 'Nothing on your phone looks like a scam right now.'} Your UPI app will open with these details. It asks for your PIN as usual.</p>
+        <p class="lede">${esc(viaText)} ${esc(t(l, 'upiAppNote'))}</p>
         <div class="stack">
-          <a class="btn go" href="${esc(link)}" data-action="opened-upi">Open my UPI app</a>
-          <p class="small">On a computer this link does nothing. On an Android phone it opens Google Pay, PhonePe, Paytm or BHIM.</p>
-          <button class="btn quiet" data-action="cancel">Cancel</button>
+          <a class="btn go" href="${esc(link)}" data-action="opened-upi">${esc(t(l, 'openUpiApp'))}</a>
+          <p class="small">${esc(t(l, 'desktopLinkNote'))}</p>
+          <button class="btn quiet" data-action="cancel">${esc(t(l, 'cancel'))}</button>
         </div>
       </div>
     </section>`;
   },
 
   paid() {
+    const l = lang();
     return `<section class="screen sheet done">
       <div class="sheet-card">
         <div class="mark">${icons.tick}</div>
-        <h1>Did the payment go through?</h1>
-        <p class="lede">Thehro will remember ${esc(state.released.name)}, so next time it will not ask.</p>
+        <h1>${esc(t(l, 'paidTitle'))}</h1>
+        <p class="lede">${esc(t(l, 'paidLede', state.released.name))}</p>
         <div class="choice">
-          <button class="btn primary" data-action="paid-yes">Yes, it went through</button>
-          <button class="btn" data-action="home">No, I did not pay</button>
+          <button class="btn primary" data-action="paid-yes">${esc(t(l, 'paidYes'))}</button>
+          <button class="btn" data-action="home">${esc(t(l, 'paidNo'))}</button>
         </div>
       </div>
     </section>`;
   },
 
   cancelled() {
+    const l = lang();
     return `<section class="screen sheet done">
       <div class="sheet-card">
         <div class="mark neutral">${icons.tick}</div>
-        <h1>Payment cancelled</h1>
-        <p class="lede">No money left your account.</p>
+        <h1>${esc(t(l, 'cancelledTitle'))}</h1>
+        <p class="lede">${esc(t(l, 'cancelledLede'))}</p>
         <div class="helpline">
-          <h2>Already sent money to a caller?</h2>
-          <p>Call <a href="tel:1930">1930</a>, the national cyber crime helpline, straight away, or report it at cybercrime.gov.in. The sooner you report, the better the chance the bank can stop the money.</p>
+          <h2>${esc(t(l, 'helplineTitle'))}</h2>
+          <p>${t(l, 'helplineHtml')}</p>
         </div>
-        <button class="btn primary" data-action="home">Done</button>
+        <button class="btn primary" data-action="home">${esc(t(l, 'done'))}</button>
       </div>
     </section>`;
   },
 
   pair() {
+    const l = lang();
     const h = state.helper;
     const link = `${baseUrl()}#pair=${encodePayload({ s: h.secret, n: state.user.name })}`;
     return `<section class="screen sheet">
       <div class="sheet-card pair-card">
         <div>
           ${back()}
-          <h1>Pair ${esc(h.name)}'s phone</h1>
-          <p class="lede">Open the camera on ${esc(h.name)}'s phone and scan this code. That phone keeps a copy of a secret key. Release codes are made from that key, so only that phone can make them. Nothing goes to a server.</p>
-          <p class="small">Do this once, sitting together. Anyone who sees this code could make release codes, so do not share a photo of it.</p>
+          <h1>${esc(t(l, 'pairHelperPhone', h.name))}</h1>
+          <p class="lede">${esc(t(l, 'pairLede', h.name))}</p>
+          <p class="small">${esc(t(l, 'pairWarn'))}</p>
         </div>
-        <div class="qr-box"><img src="${qrDataUrl(link, 4)}" alt="Pairing QR code"></div>
+        <div class="qr-box"><img src="${qrDataUrl(link, 4)}" alt="${esc(t(l, 'pairAlt'))}"></div>
       </div>
     </section>`;
   },
 };
 
 function reasonList(reasons) {
-  return `<ul class="reasons">${reasons.map((r) => `<li><span class="pts">+${r.points}</span><span>${esc(r.text)}</span></li>`).join('')}</ul>`;
+  const l = lang();
+  return `<ul class="reasons">${reasons.map((r) => `<li><span class="pts">+${r.points}</span><span>${esc(reasonText(r, l))}</span></li>`).join('')}</ul>`;
 }
 
 // The ring around the clock: full while the call is on, emptying as the wait runs down.
@@ -508,42 +546,49 @@ function clockDigits(st) {
   return mmss(st.remainingMs);
 }
 function clockWhat(st) {
+  const l = lang();
   if (st.phase === 'waiting-call') {
-    const kind = state.phone.call.kind === 'internet' ? 'WhatsApp call' : 'call with an unknown number';
-    return `You are still on this ${kind}. The ${state.hold.minutes}-minute wait starts when you hang up.`;
+    const kind = state.phone.call.kind === 'internet' ? t(l, 'callKindInternet') : t(l, 'callKindUnknown');
+    return t(l, 'clockWaiting', kind, state.hold.minutes);
   }
-  if (st.phase === 'countdown') return `If they call again, the wait starts over.${state.speed > 1 ? ' (Demo speed.)' : ''}`;
-  return 'The wait is over.';
+  if (st.phase === 'countdown') return t(l, 'clockCountdown', state.speed > 1);
+  return t(l, 'clockReady');
 }
 
 /* ---------- The trusted person's phone ---------- */
 
 async function renderHelper(req, secret, elderName, demo) {
+  activeHelper = { req, secret, elderName, demo };
   const phone = $('#phone');
+  const l = lang();
+  phone.lang = LANGS[l].tag;
   const ok = Boolean(secret);
   setCaption('helper');
   phone.scrollTop = 0;
   window.scrollTo(0, 0);
   updateChrome('helper');
+  const callKind = req.callKind === 'internet' ? t(l, 'callKindInternet') : t(l, 'callKindUnknown');
+  const whose = demo ? state.helper.name : t(l, 'helperYour');
+  const pairedText = ok ? t(l, 'helperPairedSuffix', esc(elderName)) : t(l, 'helperNotPairedSuffix');
   phone.innerHTML = `<section class="screen helper">
-    <div class="helper-banner">${demo ? `<button class="back" data-action="open-hold">${icons.chevron}Back to Kamala's phone</button>` : ''}<span>You are looking at ${demo ? 'Priya' : 'your'}'s phone${ok ? `, paired with ${esc(elderName)}` : ', not paired'}</span></div>
+    <div class="helper-banner">${demo ? `<button class="back" data-action="open-hold">${icons.chevron}${esc(t(l, 'helperBack', elderName))}</button>` : ''}<span>${esc(t(l, 'helperViewing', whose, pairedText))}</span></div>
     <div class="helper-grid">
       <div class="card">
         <span class="sheet-icon warn">${icons.pause}</span>
-        <h1>${esc(elderName)}'s phone stopped a payment</h1>
+        <h1>${esc(t(l, 'helperStopped', elderName))}</h1>
         <div class="facts">
-          <div class="fact"><span>Amount</span><b>${showINR(req.amount)}</b></div>
-          <div class="fact"><span>To</span><b>${esc(req.name)}<br>${esc(req.vpa)}</b></div>
-          <div class="fact"><span>During</span><b>${req.callMins ? `a ${esc(req.callMins)}-minute ${req.callKind === 'internet' ? 'WhatsApp call' : 'call from an unknown number'}` : 'no call'}</b></div>
-          <div class="fact"><span>Paid before?</span><b>${req.newPayee ? 'Never' : 'Yes'}</b></div>
+          <div class="fact"><span>${esc(t(l, 'helperAmount'))}</span><b>${showINR(req.amount)}</b></div>
+          <div class="fact"><span>${esc(t(l, 'helperTo'))}</span><b>${esc(req.name)}<br>${esc(req.vpa)}</b></div>
+          <div class="fact"><span>${esc(t(l, 'helperDuring'))}</span><b>${req.callMins ? esc(t(l, 'helperDuringCall', req.callMins, callKind)) : esc(t(l, 'helperDuringNone'))}</b></div>
+          <div class="fact"><span>${esc(t(l, 'helperPaidBefore'))}</span><b>${req.newPayee ? esc(t(l, 'helperNever')) : esc(t(l, 'helperYes'))}</b></div>
         </div>
       </div>
       <div class="card stack">
-        <p><b>Call ${esc(elderName)} before you do anything.</b> If someone told ${esc(elderName)} to send this money on a call, it is almost certainly a scam. Police and banks never ask for money on a call.</p>
-        ${ok ? `<label class="check big"><input type="checkbox" id="spoke"> I spoke to ${esc(elderName)} and I know who this money is for</label>
-        <button class="btn primary" id="show-code" disabled>Show release code</button>
-        <div id="code-slot"></div>` : `<p class="error">This phone is not paired with ${esc(elderName)}'s Thehro, so it cannot make a release code.</p>`}
-        <button class="btn quiet" id="tell-cancel">Ask ${esc(elderName)} to cancel</button>
+        <p>${t(l, 'helperWarnHtml', esc(elderName))}</p>
+        ${ok ? `<label class="check big"><input type="checkbox" id="spoke"> ${esc(t(l, 'helperSpoke', elderName))}</label>
+        <button class="btn primary" id="show-code" disabled>${esc(t(l, 'helperShowCode'))}</button>
+        <div id="code-slot"></div>` : `<p class="error">${esc(t(l, 'helperCannotMake', elderName))}</p>`}
+        <button class="btn quiet" id="tell-cancel">${esc(t(l, 'helperAskCancel', elderName))}</button>
       </div>
     </div>
   </section>`;
@@ -552,11 +597,11 @@ async function renderHelper(req, secret, elderName, demo) {
     spoke.addEventListener('change', () => { $('#show-code').disabled = !spoke.checked; });
     $('#show-code').addEventListener('click', async () => {
       const code = await releaseCode(secret, req);
-      $('#code-slot').innerHTML = `<p class="release-code" aria-label="Release code">${code.slice(0, 3)} ${code.slice(3)}</p><p class="hint">Read this out to ${esc(elderName)} yourself. It works only for this payment.</p>`;
+      $('#code-slot').innerHTML = `<p class="release-code" aria-label="Release code">${code.slice(0, 3)} ${code.slice(3)}</p><p class="hint">${esc(t(l, 'helperCodeHint', elderName))}</p>`;
     });
   }
   $('#tell-cancel').addEventListener('click', () => {
-    $('#tell-cancel').textContent = `Tell ${elderName} on the phone: "Press Cancel payment."`;
+    $('#tell-cancel').textContent = t(l, 'helperTellCancel', elderName);
   });
 }
 
@@ -573,8 +618,10 @@ document.addEventListener('mouseup', () => {
 
 function render() {
   stopCamera();
+  activeHelper = null;
   if (!state.signedIn) state.screen = 'login';
   const phone = $('#phone');
+  phone.lang = LANGS[lang()].tag;
   phone.innerHTML = screens[state.screen]();
   updateChrome(state.screen);
   lastPhase = state.hold ? holdStatus(state.hold, state.phone, Date.now(), state.speed).phase : null;
@@ -584,7 +631,7 @@ function render() {
   save();
 }
 
-function go(screen) { state.screen = screen; render(); window.scrollTo(0, 0); $('#phone').scrollTop = 0; }
+function go(screen) { activeHelper = null; state.screen = screen; render(); window.scrollTo(0, 0); $('#phone').scrollTop = 0; }
 
 // The "paying or receiving?" question is only for QR codes from someone you have never paid,
 // because "scan this to receive money" is the trap.
@@ -610,7 +657,7 @@ function runCheck() {
   state.codeTries = 0;
   logEvent('held', d, `risk ${r.score}/100`);
   go('hold');
-  sayHold();
+  sayHold(false);
 }
 
 function release(via) {
@@ -622,11 +669,24 @@ function release(via) {
   go('pay');
 }
 
-function sayHold() {
+function speakWithFeedback(text, showFailure = true) {
+  const l = lang();
+  const res = speak(text, l);
+  const el = $('#voice-msg');
+  if (!el) return;
+  if (res.ok) { el.hidden = true; el.textContent = ''; return; }
+  if (showFailure) {
+    el.textContent = res.why?.includes('cannot speak') ? t(l, 'noBrowserTts') : t(l, 'noTtsVoice', LANGS[l].label);
+    el.hidden = false;
+  }
+}
+
+function sayHold(showFailure = true) {
   const hd = state.hold;
   if (!hd) return;
+  const l = lang();
   const callKind = suspiciousCallLive(state.phone) ? state.phone.call.kind : 'ended';
-  speak(holdScript(state.user.lang, { name: state.user.name, amount: hd.amount, helper: state.helper.name, minutes: hd.minutes, callKind }), state.user.lang);
+  speakWithFeedback(holdScript(l, { name: state.user.name, amount: hd.amount, helper: state.helper.name, minutes: hd.minutes, callKind }), showFailure);
 }
 
 function helperRequest() {
@@ -647,15 +707,17 @@ async function askHelper() {
 let payAnywayTimer = null;
 function startPayAnywayCountdown() {
   clearInterval(payAnywayTimer);
+  const cur = lang();
   let left = 5;
   payAnywayTimer = setInterval(() => {
     const b = $('#pay-anyway');
     if (!b) return clearInterval(payAnywayTimer);
     left--;
     const l = b.querySelector('.wait-label') || b;
-    if (left <= 0) { b.disabled = false; l.textContent = 'Pay anyway'; clearInterval(payAnywayTimer); } else l.textContent = `Pay anyway (${left})`;
+    if (left <= 0) { b.disabled = false; l.textContent = t(lang(), 'payAnyway'); clearInterval(payAnywayTimer); }
+    else l.textContent = t(lang(), 'payAnywayCount', left);
   }, 1000);
-  speak(checkScript(state.user.lang, { name: state.user.name, amount: state.draft.amount }), state.user.lang);
+  speakWithFeedback(checkScript(cur, { name: state.user.name, amount: state.draft.amount }), false);
 }
 
 document.addEventListener('click', (e) => {
@@ -669,7 +731,16 @@ document.addEventListener('click', (e) => {
     case 'manual': return go('manual');
     case 'pair': return go('pair');
     case 'open-hold': return go(state.hold ? 'hold' : 'home');
-    case 'lang': state.user.lang = el.dataset.lang; render(); if (state.screen === 'hold') sayHold(); return;
+    case 'lang':
+      state.user.lang = normalizeLang(el.dataset.lang);
+      if (activeHelper) {
+        save();
+        renderHelper(activeHelper.req, activeHelper.secret, activeHelper.elderName, activeHelper.demo);
+      } else {
+        render();
+        if (state.screen === 'hold') sayHold(false);
+      }
+      return;
     case 'sample': return startPayment(parseUpi(SAMPLES[Number(el.dataset.i)].link), true);
     case 'pay-known': { const p = state.history.find((h) => h.vpa === el.dataset.vpa); return startPayment({ vpa: p.vpa, name: p.name }); }
     case 'intent':
@@ -681,18 +752,18 @@ document.addEventListener('click', (e) => {
     case 'release-timer': return release('timer');
     case 'ask-helper': return askHelper();
     case 'helper-demo': return renderHelper(helperRequest(), state.helper.secret, state.user.name, true);
-    case 'speak-hold': return sayHold();
-    case 'speak-check': return speak(checkScript(state.user.lang, { name: state.user.name, amount: state.draft.amount }), state.user.lang);
-    case 'speak-block': return speak(blockScript(state.user.lang, { name: state.user.name }), state.user.lang);
+    case 'speak-hold': return sayHold(true);
+    case 'speak-check': return speakWithFeedback(checkScript(lang(), { name: state.user.name, amount: state.draft.amount }), true);
+    case 'speak-block': return speakWithFeedback(blockScript(lang(), { name: state.user.name }), true);
     case 'opened-upi': setTimeout(() => go('paid'), 400); return;
     case 'record': recordCheck = null; return go('record');
-    case 'verify-record': verify(state.ledger || []).then((v) => { recordCheck = v.ok ? { ok: true, text: `All ${state.ledger.length} entries match. Nothing has been changed.` } : { ok: false, text: `Entry ${v.badAt + 1} does not match. Someone changed the record.` }; render(); }); return;
+    case 'verify-record': verify(state.ledger || []).then((v) => { recordCheck = v.ok ? { ok: true, kind: 'match', n: state.ledger.length } : { ok: false, kind: 'broken', n: v.badAt + 1 }; render(); }); return;
     case 'tamper-record': {
       const copy = (state.ledger || []).map((x) => ({ ...x }));
       if (!copy.length) return;
       const was = copy[0].amount;
       copy[0].amount = Math.max(1, Math.round(was / 10));
-      verify(copy).then((v) => { recordCheck = { ok: v.ok, text: `Test: changing entry 1 from ${showINR(was)} to ${showINR(copy[0].amount)} breaks the check at entry ${v.badAt + 1}. The real record is untouched.` }; render(); });
+      verify(copy).then((v) => { recordCheck = { ok: v.ok, kind: 'tamper', was: showINR(was), now: showINR(copy[0].amount), badAt: v.badAt + 1 }; render(); });
       return;
     }
     case 'fill-test': { const i = $('#login-phone'); if (i) i.value = '98765 43210'; return; }
@@ -732,7 +803,7 @@ document.addEventListener('submit', async (e) => {
   }
   if (f.id === 'amount-form') {
     const amount = Number(String($('#amt').value).replace(/[^\d.]/g, ''));
-    if (!(amount > 0) || amount > 100000) { $('#amt').setCustomValidity('Enter an amount between 1 and 1,00,000'); $('#amt').reportValidity(); $('#amt').setCustomValidity(''); return; }
+    if (!(amount > 0) || amount > 100000) { $('#amt').setCustomValidity(t(lang(), 'amountInvalid')); $('#amt').reportValidity(); $('#amt').setCustomValidity(''); return; }
     state.draft.amount = amount;
     return runCheck();
   }
@@ -748,7 +819,7 @@ document.addEventListener('submit', async (e) => {
 
 async function startCamera() {
   const msg = $('#cam-msg');
-  if (!navigator.mediaDevices?.getUserMedia) { msg.textContent = 'No camera here. Use a sample QR below.'; return; }
+  if (!navigator.mediaDevices?.getUserMedia) { msg.textContent = t(lang(), 'noCamera'); return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
     if (state.screen !== 'scan') { stream.getTracks().forEach((t) => t.stop()); return; }
@@ -775,10 +846,10 @@ async function startCamera() {
       }
       if (!text) return;
       const p = parseUpi(text);
-      if (p) { stopCamera(); startPayment(p, true); } else if (msg) msg.textContent = 'That QR code is not a UPI payment code.';
+      if (p) { stopCamera(); startPayment(p, true); } else if (msg) msg.textContent = t(lang(), 'notUpiQr');
     }, 350) };
   } catch {
-    msg.textContent = 'The camera is blocked or missing. Use a sample QR below.';
+    msg.textContent = t(lang(), 'cameraBlocked');
   }
 }
 function stopCamera() {
@@ -903,7 +974,8 @@ function readNative(force = false) {
 // What the phone still needs before Thehro can see calls.
 function nativeSetup() {
   if (!NATIVE || !nativeInfo || (nativeInfo.screeningOn && nativeInfo.phoneState)) return '';
-  return `<button class="pending setup" data-action="native-setup"><span class="pending-icon">${icons.phone}</span><span><b>Let Thehro notice calls</b><span>It never blocks, records or reads a call. It only sees when one starts and ends.</span></span>${icons.chevron}</button>`;
+  const l = lang();
+  return `<button class="pending setup" data-action="native-setup"><span class="pending-icon">${icons.phone}</span><span><b>${esc(t(l, 'nativeSetupTitle'))}</b><span>${esc(t(l, 'nativeSetupSub'))}</span></span>${icons.chevron}</button>`;
 }
 
 window.addEventListener('thehro-native', () => { readNative(true); syncPanel(); if (state.screen === 'home') render(); });
@@ -945,8 +1017,10 @@ function boot() {
   if (hash.startsWith('#pair=')) {
     const p = decodePayload(hash.slice(6));
     if (p?.s) {
+      const l = lang();
       localStorage.setItem(HELPER_STORE, JSON.stringify({ secret: p.s, elder: p.n }));
-      $('#phone').innerHTML = `<section class="screen done"><div class="mark">${icons.tick}</div><h1>Paired with ${esc(p.n)}</h1><p class="lede">If ${esc(p.n)}'s phone holds a payment, the message you get will open here, and this phone can make the release code.</p></section>`;
+      updateChrome('pair');
+      $('#phone').innerHTML = `<section class="screen done"><div class="mark">${icons.tick}</div><h1>${esc(t(l, 'pairedTitle', p.n))}</h1><p class="lede">${esc(t(l, 'pairedLede', p.n))}</p></section>`;
       history.replaceState(null, '', baseUrl());
       $('#situation').hidden = true;
       return;

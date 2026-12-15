@@ -104,17 +104,23 @@ public class WebActivity extends Activity {
   @Override protected void onStart() {
     super.onStart();
     if (Build.VERSION.SDK_INT >= 35) {
-      recordingCallback = st -> screenRecorded = st == android.view.WindowManager.SCREEN_RECORDING_STATE_VISIBLE;
+      recordingCallback = new Consumer<Integer>() {
+        @Override public void accept(Integer st) {
+          screenRecorded = st == android.view.WindowManager.SCREEN_RECORDING_STATE_VISIBLE;
+        }
+      };
       try {
         int now = getWindowManager().addScreenRecordingCallback(getMainExecutor(), recordingCallback);
         screenRecorded = now == android.view.WindowManager.SCREEN_RECORDING_STATE_VISIBLE;
-      } catch (SecurityException e) { recordingCallback = null; }
+      } catch (Throwable e) { recordingCallback = null; }
     }
   }
 
   @Override protected void onStop() {
     super.onStop();
-    if (Build.VERSION.SDK_INT >= 35 && recordingCallback != null) getWindowManager().removeScreenRecordingCallback(recordingCallback);
+    if (Build.VERSION.SDK_INT >= 35 && recordingCallback != null) {
+      try { getWindowManager().removeScreenRecordingCallback(recordingCallback); } catch (Throwable ignored) { }
+    }
     voice.stop();
   }
 
@@ -147,7 +153,7 @@ public class WebActivity extends Activity {
       if (!path.startsWith("/web/") || path.contains("..")) return notFound();
       try {
         InputStream in = getAssets().open(path.substring(1));
-        WebResourceResponse out = new WebResourceResponse(mime(path), mime(path).startsWith("text/") || path.endsWith(".js") ? "utf-8" : null, in);
+        WebResourceResponse out = new WebResourceResponse(mime(path), mime(path).startsWith("text/") || path.endsWith(".js") || path.endsWith(".mjs") ? "utf-8" : null, in);
         java.util.Map<String, String> h = new java.util.HashMap<>();
         h.put("Cache-Control", "no-cache");
         out.setResponseHeaders(h);
@@ -202,15 +208,21 @@ public class WebActivity extends Activity {
     try { startActivityForResult(go, REQ_PAY); } catch (ActivityNotFoundException e) { toast("No UPI app found."); }
   }
 
-  private void toast(String s) { runOnUiThread(() -> Toast.makeText(this, s, Toast.LENGTH_LONG).show()); }
+  private void toast(final String s) {
+    runOnUiThread(new Runnable() {
+      @Override public void run() { Toast.makeText(WebActivity.this, s, Toast.LENGTH_LONG).show(); }
+    });
+  }
 
   /** What the web app can ask the phone. Only the app's own pages get this, never outside sites. */
   private final class Bridge {
     private boolean fromApp() {
       final String[] url = new String[1];
       try {
-        java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
-        runOnUiThread(() -> { url[0] = web.getUrl(); l.countDown(); });
+        final java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+        runOnUiThread(new Runnable() {
+          @Override public void run() { url[0] = web.getUrl(); l.countDown(); }
+        });
         l.await(500, java.util.concurrent.TimeUnit.MILLISECONDS);
       } catch (InterruptedException ignored) { }
       return url[0] != null && HOST.equals(Uri.parse(url[0]).getHost());
@@ -237,12 +249,14 @@ public class WebActivity extends Activity {
     /** Opens the phone's own screens for call checking and call status. */
     @JavascriptInterface public void setup() {
       if (!fromApp()) return;
-      runOnUiThread(() -> {
-        RoleManager rm = getSystemService(RoleManager.class);
-        if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && !rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
-          startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), REQ_ROLE);
-        } else if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-          requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE}, REQ_PERMS);
+      runOnUiThread(new Runnable() {
+        @Override public void run() {
+          RoleManager rm = getSystemService(RoleManager.class);
+          if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && !rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
+            startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), REQ_ROLE);
+          } else if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE}, REQ_PERMS);
+          }
         }
       });
     }

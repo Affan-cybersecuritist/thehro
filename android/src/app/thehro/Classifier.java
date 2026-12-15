@@ -47,7 +47,11 @@ public final class Classifier {
 
   private static int count(List<String> docs, Map<String, Integer> freq) {
     int total = 0;
-    for (String d : docs) for (String t : new LinkedHashSet<>(tokenize(d))) { freq.merge(t, 1, Integer::sum); total++; }
+    for (String d : docs) for (String t : new LinkedHashSet<>(tokenize(d))) {
+      Integer prev = freq.get(t);
+      freq.put(t, prev == null ? 1 : prev + 1);
+      total++;
+    }
     return total;
   }
 
@@ -71,7 +75,9 @@ public final class Classifier {
     for (Map.Entry<String, Double> e : weights.entrySet()) {
       if (e.getValue() > 0.6 && !e.getKey().contains("_") && !e.getKey().endsWith("x")) keys.add(e.getKey());
     }
-    Collections.sort(keys, (a, b) -> Double.compare(weights.get(b), weights.get(a)));
+    Collections.sort(keys, new java.util.Comparator<String>() {
+      @Override public int compare(String a, String b) { return Double.compare(weights.get(b), weights.get(a)); }
+    });
     p.top = keys.subList(0, Math.min(5, keys.size()));
     return p;
   }
