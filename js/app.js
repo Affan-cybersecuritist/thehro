@@ -5,6 +5,7 @@ import { train, predict } from './classifier.js';
 import { SCAM, NORMAL } from './messages.js';
 import { LANGS, holdScript, blockScript, checkScript, HOLD_HEADLINE, speak } from './voice.js';
 import qrcode from '../vendor/qrcode.mjs';
+import { append, verify } from './record.js';
 
 const MIN = 60000;
 const STORE = 'thehro-v1';
@@ -48,6 +49,9 @@ function freshState() {
     hold: null,
     released: null,
     codeTries: 0,
+    signedIn: false,
+    login: { step: 'number', phone: '' },
+    ledger: [],
   };
 }
 
@@ -167,7 +171,7 @@ const CAPTIONS = {
   pair: "Pairing Priya's phone, so she can make release codes for Kamala's held payments.",
   helper: "Priya's phone. She sees the held payment and can make a 6-digit release code that only works for this payment.",
 };
-const TITLES = { home: 'Home', scan: 'Scan a QR', intent: 'Paying or receiving?', manual: 'Pay a UPI ID', amount: 'Amount', check: 'Take a look first',
+const TITLES = { login: 'Sign in', record: 'Tamper-proof record', home: 'Home', scan: 'Scan a QR', intent: 'Paying or receiving?', manual: 'Pay a UPI ID', amount: 'Amount', check: 'Take a look first',
   hold: 'Payment on hold', block: 'Payment blocked', pay: 'Ready to pay', paid: 'Payment', cancelled: 'Cancelled', pair: 'Trusted person', helper: "Priya's phone" };
 const NAV = { home: 'home', scan: 'scan', intent: 'scan', manual: 'manual', amount: 'home', pair: 'pair', helper: 'pair' };
 
@@ -187,7 +191,64 @@ function updateChrome(screen) {
   if (app) app.dataset.screen = screen;
 }
 
+// Demo sign-in. No SMS is sent and no account is made: only this test number and code work.
+// A real build would use a phone-auth service (for example Firebase Phone Auth, which also has test numbers).
+const DEMO_PHONE = '9876543210';
+const DEMO_CODE = '123456';
+const EVENT_LABEL = { held: 'Held during a call', released: 'Released', cancelled: 'Cancelled', blocked: 'Blocked receive-money QR' };
+let recordCheck = null;
+
+async function logEvent(event, src, note) {
+  if (!src) return;
+  state.ledger = await append(state.ledger || [], { event, vpa: src.vpa, amount: src.amount, note });
+  save();
+}
+
 const screens = {
+  login() {
+    const l = state.login || { step: 'number', phone: '' };
+    const number = `<form class="stack" id="login-form">
+          <div class="field"><label for="login-phone">Mobile number</label><input id="login-phone" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="98765 43210" value="${esc(l.phone)}" required></div>
+          <p class="error" id="login-error" hidden>In demo mode only the test number works: 98765 43210.</p>
+          <button class="btn primary" type="submit">Send code</button>
+          <button class="btn quiet" type="button" data-action="fill-test">Fill in the test number</button>
+        </form>`;
+    const code = `<form class="stack" id="otp-form">
+          <p>Code sent to +91 ${esc(l.phone.replace(/(\d{5})(\d{5})/, '$1 $2'))}. In demo mode the code is <b>123456</b>.</p>
+          <div class="field"><label for="otp">6-digit code</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" required></div>
+          <p class="error" id="otp-error" hidden>That code is wrong. In demo mode it is 123456.</p>
+          <button class="btn primary" type="submit">Verify and continue</button>
+          <button class="btn quiet" type="button" data-action="login-back">Change number</button>
+        </form>`;
+    return `<section class="screen sheet">
+      <div class="sheet-card">
+        <span class="demo-badge">Demo mode</span>
+        <h1>Sign in with your mobile number</h1>
+        <p class="lede">No SMS is sent and no account is made. Use the test number 98765 43210 and the code 123456.</p>
+        ${l.step === 'code' ? code : number}
+      </div>
+    </section>`;
+  },
+
+  record() {
+    const log = state.ledger || [];
+    const rows = log.slice().reverse().map((e) => `<li class="rec-row"><div><b>${esc(EVENT_LABEL[e.event] || e.event)}</b><span>${showINR(e.amount)} to ${esc(e.vpa)}${e.note ? `, ${esc(e.note)}` : ''}</span><small>${new Date(e.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</small></div><code title="${e.hash}">#${e.i + 1} ${e.hash.slice(0, 10)}</code></li>`).join('');
+    const msg = recordCheck ? `<p class="rec-check ${recordCheck.ok ? 'good' : 'bad'}" role="status">${esc(recordCheck.text)}</p>` : '';
+    return `<section class="screen sheet">
+      <div class="sheet-card">
+        ${back()}
+        <h1>Tamper-proof record</h1>
+        <p class="lede">Every hold, release and cancel is saved here. Each entry carries a fingerprint (SHA-256) of the one before it, so if anyone edits an old entry, the check below shows exactly where.</p>
+        ${log.length ? `<ol class="rec-list">${rows}</ol>` : '<p>Nothing yet. A held, released or cancelled payment will show here.</p>'}
+        ${msg}
+        <div class="stack">
+          <button class="btn primary" data-action="verify-record"${log.length ? '' : ' disabled'}>Check the record</button>
+          <button class="btn quiet" data-action="tamper-record"${log.length ? '' : ' disabled'}>See what happens if someone edits it</button>
+        </div>
+      </div>
+    </section>`;
+  },
+
   home() {
     const h = state.helper;
     const pending = state.hold ? `<button class="pending" data-action="open-hold"><span class="pending-icon">${icons.pause}</span><span><b>${showINR(state.hold.amount)} to ${esc(state.hold.name)} is on hold</b><span>Open it to cancel, or see how long is left.</span></span>${icons.chevron}</button>` : '';
@@ -196,6 +257,7 @@ const screens = {
       ${watchCard()}
       ${nativeSetup()}
       ${pending}
+      <button class="rec-link" data-action="record">Tamper-proof record: ${(state.ledger || []).length} ${(state.ledger || []).length === 1 ? 'entry' : 'entries'}</button>
       <div class="home-grid">
         <div class="home-main">
           <div class="home-actions">
@@ -498,10 +560,20 @@ async function renderHelper(req, secret, elderName, demo) {
   });
 }
 
+/* ---------- No text cursor outside typing fields ---------- */
+// A click on a heading or a card should never leave a blinking cursor behind (Chrome shows one
+// when caret browsing is on). Dragging to select text still works.
+const typing = (el) => el && (el.matches?.('input, textarea, select') || el.isContentEditable);
+document.addEventListener('mouseup', () => {
+  const s = getSelection();
+  if (s && s.isCollapsed && !typing(document.activeElement)) s.removeAllRanges();
+});
+
 /* ---------- Rendering and actions ---------- */
 
 function render() {
   stopCamera();
+  if (!state.signedIn) state.screen = 'login';
   const phone = $('#phone');
   phone.innerHTML = screens[state.screen]();
   updateChrome(state.screen);
@@ -526,7 +598,7 @@ function runCheck() {
   const d = state.draft;
   const r = assess(d, state.phone, state.history, Date.now());
   state.result = r;
-  if (r.level === 'block') return go('block');
+  if (r.level === 'block') { logEvent('blocked', d, 'Receive-money QR'); return go('block'); }
   if (r.level === 'clear') return release('clear');
   if (r.level === 'check') return go('check');
   const mins = callMinutes(state.phone, Date.now());
@@ -536,12 +608,15 @@ function runCheck() {
     newPayee: !isKnownPayee(d.vpa, state.history), createdAt: Date.now(),
   }, state.phone, Date.now());
   state.codeTries = 0;
+  logEvent('held', d, `risk ${r.score}/100`);
   go('hold');
   sayHold();
 }
 
 function release(via) {
   const src = state.hold || state.draft;
+  const how = { helper: "early, with Priya's code", timer: 'after the wait', check: 'after the check' }[via];
+  if (how) logEvent('released', src, how);
   state.released = { vpa: src.vpa, name: src.name, amount: src.amount, via };
   state.hold = null;
   go('pay');
@@ -601,7 +676,7 @@ document.addEventListener('click', (e) => {
       state.draft.intent = el.dataset.intent;
       if (el.dataset.intent === 'receive') return runCheck();
       return go('amount');
-    case 'cancel': state.hold = null; state.draft = null; globalThis.speechSynthesis?.cancel(); NATIVE?.stopSpeaking(); return go('cancelled');
+    case 'cancel': logEvent('cancelled', state.hold || state.draft, ''); state.hold = null; state.draft = null; globalThis.speechSynthesis?.cancel(); NATIVE?.stopSpeaking(); return go('cancelled');
     case 'pay-anyway': return release('check');
     case 'release-timer': return release('timer');
     case 'ask-helper': return askHelper();
@@ -610,6 +685,18 @@ document.addEventListener('click', (e) => {
     case 'speak-check': return speak(checkScript(state.user.lang, { name: state.user.name, amount: state.draft.amount }), state.user.lang);
     case 'speak-block': return speak(blockScript(state.user.lang, { name: state.user.name }), state.user.lang);
     case 'opened-upi': setTimeout(() => go('paid'), 400); return;
+    case 'record': recordCheck = null; return go('record');
+    case 'verify-record': verify(state.ledger || []).then((v) => { recordCheck = v.ok ? { ok: true, text: `All ${state.ledger.length} entries match. Nothing has been changed.` } : { ok: false, text: `Entry ${v.badAt + 1} does not match. Someone changed the record.` }; render(); }); return;
+    case 'tamper-record': {
+      const copy = (state.ledger || []).map((x) => ({ ...x }));
+      if (!copy.length) return;
+      const was = copy[0].amount;
+      copy[0].amount = Math.max(1, Math.round(was / 10));
+      verify(copy).then((v) => { recordCheck = { ok: v.ok, text: `Test: changing entry 1 from ${showINR(was)} to ${showINR(copy[0].amount)} breaks the check at entry ${v.badAt + 1}. The real record is untouched.` }; render(); });
+      return;
+    }
+    case 'fill-test': { const i = $('#login-phone'); if (i) i.value = '98765 43210'; return; }
+    case 'login-back': state.login = { step: 'number', phone: '' }; return render();
     case 'native-setup': NATIVE?.setup(); return;
     case 'live-signals': state.manual = false; readNative(true); syncPanel(); return;
     case 'paid-yes': {
@@ -624,6 +711,19 @@ document.addEventListener('click', (e) => {
 document.addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
+  if (f.id === 'login-form') {
+    const phone = $('#login-phone').value.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+    if (phone !== DEMO_PHONE) { $('#login-error').hidden = false; return; }
+    state.login = { step: 'code', phone };
+    return render();
+  }
+  if (f.id === 'otp-form') {
+    if ($('#otp').value.trim() !== DEMO_CODE) { $('#otp-error').hidden = false; return; }
+    state.signedIn = true;
+    state.user.phone = state.login.phone;
+    state.login = { step: 'number', phone: '' };
+    return go('home');
+  }
   if (f.id === 'manual-form') {
     const vpa = f.elements.namedItem('vpa').value.trim().toLowerCase();
     if (!isVpa(vpa)) { $('#manual-error').hidden = false; return; }

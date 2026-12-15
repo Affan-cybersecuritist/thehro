@@ -121,3 +121,8 @@ docs/                      one-pager, native plan, web app notes, screenshots
 - RBI Kehta Hai on UPI QR fraud; NPCI UPI Circle FAQs
 
 Full write-up: [docs/one-pager.md](docs/one-pager.md)
+
+## Demo sign-in and tamper-proof record
+
+- **Sign-in:** the app opens on a mobile-number sign-in in demo mode. Use the test number 98765 43210 and the code 123456. No SMS is sent and no account is made. A real launch would send the code through a phone-auth service such as Firebase Phone Auth.
+- **Tamper-proof record:** every block, hold, release and cancel is written to a local log where each entry carries the SHA-256 of the one before it. If anyone edits an old entry, "Check the record" shows exactly where the chain breaks. It is a plain hash chain, not a blockchain, coin or token.
