@@ -1,0 +1,101 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { assess, tickHold, holdStatus } from '../js/risk.js';
+import { parseUpi, buildUpiLink, formatINR } from '../js/upi.js';
+import { releaseCode, checkCode, newSecret, encodePayload, decodePayload } from '../js/release.js';
+import { train, predict } from '../js/classifier.js';
+import { SCAM, NORMAL } from '../js/messages.js';
+
+const MIN = 60000;
+const now = new Date('2026-12-15T15:00:00+05:30').getTime();
+const history = [
+  { vpa: 'ravikirana@okaxis', name: 'Ravi Kirana', amount: 600 },
+  { vpa: 'milkman@ybl', name: 'Murugan Milk', amount: 1860 },
+  { vpa: 'priya@okhdfc', name: 'Priya', amount: 2000 },
+];
+const quiet = { call: { kind: 'none', startedAt: null }, screenRecorded: false, remoteApp: null, messageScore: 0 };
+
+test('everyday payment to a known shop goes straight through', () => {
+  const r = assess({ vpa: 'ravikirana@okaxis', amount: 600 }, quiet, history, now);
+  assert.equal(r.level, 'clear');
+});
+
+test('digital arrest pattern is held, for an hour when large', () => {
+  const phone = { call: { kind: 'internet', startedAt: now - 52 * MIN }, screenRecorded: false, remoteApp: null, messageScore: 0.97 };
+  const r = assess({ vpa: 'rbi.verify2291@okicici', amount: 48000 }, phone, history, now);
+  assert.equal(r.level, 'hold');
+  assert.equal(r.holdMinutes, 30);
+  const big = assess({ vpa: 'rbi.verify2291@okicici', amount: 75000 }, phone, history, now);
+  assert.equal(big.holdMinutes, 60);
+});
+
+test('paying a new plumber while he is on the phone asks for a check, not a hold', () => {
+  const phone = { ...quiet, call: { kind: 'unknown', startedAt: now - 3 * MIN } };
+  const r = assess({ vpa: 'selvamplumber@oksbi', amount: 800 }, phone, history, now);
+  assert.equal(r.level, 'check');
+});
+
+test('scanning a QR to receive money is blocked outright', () => {
+  const r = assess({ vpa: 'buyer@ybl', amount: 5000, intent: 'receive' }, quiet, history, now);
+  assert.equal(r.level, 'block');
+});
+
+test('hold clock waits for the call, then counts, and resets if they call back', () => {
+  const onCall = { ...quiet, call: { kind: 'unknown', startedAt: now - 40 * MIN } };
+  let hold = { minutes: 30, clockStartedAt: null };
+  hold = tickHold(hold, onCall, now);
+  assert.equal(holdStatus(hold, onCall, now).phase, 'waiting-call');
+  hold = tickHold(hold, quiet, now + MIN);
+  assert.equal(hold.clockStartedAt, now + MIN);
+  assert.equal(holdStatus(hold, quiet, now + 11 * MIN).phase, 'countdown');
+  assert.equal(Math.round(holdStatus(hold, quiet, now + 11 * MIN).remainingMs / MIN), 20);
+  hold = tickHold(hold, onCall, now + 12 * MIN); // scammer calls back
+  assert.equal(hold.clockStartedAt, null);
+  hold = tickHold(hold, quiet, now + 20 * MIN);
+  assert.equal(holdStatus(hold, quiet, now + 50 * MIN).phase, 'ready');
+  assert.equal(holdStatus(hold, quiet, now + 21 * MIN, 60).phase, 'ready'); // demo speed
+});
+
+test('UPI links round-trip', () => {
+  const link = buildUpiLink({ vpa: 'ravikirana@okaxis', name: 'Ravi Kirana', amount: 600, note: 'Rice' });
+  assert.match(link, /^upi:\/\/pay\?pa=ravikirana%40okaxis&pn=Ravi%20Kirana&am=600.00&cu=INR/);
+  const p = parseUpi(link);
+  assert.equal(p.vpa, 'ravikirana@okaxis');
+  assert.equal(p.amount, 600);
+  assert.equal(parseUpi('https://example.com'), null);
+  assert.equal(formatINR(250000), 'Rs 2,50,000');
+});
+
+test('release code matches only for the same secret and the same payment', async () => {
+  const secret = newSecret();
+  const req = { id: 'abc123', vpa: 'x@okicici', amount: 48000 };
+  const code = await releaseCode(secret, req);
+  assert.match(code, /^\d{6}$/);
+  assert.equal(await checkCode(secret, req, code), true);
+  assert.equal(await checkCode(newSecret(), req, code), false);
+  assert.equal(await checkCode(secret, { ...req, amount: 49000 }, code), false);
+  assert.deepEqual(decodePayload(encodePayload({ a: 'प्रिया', b: 1 })), { a: 'प्रिया', b: 1 });
+});
+
+test('scam text model separates held-out examples', () => {
+  const model = train(SCAM, NORMAL);
+  const scam = predict(model, 'Do not disconnect. You are under digital arrest. Transfer money to the RBI verification account now.');
+  const normal = predict(model, 'Your Swiggy order is on the way and will arrive in 10 minutes.');
+  const otp = predict(model, '519203 is your OTP for HDFC netbanking. Never share it with anyone.');
+  assert.ok(scam.probability > 0.9, `scam ${scam.probability}`);
+  assert.ok(normal.probability < 0.2, `normal ${normal.probability}`);
+  assert.ok(otp.probability < 0.5, `otp ${otp.probability}`);
+  assert.ok(scam.top.length > 0);
+});
+
+test('leave-one-out accuracy of the text model', () => {
+  const all = SCAM.map((t) => [t, 1]).concat(NORMAL.map((t) => [t, 0]));
+  let right = 0;
+  for (let i = 0; i < all.length; i++) {
+    const rest = all.filter((_, j) => j !== i);
+    const m = train(rest.filter((r) => r[1]).map((r) => r[0]), rest.filter((r) => !r[1]).map((r) => r[0]));
+    if ((predict(m, all[i][0]).probability >= 0.5 ? 1 : 0) === all[i][1]) right++;
+  }
+  console.log(`leave-one-out: ${right}/${all.length}`);
+  assert.ok(right / all.length > 0.85);
+});

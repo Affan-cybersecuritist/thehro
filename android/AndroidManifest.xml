@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="app.thehro" android:versionCode="1" android:versionName="0.1">
+
+  <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
+
+  <!-- Call state (ringing, talking, ended) for calls on the SIM. Nothing about the number is read. -->
+  <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+  <!-- Android 15: tells Thehro when its own screen is being recorded or shared. -->
+  <uses-permission android:name="android.permission.DETECT_SCREEN_RECORDING" />
+
+  <queries>
+    <!-- Remote-access apps that scammers ask people to install -->
+    <package android:name="com.anydesk.anydeskandroid" />
+    <package android:name="com.teamviewer.quicksupport.market" />
+    <package android:name="com.teamviewer.teamviewer.market.mobile" />
+    <package android:name="com.carriez.flutter_hbb" />
+    <package android:name="com.sand.airdroid" />
+    <package android:name="com.sand.airmirror" />
+    <package android:name="com.zoho.assist.agent" />
+    <package android:name="com.splashtop.sos" />
+    <!-- UPI apps, to hand the payment over -->
+    <intent>
+      <action android:name="android.intent.action.VIEW" />
+      <data android:scheme="upi" />
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.TTS_SERVICE" />
+    </intent>
+  </queries>
+
+  <application android:label="@string/app_name" android:icon="@drawable/ic_launcher"
+      android:allowBackup="false"
+      android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+
+    <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
+        android:windowSoftInputMode="adjustResize">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <!-- Any QR scanner or link that opens upi://pay can open Thehro first -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="upi" android:host="pay" />
+      </intent-filter>
+      <!-- Share a suspicious message to Thehro to check it -->
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="text/plain" />
+      </intent-filter>
+    </activity>
+
+    <!-- Android calls this only for numbers that are not in the contacts, in and out. -->
+    <service android:name=".CallWatch" android:exported="true"
+        android:permission="android.permission.BIND_SCREENING_SERVICE">
+      <intent-filter>
+        <action android:name="android.telecom.CallScreeningService" />
+      </intent-filter>
+    </service>
+
+    <receiver android:name=".PhoneStateReceiver" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.PHONE_STATE" />
+      </intent-filter>
+    </receiver>
+  </application>
+</manifest>

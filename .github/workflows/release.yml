@@ -1,0 +1,53 @@
+name: Test, build the APK and release it
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Web app tests (risk rules, hold clock, release code, text model, click-through)
+        run: |
+          node --test tests/*.test.mjs
+          npm install --no-save --no-audit --no-fund jsdom@24
+          node tests/flow.smoke.mjs
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install the Android build tools (no Gradle, no SDK manager)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q aapt zipalign apksigner dalvik-exchange android-sdk-platform-23
+          curl -fsSL -o "$RUNNER_TEMP/android-all.jar" \
+            https://repo1.maven.org/maven2/org/robolectric/android-all/16-robolectric-13921718/android-all-16-robolectric-13921718.jar
+
+      - name: Build the APK
+        run: ANDROID_ALL="$RUNNER_TEMP/android-all.jar" bash android/tools/build.sh
+
+      - name: Publish a release with the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v0.1.${{ github.run_number }}"
+          cp android/build/thehro.apk thehro.apk
+          gh release create "$TAG" thehro.apk \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "Thehro beta $TAG" \
+            --latest \
+            --notes "Built automatically from commit ${{ github.sha }}. Android 10 or newer. Untested beta: install by allowing your browser to install apps, then open Thehro. Signed with a demo key, not a store key."
