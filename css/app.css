@@ -444,3 +444,7 @@ h2 { font-size: 20px; line-height: 1.25; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- Inside the Android app ---------- */
+.pending.setup { background: var(--card, #fff); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+.live-btn { width: 100%; margin: 0 0 14px; }

@@ -58,6 +58,8 @@ export const HOLD_HEADLINE = {
 };
 
 export function speak(text, lang) {
+  // The Android app's WebView has no voice of its own, so it lends the phone's.
+  if (globalThis.ThehroAndroid) { const why = globalThis.ThehroAndroid.speak(text, lang); return why ? { ok: false, why } : { ok: true }; }
   if (!('speechSynthesis' in globalThis)) return { ok: false, why: 'This browser cannot speak.' };
   const tag = LANGS[lang].tag;
   const voices = speechSynthesis.getVoices();

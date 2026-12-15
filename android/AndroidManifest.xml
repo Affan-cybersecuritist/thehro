@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.thehro" android:versionCode="1" android:versionName="0.1">
+    package="app.thehro" android:versionCode="2" android:versionName="0.2">
 
   <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
 
@@ -8,6 +8,11 @@
   <uses-permission android:name="android.permission.READ_PHONE_STATE" />
   <!-- Android 15: tells Thehro when its own screen is being recorded or shared. -->
   <uses-permission android:name="android.permission.DETECT_SCREEN_RECORDING" />
+  <!-- Scanning a UPI QR with the in-app camera. -->
+  <uses-permission android:name="android.permission.CAMERA" />
+  <uses-feature android:name="android.hardware.camera" android:required="false" />
+  <!-- Only for opening outside links, like the 1930 site. The app's own screens come from inside the APK. -->
+  <uses-permission android:name="android.permission.INTERNET" />
 
   <queries>
     <!-- Remote-access apps that scammers ask people to install -->
@@ -33,7 +38,8 @@
       android:allowBackup="false"
       android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
 
-    <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
+    <!-- The app: the same screens as the website, plus the phone's real call and screen signals. -->
+    <activity android:name=".WebActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
         android:windowSoftInputMode="adjustResize">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
@@ -53,6 +59,9 @@
         <data android:mimeType="text/plain" />
       </intent-filter>
     </activity>
+
+    <!-- The earlier all-native screens, kept for reference. The app opens WebActivity. -->
+    <activity android:name=".MainActivity" android:exported="false" />
 
     <!-- Android calls this only for numbers that are not in the contacts, in and out. -->
     <service android:name=".CallWatch" android:exported="true"

@@ -16,7 +16,11 @@ if [ ! -f "$KEYSTORE" ]; then
   keytool -genkeypair -keystore "$KEYSTORE" -storepass thehro-demo -keypass thehro-demo -alias thehro \
     -dname "CN=Thehro demo" -keyalg RSA -keysize 2048 -validity 10000 -noprompt
 fi
-aapt package -f -m -J "$OUT/gen" -M AndroidManifest.xml -S res -A assets -I "$RES_JAR" -F "$OUT/unsigned.apk"
+# The app's screens are the web app at the repo root, copied into assets/web.
+mkdir -p "$OUT/assets/web"
+cp -r assets/. "$OUT/assets/"
+(cd .. && cp -r index.html manifest.webmanifest css js fonts icons vendor "android/$OUT/assets/web/")
+aapt package -f -m -J "$OUT/gen" -M AndroidManifest.xml -S res -A "$OUT/assets" -I "$RES_JAR" -F "$OUT/unsigned.apk"
 javac -nowarn -Xlint:-options -encoding UTF-8 -source 8 -target 8 -cp "$ANDROID_ALL" -d "$OUT/classes" \
   $(find "$OUT/gen" src -name '*.java')
 dalvik-exchange --dex --min-sdk-version=26 --output="$OUT/classes.dex" "$OUT/classes"

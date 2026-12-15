@@ -67,7 +67,10 @@ function save() { localStorage.setItem(STORE, JSON.stringify(state)); }
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mmss = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const baseUrl = () => location.href.split('#')[0];
+// Inside the Android app the page lives at a private address, so links for Priya use the public site.
+const NATIVE = globalThis.ThehroAndroid || null;
+const PUBLIC_URL = 'https://affan-cybersecuritist.github.io/thehro/index.html';
+const baseUrl = () => (NATIVE ? PUBLIC_URL : location.href.split('#')[0]);
 
 function qrDataUrl(text, cell = 4) {
   const qr = qrcode(0, 'M');
@@ -191,6 +194,7 @@ const screens = {
     return `<section class="screen home">
       <div class="hello"><h1>Namaste, ${esc(state.user.name)}</h1><p class="lede">Pay the way you always do. Thehro steps in only when a call looks like a scam.</p></div>
       ${watchCard()}
+      ${nativeSetup()}
       ${pending}
       <div class="home-grid">
         <div class="home-main">
@@ -597,7 +601,7 @@ document.addEventListener('click', (e) => {
       state.draft.intent = el.dataset.intent;
       if (el.dataset.intent === 'receive') return runCheck();
       return go('amount');
-    case 'cancel': state.hold = null; state.draft = null; globalThis.speechSynthesis?.cancel(); return go('cancelled');
+    case 'cancel': state.hold = null; state.draft = null; globalThis.speechSynthesis?.cancel(); NATIVE?.stopSpeaking(); return go('cancelled');
     case 'pay-anyway': return release('check');
     case 'release-timer': return release('timer');
     case 'ask-helper': return askHelper();
@@ -606,6 +610,8 @@ document.addEventListener('click', (e) => {
     case 'speak-check': return speak(checkScript(state.user.lang, { name: state.user.name, amount: state.draft.amount }), state.user.lang);
     case 'speak-block': return speak(blockScript(state.user.lang, { name: state.user.name }), state.user.lang);
     case 'opened-upi': setTimeout(() => go('paid'), 400); return;
+    case 'native-setup': NATIVE?.setup(); return;
+    case 'live-signals': state.manual = false; readNative(true); syncPanel(); return;
     case 'paid-yes': {
       const p = state.released;
       state.history = [{ vpa: p.vpa, name: p.name, amount: p.amount }, ...state.history.filter((h) => h.vpa !== p.vpa)];
@@ -736,6 +742,13 @@ function applyPreset(name) {
 }
 
 function wirePanel() {
+  // In the app, touching the Demo panel switches from the phone's real signals to made-up ones.
+  if (NATIVE) {
+    $('#situation-body').addEventListener('change', markManual, true);
+    $('#situation-body').addEventListener('click', (e) => { if (e.target.closest('[data-preset],[data-call-shift]')) markManual(); }, true);
+    const note = $('.situation-note');
+    if (note) note.textContent = 'In the app, Thehro reads the call and screen from this phone. Change anything here to try a made-up story instead.';
+  }
   document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => applyPreset(b.dataset.preset)));
   document.querySelectorAll('input[name="call"]').forEach((r) => r.addEventListener('change', () => setCall(r.value, 0)));
   document.querySelectorAll('[data-call-shift]').forEach((b) => b.addEventListener('click', () => {
@@ -764,9 +777,41 @@ function setPanel(open) {
   $('#situation-toggle').setAttribute('aria-expanded', String(open));
 }
 
+/* ---------- Inside the Android app: the phone's real signals ---------- */
+
+let nativeInfo = null;
+let nativeLast = '';
+function markManual() { if (NATIVE && !state.manual) { state.manual = true; refreshLiveButton(); } }
+function refreshLiveButton() { const b = $('#live-signals'); if (b) b.hidden = !(NATIVE && state.manual); }
+
+// Reads call state, screen sharing and remote-control apps from the phone, once a second.
+function readNative(force = false) {
+  if (!NATIVE) return false;
+  let raw;
+  try { raw = NATIVE.situation() || '{}'; nativeInfo = JSON.parse(raw); } catch { return false; }
+  refreshLiveButton();
+  if (state.manual || !nativeInfo.callKind || (!force && raw === nativeLast)) return false;
+  nativeLast = raw;
+  const ph = state.phone;
+  const kind = nativeInfo.callKind;
+  ph.call = kind === 'none' ? { kind: 'none', startedAt: null } : { kind, startedAt: nativeInfo.callStartedAt || Date.now() };
+  ph.screenRecorded = Boolean(nativeInfo.screenRecorded);
+  ph.remoteApp = nativeInfo.remoteApp || null;
+  return true;
+}
+
+// What the phone still needs before Thehro can see calls.
+function nativeSetup() {
+  if (!NATIVE || !nativeInfo || (nativeInfo.screeningOn && nativeInfo.phoneState)) return '';
+  return `<button class="pending setup" data-action="native-setup"><span class="pending-icon">${icons.phone}</span><span><b>Let Thehro notice calls</b><span>It never blocks, records or reads a call. It only sees when one starts and ends.</span></span>${icons.chevron}</button>`;
+}
+
+window.addEventListener('thehro-native', () => { readNative(true); syncPanel(); if (state.screen === 'home') render(); });
+
 /* ---------- The clock ---------- */
 
 setInterval(() => {
+  if (readNative()) syncPanel();
   updateCallLabel();
   if (!state.hold) return;
   state.hold = tickHold(state.hold, state.phone, Date.now());
@@ -816,10 +861,20 @@ function boot() {
     }
   }
   wirePanel();
+  readNative(true);
   syncPanel();
   render();
-  if (wide()) setPanel(true);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (wide() && !NATIVE) setPanel(true);
+  // A upi://pay link or a shared message, handed over by the Android app (or any link to #upi= / #msg=).
+  if (hash.startsWith('#upi=') || hash.startsWith('#msg=')) {
+    history.replaceState(null, '', location.href.split('#')[0]);
+    let text = '';
+    try { text = decodeURIComponent(hash.slice(5)); } catch { /* bad link */ }
+    if (hash.startsWith('#msg=')) { markManual(); setMessage(text.slice(0, 2000)); go('home'); }
+    else if (state.hold) go('hold');
+    else { const p = parseUpi(text); if (p) startPayment(p, true); }
+  }
+  if (!NATIVE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
 boot();

@@ -5,7 +5,7 @@
 Thehro holds a risky UPI payment for as long as a suspicious call is going on, and starts the cooling-off clock only after you hang up. If the caller rings back, the clock starts again. Staying on the line, the scammer's main tactic, now works against them.
 
 - **Try it in your browser:** https://affan-cybersecuritist.github.io/thehro/
-- **Android app (APK):** [download the latest build](https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk) (Android 10 or newer, untested beta)
+- **Android app (APK):** [download the latest build](https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk) (Android 10 or newer, untested beta). It shows the same screens as the website, and reads the real call, screen-sharing and remote-app signals from the phone instead of the Demo panel.
 - **2-minute walkthrough video:** linked from the iQOO Builders Cup entry
 
 iQOO Builders Cup, India Edition 2026 · FinTech and Commerce · Mohamed Affan H, Chennai Institute of Technology
@@ -87,7 +87,7 @@ index.html, css/, js/      the web app (also what GitHub Pages serves)
   js/risk.js               risk points, levels, hold clock
   js/release.js            pairing secret and 6-digit release codes
   js/classifier.js         on-device scam-message model
-android/                   native Android app (Java, no Gradle), reads real call state
+android/                   Android app (Java, no Gradle): a WebView of the web app plus the phone's real call state
 tests/                     unit tests and a full click-through test
 docs/                      one-pager, native plan, web app notes, screenshots
 .github/workflows/         tests, builds the APK and publishes a release on every push
