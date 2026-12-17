@@ -16,6 +16,9 @@ android {
         targetSdk = 36
         versionCode = 20
         versionName = "0.2.0"
+        // All current competition phones are ARM64. Do not ship desktop emulator
+        // native libraries in the judge-facing APK.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     compileOptions {
