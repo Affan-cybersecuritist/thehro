@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -111,6 +112,7 @@ private fun ThehroScreen(initial: Payment?, observedCall: CallSignal, requestRol
     var message by remember { mutableStateOf("CBI officer here. You are under digital arrest. Do not disconnect the call. Transfer money to the verification account now.") }
     var trustedCode by remember { mutableStateOf("") }
     var enteredCode by remember { mutableStateOf("") }
+    var showAdvanced by remember { mutableStateOf(false) }
     val gemmaState by gemma.state.collectAsStateWithLifecycle()
     val call = demoCall ?: observedCall
     val messageScore = if (gemmaState.latencyMs != null) gemmaState.messageScore else localMessageScore(message)
@@ -149,9 +151,8 @@ private fun ThehroScreen(initial: Payment?, observedCall: CallSignal, requestRol
                 Text("${payment.name}\n${payment.vpa}\nRs ${"%,.2f".format(payment.amount)}", style = MaterialTheme.typography.bodyLarge)
                 Button(onClick = { qrScanner.launch(Intent(context, QrScannerActivity::class.java)) }, modifier = Modifier.fillMaxWidth()) { Text("Scan a payment QR") }
                 OutlinedTextField(value = message, onValueChange = { message = it }, label = { Text("Paste or share the suspicious message") }, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { gemma.analyze(message) }, enabled = gemmaState.available && !gemmaState.busy) { Text("Analyze on phone") }
-                    OutlinedButton(onClick = { gemma.load() }) { Text(if (gemmaState.available) "Gemma ready" else "Load Gemma") }
+                if (gemmaState.available) {
+                    Button(onClick = { gemma.analyze(message) }, enabled = !gemmaState.busy) { Text("Check privately on this phone") }
                 }
                 if (gemmaState.latencyMs != null) Text("On-device result: ${"%.0f".format(messageScore * 100)}% scam pressure · ${gemmaState.latencyMs} ms", style = MaterialTheme.typography.labelMedium)
                 gemmaState.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -162,15 +163,18 @@ private fun ThehroScreen(initial: Payment?, observedCall: CallSignal, requestRol
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Call context", style = MaterialTheme.typography.titleLarge)
                 Text("${call.kind.name.lowercase().replace('_', ' ')} call", style = MaterialTheme.typography.bodyLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { demoCall = CallSignal(CallSignal.Kind.UNKNOWN, System.currentTimeMillis() - 52 * 60_000L) }) { Text("Demo call") }
-                    OutlinedButton(onClick = {
-                        if (hold == HoldState.OnCall) hold = HoldMachine.onCallEnded(hold!!, System.currentTimeMillis(), assessment.holdMinutes)
-                        demoCall = CallSignal(CallSignal.Kind.NONE)
-                        if (secret != null && hold != null) store.saveHold(payment, requestId, secret!!, hold!!)
-                    }) { Text("Hang up") }
+                if (showAdvanced) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { demoCall = CallSignal(CallSignal.Kind.UNKNOWN, System.currentTimeMillis() - 52 * 60_000L) }) { Text("Simulate call") }
+                        OutlinedButton(onClick = {
+                            if (hold == HoldState.OnCall) hold = HoldMachine.onCallEnded(hold!!, System.currentTimeMillis(), assessment.holdMinutes)
+                            demoCall = CallSignal(CallSignal.Kind.NONE)
+                            if (secret != null && hold != null) store.saveHold(payment, requestId, secret!!, hold!!)
+                        }) { Text("Simulate hang-up") }
+                    }
+                    OutlinedButton(onClick = requestRole) { Text("Connect real call signal") }
+                    OutlinedButton(onClick = { gemma.load() }) { Text(if (gemmaState.available) "Gemma ready" else "Load on-device Gemma") }
                 }
-                OutlinedButton(onClick = requestRole) { Text("Enable real call signal") }
                 Text("Risk score ${assessment.score} · ${assessment.level}", style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -214,6 +218,9 @@ private fun ThehroScreen(initial: Payment?, observedCall: CallSignal, requestRol
                     else -> Button(onClick = { store.recordPayment(payment); context.startActivity(Intent(Intent.ACTION_VIEW, Upi.build(payment))) }) { Text("Continue to UPI app") }
                 }
             }
+        }
+        TextButton(onClick = { showAdvanced = !showAdvanced }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (showAdvanced) "Hide test controls" else "Developer / demo controls")
         }
     }
 }
