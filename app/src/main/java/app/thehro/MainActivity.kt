@@ -57,6 +57,7 @@ import app.thehro.core.Upi
 import app.thehro.data.LocalStore
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -100,6 +101,11 @@ class MainActivity : ComponentActivity() {
         }
         telephony?.registerTelephonyCallback(mainExecutor, callback!!)
     }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 42 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) registerCallObserver()
+    }
 }
 
 @Composable
@@ -120,6 +126,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     var enteredCode by remember { mutableStateOf("") }
     var showAdvanced by remember { mutableStateOf(false) }
     var importingModel by remember { mutableStateOf(false) }
+    var clockNow by remember { mutableStateOf(System.currentTimeMillis()) }
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             importingModel = true
@@ -140,8 +147,14 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     val call = demoCall ?: observedCall
     val messageScore = if (gemmaState.latencyMs != null) gemmaState.messageScore else localMessageScore(message)
     val assessment = RiskEngine.assess(payment, PhoneSignals(call = call, messageScore = messageScore), store.history())
-    val now = System.currentTimeMillis()
-    val ticked = hold?.let { HoldMachine.tick(it, now) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            clockNow = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    val ticked = hold?.let { HoldMachine.tick(it, clockNow) }
 
     LaunchedEffect(ticked) {
         if (ticked != null && ticked != hold) {
