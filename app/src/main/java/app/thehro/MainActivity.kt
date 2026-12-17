@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -55,6 +56,9 @@ import app.thehro.core.RiskReason
 import app.thehro.core.Upi
 import app.thehro.data.LocalStore
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val observedCall = mutableStateOf(CallSignal(CallSignal.Kind.NONE))
@@ -101,6 +105,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: CallSignal, requestRole: () -> Unit, store: LocalStore, speak: (String) -> Unit, gemma: GemmaAnalyzer = viewModel()) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val stored = remember { store.loadHold() }
     var payment by remember { mutableStateOf(initial ?: stored?.payment ?: Payment("rbi.verify2291@okicici", "RBI Verification Cell", 48000.0)) }
     val qrScanner = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -114,6 +119,23 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     var trustedCode by remember { mutableStateOf("") }
     var enteredCode by remember { mutableStateOf("") }
     var showAdvanced by remember { mutableStateOf(false) }
+    var importingModel by remember { mutableStateOf(false) }
+    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            importingModel = true
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        gemma.modelFile().outputStream().use { output -> input.copyTo(output) }
+                    } ?: error("Could not open the selected model")
+                }
+                withContext(Dispatchers.Main) {
+                    importingModel = false
+                    gemma.load()
+                }
+            }
+        }
+    }
     val gemmaState by gemma.state.collectAsStateWithLifecycle()
     val call = demoCall ?: observedCall
     val messageScore = if (gemmaState.latencyMs != null) gemmaState.messageScore else localMessageScore(message)
@@ -174,7 +196,13 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
                         }) { Text("Simulate hang-up") }
                     }
                     OutlinedButton(onClick = requestRole) { Text("Connect real call signal") }
-                    OutlinedButton(onClick = { gemma.load() }) { Text(if (gemmaState.available) "Gemma ready" else "Load on-device Gemma") }
+                    if (gemmaState.available) {
+                        OutlinedButton(onClick = { gemma.load() }) { Text("Gemma ready") }
+                    } else {
+                        OutlinedButton(onClick = { modelPicker.launch(arrayOf("application/octet-stream", "*/*")) }, enabled = !importingModel) {
+                            Text(if (importingModel) "Importing model…" else "Import private AI model")
+                        }
+                    }
                 }
                 Text("Risk score ${assessment.score} · ${assessment.level}", style = MaterialTheme.typography.labelLarge)
             }
