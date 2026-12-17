@@ -42,7 +42,14 @@ object RiskEngine {
         else if (phone.messageScore >= .65) add("odd-words", 10, "The shared message contains some scam-like wording.")
         val score = max(0, reasons.sumOf { it.points })
         val level = when { score >= HOLD -> Level.HOLD; score >= CHECK -> Level.CHECK; else -> Level.CLEAR }
-        return RiskAssessment(level, score, reasons, if (level == Level.HOLD) 30 else 0)
+        // Escalate the cooling period with the evidence, rather than imposing one
+        // arbitrary wait on every user. Very high-risk payments require a full hour.
+        val coolingMinutes = when {
+            level != Level.HOLD -> 0
+            score >= 90 -> 60
+            else -> 30
+        }
+        return RiskAssessment(level, score, reasons, coolingMinutes)
     }
 
     fun callMinutes(call: CallSignal, now: Long): Long = if (call.kind == CallSignal.Kind.NONE || call.startedAt == null) 0 else max(0, (now - call.startedAt) / 60_000)

@@ -223,6 +223,11 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
                     color = if (hold is HoldState.OnCall || hold is HoldState.Cooling) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                 )
                 assessment.reasons.take(4).forEach { reason: RiskReason -> Text(reason.text) }
+                Text("Protection timeline", style = MaterialTheme.typography.titleMedium)
+                Text("1  Payment request reviewed")
+                Text("2  Risk signals combined: ${assessment.reasons.size}")
+                Text(if (call.kind == CallSignal.Kind.NONE) "3  No active call signal" else "3  Active call signal detected")
+                Text("4  ${if (assessment.holdMinutes > 0) "Release waits ${assessment.holdMinutes} minutes after hang-up" else "User can verify before continuing"}")
                 Spacer(Modifier.height(4.dp))
                 when {
                     hold is HoldState.OnCall -> {

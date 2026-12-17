@@ -13,6 +13,7 @@ class RiskEngineTest {
         val result = RiskEngine.assess(Payment("rbi.verify2291@okicici", "RBI Verification Cell", 48_000.0), phone, history, now)
         assertEquals(Level.HOLD, result.level)
         assertTrue(result.reasons.any { it.id == "call-internet" })
+        assertEquals(60, result.holdMinutes)
     }
 
     @Test fun knownShopWithoutCallIsClear() {
