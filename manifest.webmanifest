@@ -1,0 +1,10 @@
+{
+  "name": "Thehro",
+  "short_name": "Thehro",
+  "description": "Holds a risky UPI payment while a suspicious call is going on.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f2f4f6",
+  "theme_color": "#1b2a4a",
+  "icons": [{ "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b2a4a">
+  <meta name="description" content="Thehro holds a risky UPI payment while a suspicious call is going on, and starts the cooling-off clock only after you hang up.">
+  <title>Thehro: a UPI pause that waits for the scam call to end</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div class="stage">
+    <main class="phone" id="phone" aria-live="polite"></main>
+
+    <aside class="situation" id="situation" aria-label="Phone situation">
+      <button class="situation-toggle" id="situation-toggle" aria-expanded="false" aria-controls="situation-body">
+        <span>Phone situation</span>
+        <span class="situation-summary" id="situation-summary">No call</span>
+      </button>
+      <div class="situation-body" id="situation-body">
+        <p class="situation-note">A web page cannot see your calls or your screen, so for this demo you set them here. The Android build reads the same things from the phone itself.</p>
+
+        <fieldset>
+          <legend>Try a story</legend>
+          <div class="chips">
+            <button type="button" data-preset="arrest">Digital arrest call</button>
+            <button type="button" data-preset="plumber">Plumber on the phone</button>
+            <button type="button" data-preset="olx">OLX buyer with a QR</button>
+            <button type="button" data-preset="quiet">Quiet afternoon</button>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Call right now</legend>
+          <div class="seg" role="radiogroup" id="call-kind">
+            <label><input type="radio" name="call" value="none" checked> None</label>
+            <label><input type="radio" name="call" value="unknown"> Unknown number</label>
+            <label><input type="radio" name="call" value="internet"> WhatsApp call</label>
+            <label><input type="radio" name="call" value="contact"> Saved contact</label>
+          </div>
+          <div class="call-length">
+            <span id="call-length">Not on a call</span>
+            <button type="button" data-call-shift="-10">10 min less</button>
+            <button type="button" data-call-shift="10">10 min more</button>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Screen and apps</legend>
+          <label class="check"><input type="checkbox" id="screen-rec"> Screen is being shared or recorded</label>
+          <label class="check"><input type="checkbox" id="remote-app"> AnyDesk is installed</label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Latest message on the phone</legend>
+          <textarea id="message" rows="3" placeholder="Paste a message, for example one the caller sent on WhatsApp"></textarea>
+          <p class="model-out" id="model-out">The on-device text model has nothing to read.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Demo speed</legend>
+          <div class="seg" role="radiogroup" id="speed">
+            <label><input type="radio" name="speed" value="1"> Real time</label>
+            <label><input type="radio" name="speed" value="60" checked> 1 minute per second</label>
+          </div>
+        </fieldset>
+
+        <button type="button" class="reset" id="reset">Start the demo again</button>
+      </div>
+    </aside>
+  </div>
+
+  <script src="vendor/jsQR.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

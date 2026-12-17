@@ -1,0 +1,47 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { assess } from '../js/risk.js';
+import { normalizeLang, t, holdTitleText, reasonText } from '../js/i18n.js';
+
+test('normalizeLang falls back to English for unknown codes', () => {
+  assert.equal(normalizeLang('en'), 'en');
+  assert.equal(normalizeLang('hi'), 'hi');
+  assert.equal(normalizeLang('ta'), 'ta');
+  assert.equal(normalizeLang('fr'), 'en');
+  assert.equal(normalizeLang(undefined), 'en');
+});
+
+test('home, hold, and block strings differ across en, hi, and ta', () => {
+  const homeEn = t('en', 'scanQr');
+  const homeHi = t('hi', 'scanQr');
+  const homeTa = t('ta', 'scanQr');
+  assert.notEqual(homeEn, homeHi);
+  assert.notEqual(homeEn, homeTa);
+  assert.notEqual(homeHi, homeTa);
+
+  assert.notEqual(holdTitleText('en'), holdTitleText('hi'));
+  assert.notEqual(holdTitleText('en'), holdTitleText('ta'));
+  assert.notEqual(t('en', 'blockTitle'), t('hi', 'blockTitle'));
+  assert.notEqual(t('en', 'blockTitle'), t('ta', 'blockTitle'));
+});
+
+test('every risk reason translates to Hindi and Tamil', () => {
+  const now = new Date('2026-12-15T01:00:00+05:30').getTime();
+  const history = [{ vpa: 'known@okaxis', name: 'Known', amount: 1000 }];
+  const phone = {
+    call: { kind: 'internet', startedAt: now - 40 * 60000 },
+    screenRecorded: true,
+    remoteApp: 'AnyDesk',
+    messageScore: 0.9,
+  };
+  const r = assess({ vpa: 'new@okicici', amount: 15000 }, phone, history, now);
+  assert.ok(r.reasons.length >= 6);
+  for (const reason of r.reasons) {
+    const en = reasonText(reason, 'en');
+    const hi = reasonText(reason, 'hi');
+    const ta = reasonText(reason, 'ta');
+    assert.ok(en.length > 0);
+    assert.notEqual(hi, en, `expected Hindi translation for ${reason.id}`);
+    assert.notEqual(ta, en, `expected Tamil translation for ${reason.id}`);
+  }
+});
