@@ -1,0 +1,37 @@
+# Round 2 Android status
+
+## What is now real
+
+- Kotlin + Jetpack Compose Android app under `app/`.
+- `upi://pay` intent entry point and hand-off back to the installed UPI app.
+- Deterministic Kotlin risk engine and hold state machine.
+- Call-screening role declaration that never blocks calls.
+- LiteRT-LM 0.18.0 dependency and GPU/CPU-capable model runner.
+- Model is loaded from app storage, never bundled in the APK.
+- Existing web prototype and its test suite remain intact.
+
+## Verified on this workstation
+
+```text
+npm test                         13 passing
+./gradlew testDebugUnitTest     passing
+./gradlew assembleDebug         passing
+```
+
+The APK is produced at `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Required device step
+
+No Android device was connected during validation. On a real Android 12+ phone:
+
+1. Enable Developer options and USB debugging.
+2. Connect the phone and verify `adb devices` shows it as `device`.
+3. Install the debug APK.
+4. Accept the call-screening role in the app.
+5. Copy a user-downloaded `.litertlm` model into the app's private files directory using the commands in `docs/model-setup.md`.
+
+The app honestly shows a model-unavailable state until that file exists.
+
+## Claims we will make in the pitch
+
+The rules engine makes the hold decision. Gemma adds evidence and an explanation only. Cellular call state is a real signal; internet-call detection is a best-effort audio-session signal and has a manual fallback. Thehro holds the payment instruction, not money, and never sees a UPI PIN.

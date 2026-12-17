@@ -1,3 +1,15 @@
 node_modules/
 android/build/
 *.log
+
+build/
+.gradle/
+local.properties
+*.iml
+.idea/
+app/build/
+*.apk
+*.aab
+*.litertlm
+*.keystore
+*.jks
