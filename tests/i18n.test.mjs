@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assess } from '../js/risk.js';
-import { normalizeLang, t, holdTitleText, reasonText } from '../js/i18n.js';
+import { normalizeLang, t, screenTitle, holdTitleText, reasonText } from '../js/i18n.js';
 
 test('normalizeLang falls back to English for unknown codes', () => {
   assert.equal(normalizeLang('en'), 'en');
@@ -11,18 +11,20 @@ test('normalizeLang falls back to English for unknown codes', () => {
   assert.equal(normalizeLang(undefined), 'en');
 });
 
-test('home, hold, and block strings differ across en, hi, and ta', () => {
-  const homeEn = t('en', 'scanQr');
-  const homeHi = t('hi', 'scanQr');
-  const homeTa = t('ta', 'scanQr');
-  assert.notEqual(homeEn, homeHi);
-  assert.notEqual(homeEn, homeTa);
-  assert.notEqual(homeHi, homeTa);
+test('home, login, record, hold, and block strings differ across en, hi, and ta', () => {
+  for (const key of ['loginTitle', 'recordTitle', 'scanTileTitle', 'blockTitle', 'readyToPay']) {
+    const en = t('en', key);
+    const hi = t('hi', key);
+    const ta = t('ta', key);
+    assert.notEqual(en, hi, `expected Hindi for ${key}`);
+    assert.notEqual(en, ta, `expected Tamil for ${key}`);
+    assert.notEqual(hi, ta, `expected distinct hi/ta for ${key}`);
+  }
 
   assert.notEqual(holdTitleText('en'), holdTitleText('hi'));
   assert.notEqual(holdTitleText('en'), holdTitleText('ta'));
-  assert.notEqual(t('en', 'blockTitle'), t('hi', 'blockTitle'));
-  assert.notEqual(t('en', 'blockTitle'), t('ta', 'blockTitle'));
+  assert.notEqual(screenTitle('en', 'home', 'Priya'), screenTitle('hi', 'home', 'Priya'));
+  assert.notEqual(screenTitle('en', 'home', 'Priya'), screenTitle('ta', 'home', 'Priya'));
 });
 
 test('every risk reason translates to Hindi and Tamil', () => {

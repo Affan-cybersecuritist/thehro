@@ -23,6 +23,16 @@ const submit = (s) => $(s).dispatchEvent(new w.Event('submit', { bubbles: true, 
 const text = () => $('#phone').textContent.replace(/\s+/g, ' ');
 const expect = (cond, msg) => { if (!cond) { console.log('FAIL:', msg, '\n', text().slice(0, 400)); process.exit(1); } console.log('ok -', msg); };
 
+// 0. Demo sign-in with the test number and code
+expect(/Sign in with your mobile number/.test(text()), 'sign-in screen comes first');
+$('#login-phone').value = '91234 56789'; submit('#login-form');
+expect(!$('#login-error').hidden, 'a number other than the test number is refused');
+$('#login-phone').value = '98765 43210'; submit('#login-form');
+$('#otp').value = '111111'; submit('#otp-form');
+expect(!$('#otp-error').hidden, 'a wrong code is refused');
+$('#otp').value = '123456'; submit('#otp-form');
+expect(/Namaste/.test(text()), 'signed in with the test number');
+
 // 1. Digital arrest story: WhatsApp call 52 min, scam message, RBI QR for 48,000
 click('[data-preset="arrest"]');
 expect(/Scam-script likelihood/.test($('#model-out').textContent), 'text model scores the caller\'s message');
@@ -40,7 +50,7 @@ expect(/never paid this UPI ID/.test(text()) && /WhatsApp/.test(text()), 'reason
 w.document.querySelector('input[name="call"][value="none"]').click();
 w.document.querySelector('input[name="call"][value="none"]').dispatchEvent(new w.Event('change', { bubbles: true }));
 await sleep(1200);
-expect(/left\. If they call again/.test(text()), 'countdown runs after hang-up');
+expect(/If they call again, the wait starts over/.test(text()), 'countdown runs after hang-up');
 
 // 3. Scammer calls back: clock resets
 const unk = w.document.querySelector('input[name="call"][value="unknown"]');
@@ -83,6 +93,15 @@ click('[data-action="manual"]');
 $('#vpa').value = 'selvam.plumber@oksbi'; submit('#manual-form');
 $('#amt').value = '800'; submit('#amount-form');
 expect(/Take a look first/.test(text()), 'small payment to a new person on a call gets a check, not a hold');
+
+// 6. Tamper-proof record has the holds, releases and cancels, and checks out
+click('[data-nav="home"]');
+click('[data-action="record"]');
+expect(/Tamper-proof record/.test(text()) && $('.rec-list'), 'record screen lists events');
+click('[data-action="verify-record"]'); await sleep(200);
+expect(/entries match/.test(text()), 'record checks out');
+click('[data-action="tamper-record"]'); await sleep(200);
+expect(/breaks the check at entry 1/.test(text()), 'an edited copy is caught');
 
 console.log('all flows passed');
 process.exit(0);

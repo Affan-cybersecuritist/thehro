@@ -11,31 +11,68 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <div class="stage">
-    <main class="phone" id="phone" aria-live="polite"></main>
+  <div class="app" id="app">
+    <aside class="sidebar">
+      <div class="brand"><img src="icons/icon.svg" alt="" width="36" height="36"><div><b>Thehro</b><span data-i18n="brandTag">UPI scam-call guard</span></div></div>
+      <nav class="app-nav side-nav" aria-label="Main">
+        <button data-action="home" data-nav="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><span data-i18n="navHome">Home</span></button>
+        <button data-action="scan" data-nav="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span data-i18n="navScan">Scan a QR</span></button>
+        <button data-action="manual" data-nav="manual"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg><span data-i18n="navManual">Pay a UPI ID</span></button>
+        <button data-action="pair" data-nav="pair"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c.8-3.5 3.2-5.5 6-5.5s5.2 2 6 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.3.9 2.1 2.6 2.5 5.2"/></svg><span data-i18n="navPair">Trusted person</span></button>
+      </nav>
+      <div class="side-foot">
+        <a class="get-apk" href="https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span><b data-i18n="getApkTitle">Get the Android app</b><small data-i18n="getApkSub">Untested beta, Android 10+</small></span></a>
+      </div>
+    </aside>
 
-    <aside class="situation" id="situation" aria-label="Phone situation">
-      <button class="situation-toggle" id="situation-toggle" aria-expanded="false" aria-controls="situation-body">
-        <span>Phone situation</span>
-        <span class="situation-summary" id="situation-summary">No call</span>
-      </button>
+    <div class="main">
+      <header class="appbar">
+        <div class="appbar-brand"><img src="icons/icon.svg" alt="" width="30" height="30"><b>Thehro</b></div>
+        <div class="appbar-title" id="appbar-title">Home</div>
+        <div class="appbar-tools" id="appbar-tools"></div>
+      </header>
+      <main class="content" id="phone" aria-live="polite"></main>
+    </div>
+
+    <nav class="app-nav bottom-nav" aria-label="Main">
+      <button data-action="home" data-nav="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><span data-i18n="navHome">Home</span></button>
+      <button data-action="scan" data-nav="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span data-i18n="navScanShort">Scan</span></button>
+      <button data-action="manual" data-nav="manual"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg><span data-i18n="navManualShort">UPI ID</span></button>
+      <button data-action="pair" data-nav="pair"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c.8-3.5 3.2-5.5 6-5.5s5.2 2 6 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.3.9 2.1 2.6 2.5 5.2"/></svg><span>Priya</span></button>
+    </nav>
+
+    <button class="demo-tab" id="situation-toggle" aria-expanded="false" aria-controls="situation">
+      <span class="demo-dot" aria-hidden="true"></span><span class="demo-label">Demo panel</span>
+      <span class="situation-summary" id="situation-summary">No call</span>
+    </button>
+    <div class="scrim" id="scrim"></div>
+
+    <aside class="situation" id="situation" aria-label="Demo panel">
+      <div class="situation-head">
+        <div><h2>Demo panel</h2><p class="situation-note">A web page cannot see your calls or screen, so you set them here. The Android app reads them from the phone itself.</p></div>
+        <button class="close" id="situation-close" aria-label="Close the demo panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
       <div class="situation-body" id="situation-body">
-        <p class="situation-note">A web page cannot see your calls or your screen, so for this demo you set them here. The Android build reads the same things from the phone itself.</p>
+        <button class="btn quiet live-btn" id="live-signals" data-action="live-signals" hidden>Use this phone's real call and screen</button>
+        <div class="caption" aria-live="polite">
+          <h3>What you're seeing</h3>
+          <p id="caption">Kamala's home screen.</p>
+        </div>
 
         <fieldset>
-          <legend>Try a story</legend>
+          <legend>Pick a story</legend>
           <div class="chips">
-            <button type="button" data-preset="arrest">Digital arrest call</button>
-            <button type="button" data-preset="plumber">Plumber on the phone</button>
-            <button type="button" data-preset="olx">OLX buyer with a QR</button>
-            <button type="button" data-preset="quiet">Quiet afternoon</button>
+            <button type="button" data-preset="arrest"><b>Digital arrest call</b><span>Fake police on WhatsApp</span></button>
+            <button type="button" data-preset="plumber"><b>Plumber on the phone</b><span>Unknown number, small amount</span></button>
+            <button type="button" data-preset="olx"><b>OLX buyer with a QR</b><span>"Scan to receive money"</span></button>
+            <button type="button" data-preset="quiet"><b>Quiet afternoon</b><span>No call, a normal day</span></button>
           </div>
         </fieldset>
 
         <fieldset>
           <legend>Call right now</legend>
           <div class="seg" role="radiogroup" id="call-kind">
-            <label><input type="radio" name="call" value="none" checked> None</label>
+            <label><input type="radio" name="call" value="none" checked> No call (hang up)</label>
             <label><input type="radio" name="call" value="unknown"> Unknown number</label>
             <label><input type="radio" name="call" value="internet"> WhatsApp call</label>
             <label><input type="radio" name="call" value="contact"> Saved contact</label>
@@ -68,6 +105,11 @@
         </fieldset>
 
         <button type="button" class="reset" id="reset">Start the demo again</button>
+
+        <div class="panel-apk">
+          <a class="get-apk" href="https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span><b>Get the Android app</b><small>Beta, 48 KB, Android 10 or newer</small></span></a>
+          <p class="apk-note">The Android app reads real calls and screen sharing. It is untested: nobody has run it on a real phone yet.</p>
+        </div>
       </div>
     </aside>
   </div>

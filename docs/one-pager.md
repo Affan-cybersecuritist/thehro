@@ -1,0 +1,80 @@
+---
+title: "Thehro: a UPI pause that waits for the scam call to end"
+subtitle: "iQOO Builders Cup, India Edition · FinTech and Commerce · Mohamed Affan H, Chennai Institute of Technology"
+---
+
+## The problem, in one sentence
+
+Scammers win by keeping you on the phone, and every fix on offer today runs on a fixed timer that a scammer can talk you through.
+
+India recorded **28.15 lakh cyber fraud cases in 2025 and lost Rs 22,495 crore** (Ministry of Home Affairs, reported 21 Feb 2026). Reported digital payment frauds grew more than tenfold between 2021 and 2025 (RBI discussion paper, 9 Apr 2026). The pattern behind "digital arrest", fake courier and "your account is blocked" scams is the same: the caller stays on the line for hours, tells you not to speak to anyone, and walks you through the transfer. A Mumbai couple was kept on a video call for three days and lost Rs 50.5 lakh.
+
+## What exists, and the gap
+
+| Who | What it does | Where it stops |
+|---|---|---|
+| RBI discussion paper (Apr 2026) | Floated a 1-hour hold on transfers above Rs 10,000 | A fixed hour is easy to wait out when the scammer is still on the call. It did not reach the November draft rules. |
+| RBI draft directions (Nov 2026, from 1 Jul 2027) | Stop Switch to freeze all debits; a trusted person approves bank transfers above a threshold you set, within one hour | UPI payments are excluded from the trusted-person rule, and the trigger is the amount, not what is happening on the phone. |
+| DoT Fraud Risk Indicator in PhonePe and Google Pay | Blocks or warns on payments to mobile numbers already flagged for fraud | Only works once a number is on the list; scammers rotate fresh mule accounts. |
+| Google's in-call protection (pilot in India with Google Pay, Navi, Paytm) | Warns when you open a finance app while sharing your screen on a call from an unknown number; 30-second pause | Needs screen sharing; you can continue after 30 seconds, mid-call. |
+| Google on-device scam detection | Listens to calls with Gemini Nano | Pixel 9 and later only; Pixels are under 1% of Indian phones. |
+| NPCI UPI Circle | Lets you allow a family member to spend from your account | Works the other way round: nobody can step in on *your* risky payment. |
+| Monzo Trusted Contacts (UK) | A friend reviews transfers above a daily limit | Triggered by amount only, not by what is happening on the phone. |
+| Hackathon projects (e.g. Shabari, many "UPI fraud detection" models) | Scan QR codes, SMS or transactions and show a warning | Warn, then let the payment through. |
+
+Warnings alone are weak under pressure. The UK payments regulator's 2025 review notes that over-warning makes warnings less effective, and a 2025 study of real-time LLM scam-call detection (Shen et al., arXiv 2502.03964) found recall near 98% but precision of only 70 to 77%, so people learn to ignore alerts.
+
+## The idea
+
+**Thehro holds a risky UPI payment for as long as the suspicious call goes on, and starts the cooling-off clock only after you hang up.** Staying on the line, the scammer's main tactic, now works against them.
+
+1. **The phone reads the situation.** Banks see the transaction. Only the phone sees the moment: a call from a number not in your contacts or a WhatsApp call, how long it has run, your screen being recorded, a remote-access app (AnyDesk, TeamViewer) on the phone, a payee you have never paid, an amount far above your usual, the hour, a QR code scanned "to receive money" (QR codes only ever send money, as the RBI reminds users), and scam phrases in recent messages, checked by a small on-device text model. Each signal adds points; the app shows which ones fired.
+2. **It holds the instruction, not the money.** At high risk, Thehro keeps the payment request on the phone and does not open your UPI app. No bank partner is needed and nothing is debited. When the hold clears, Thehro opens your UPI app with the payee and amount filled in.
+3. **Three ways out, all in your hands.** Cancel with one tap. Hang up and wait 30 minutes (60 for large amounts). Or ask your one trusted person: they get a plain summary such as "Rs 48,000 to a new UPI ID during a 52-minute call from an unknown number" and can release it with a 6-digit code. The code is computed from a secret both phones shared when you paired them, so a scammer cannot invent it, and in practice your son or daughter calls you before reading it out. That call is the point.
+4. **It speaks your language.** The reason for the hold is read aloud in Hindi, Tamil or English with the phone's own voice engine.
+5. **It leaves normal life alone.** Payments to people and shops you have paid before go straight through. Nothing leaves the phone; there is no Thehro server.
+
+## What the phone does
+
+| Signal | How Android provides it |
+|---|---|
+| Call from a number not in contacts | `CallScreeningService` is called only for non-contacts (Android 10+), no call-log permission needed |
+| WhatsApp or other internet call | `AudioManager` mode `MODE_IN_COMMUNICATION` |
+| Call start and end (for the clock) | `TelephonyCallback` call state |
+| Screen being recorded | Android 15 screen-recording callback |
+| Remote-access or accessibility misuse | Package visibility for known remote-desktop apps; enabled accessibility services |
+| Scam phrases in messages | Notification listener (with consent) and an on-device text classifier |
+| QR "scan to receive" trap | Camera QR scan; Thehro asks "paying or receiving?" before anything else |
+| Voice explanation | On-device text-to-speech |
+
+## Who it is for
+
+Parents and grandparents who pay by UPI, and the children who worry about them. A daughter in Bengaluru installs Thehro on her father's phone in Madurai and pairs it with hers. He uses it as his everyday "Pay" button, and she is asked to step in only when his phone shows the signs of a scam call.
+
+## Feasibility and the prototype round (Dec 16 to 20)
+
+- **Already built:** a working mobile web prototype of the full flow: QR scan with the camera, risk scoring with visible reasons, the call-aware hold and countdown, the pairing and 6-digit release code, voice explanation, and hand-off to the user's UPI app through a `upi://pay` link. In the web build, the call and screen signals come from a labelled scenario panel, because a browser cannot read call state. Nine automated tests of the risk rules, hold clock, release code and text model pass, and a scripted click-through of the four demo stories passes end to end.
+- **Prototype round:** a native Android build wiring the real signals listed above into the same flow.
+- **Later:** the same rule offered to UPI apps and banks as a small SDK. Banks must offer a trusted person for bank transfers from 1 July 2027 under the RBI draft; Thehro brings the same idea to UPI and triggers it on the call, not only the amount.
+
+## What is not proven yet
+
+- Thehro only guards payments made through it. A coached victim could open another UPI app; the native build will flag that during an unknown call, and the long-term home is inside UPI apps.
+- Large digital-arrest transfers often go by NEFT or RTGS from net banking, which Thehro does not cover.
+- The on-device text model is trained on a small set of example messages written from police advisories, not on a large labelled dataset.
+- The 30-minute wait and the point weights are design choices, not yet tested with real users.
+
+## Sources
+
+- Ministry of Home Affairs data via ThePrint, 21 Feb 2026: theprint.in/india/cybercrime-saw-24-spike-in-2025-indians-lost-rs-22495-crore-mainly-in-investment-scams/2859930
+- RBI discussion paper on digital payment safeguards, 9 Apr 2026, via Reuters (finance.yahoo.com) and Business Today
+- RBI draft (Commercial Banks – Responsible Business Conduct) Fifth Amendment Directions, 2026: Stop Switch and Trusted Person Mechanism, via TaxGuru (26 Nov 2026) and MediaNama (24 Nov 2026)
+- DoT Financial Fraud Risk Indicator (Sanchar Saathi, May 2025); PhonePe Protect using it, as reported in Nov 2026
+- Google, "Android expands pilot for in-call scam protection for financial apps", 3 Dec 2025 (blog.google); TechCrunch, 20 Nov 2025
+- Deccan Herald: Mumbai couple forced to stay on video call for 3 days, Rs 50.5 lakh; Scroll.in, 29 Oct 2024, on digital arrest calls
+- Monzo, trusted contacts and other security tools, 28 Jul 2024 (monzo.com/blog)
+- Axiom Economics for the UK Payment Systems Regulator, "Using behavioural economics to understand and prevent APP fraud", Oct 2025
+- Shen et al., "It Warned Me Just at the Right Moment: Exploring LLM-based Real-time Detection of Phone Scams", arXiv 2502.03964
+- FINRA Investor Education Foundation, BBB Institute and Stanford Center on Longevity, "Exposed to Scams", 2019
+- Android developer documentation: Screen calls (CallScreeningService); Android 15 feature summary
+- RBI Kehta Hai: fraud through UPI QR codes; NPCI UPI Circle FAQs
