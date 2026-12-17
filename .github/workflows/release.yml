@@ -29,25 +29,25 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Install the Android build tools (no Gradle, no SDK manager)
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q aapt zipalign apksigner dalvik-exchange android-sdk-platform-23
-          curl -fsSL -o "$RUNNER_TEMP/android-all.jar" \
-            https://repo1.maven.org/maven2/org/robolectric/android-all/16-robolectric-13921718/android-all-16-robolectric-13921718.jar
+      - uses: android-actions/setup-android@v3
 
-      - name: Build the APK
-        run: ANDROID_ALL="$RUNNER_TEMP/android-all.jar" bash android/tools/build.sh
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Build and test the Kotlin Android app
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
       - name: Publish a release with the APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v0.1.${{ github.run_number }}"
-          cp android/build/thehro.apk thehro.apk
+          cp app/build/outputs/apk/debug/app-debug.apk thehro.apk
           gh release create "$TAG" thehro.apk \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "Thehro beta $TAG" \
             --latest \
-            --notes "Built automatically from commit ${{ github.sha }}. Android 10 or newer. Untested beta: install by allowing your browser to install apps, then open Thehro. Signed with a demo key, not a store key."
+            --notes "Built automatically from commit ${{ github.sha }}. Kotlin Android round-two prototype. Debug-signed APK for sideloading; install on Android 10 or newer. Gemma model is installed separately on the device and is not bundled in this APK."
