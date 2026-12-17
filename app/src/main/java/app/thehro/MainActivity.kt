@@ -11,6 +11,8 @@ import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -99,6 +101,9 @@ private fun ThehroScreen(initial: Payment?, observedCall: CallSignal, requestRol
     val context = LocalContext.current
     val stored = remember { store.loadHold() }
     var payment by remember { mutableStateOf(initial ?: stored?.payment ?: Payment("rbi.verify2291@okicici", "RBI Verification Cell", 48000.0)) }
+    val qrScanner = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.data?.let(Upi::parse)?.let { payment = it }
+    }
     var hold by remember { mutableStateOf(stored?.state) }
     var requestId by remember { mutableStateOf(stored?.requestId ?: "") }
     var secret by remember { mutableStateOf(stored?.secret) }
@@ -142,6 +147,7 @@ private fun ThehroScreen(initial: Payment?, observedCall: CallSignal, requestRol
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Payment to protect", style = MaterialTheme.typography.titleLarge)
                 Text("${payment.name}\n${payment.vpa}\nRs ${"%,.2f".format(payment.amount)}", style = MaterialTheme.typography.bodyLarge)
+                Button(onClick = { qrScanner.launch(Intent(context, QrScannerActivity::class.java)) }, modifier = Modifier.fillMaxWidth()) { Text("Scan a payment QR") }
                 OutlinedTextField(value = message, onValueChange = { message = it }, label = { Text("Paste or share the suspicious message") }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { gemma.analyze(message) }, enabled = gemmaState.available && !gemmaState.busy) { Text("Analyze on phone") }
@@ -172,6 +178,17 @@ private fun ThehroScreen(initial: Payment?, observedCall: CallSignal, requestRol
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Protection", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    when (hold) {
+                        is HoldState.OnCall -> "PAYMENT HELD"
+                        is HoldState.Cooling -> "COOLING OFF"
+                        is HoldState.Releasable -> "TRUSTED PERSON NEEDED"
+                        is HoldState.Released -> "PAYMENT RELEASED"
+                        else -> if (assessment.level == app.thehro.core.Level.HOLD) "READY TO HOLD" else "READY TO PAY"
+                    },
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = if (hold is HoldState.OnCall || hold is HoldState.Cooling) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
                 assessment.reasons.take(4).forEach { reason: RiskReason -> Text(reason.text) }
                 Spacer(Modifier.height(4.dp))
                 when {

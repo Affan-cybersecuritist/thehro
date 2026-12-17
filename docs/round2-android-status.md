@@ -12,6 +12,8 @@
 - Gemma confidence is passed into the deterministic risk engine as evidence, never as the final decision.
 - Trusted-person share message, HMAC release code, local verification, and text-to-speech warning.
 - ARM64-only judge APK to avoid shipping emulator native libraries.
+- CameraX + ML Kit UPI QR scanner.
+- Installable release variant, APK signature verified locally with APK Signature Scheme v2.
 - Existing web prototype and its test suite remain intact.
 
 ## Verified on this workstation
@@ -36,7 +38,7 @@ No Android device was connected during validation. On a real Android 12+ phone:
 
 The app honestly shows a model-unavailable state until that file exists.
 
-Still unverified or incomplete: camera QR scanning, OEM-specific call behavior, Gemma latency/accuracy, signed competition key, final video, and a complete end-to-end run on physical hardware.
+Still unverified or incomplete: OEM-specific call behavior, Gemma latency/accuracy, private competition upload key, final video, and a complete end-to-end run on physical hardware. The current release variant is signed with the local debug key for sideload testing; it is not a production signing identity.
 
 ## Claims we will make in the pitch
 

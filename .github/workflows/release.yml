@@ -39,17 +39,17 @@ jobs:
       - name: Build and test the Kotlin Android app
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease
 
       - name: Publish a release with the APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v0.1.${{ github.run_number }}"
-          cp app/build/outputs/apk/debug/app-debug.apk thehro.apk
+          cp app/build/outputs/apk/release/app-release.apk thehro.apk
           gh release create "$TAG" thehro.apk \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "Thehro beta $TAG" \
             --latest \
-            --notes "Built automatically from commit ${{ github.sha }}. Kotlin Android round-two prototype. Debug-signed APK for sideloading; install on Android 10 or newer. Gemma model is installed separately on the device and is not bundled in this APK."
+            --notes "Built automatically from commit ${{ github.sha }}. Kotlin Android round-two prototype. Sideloadable ARM64 APK; replace the debug signing key with the private competition key before production distribution. Gemma model is installed separately on the device and is not bundled in this APK."
