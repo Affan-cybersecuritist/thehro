@@ -68,7 +68,8 @@ class MainActivity : ComponentActivity() {
         store = LocalStore(this)
         tts = TextToSpeech(this) { result -> if (result == TextToSpeech.SUCCESS) tts?.language = Locale("en", "IN") }
         val incoming = intent?.data?.let(Upi::parse)
-        setContent { ThehroScreen(incoming, observedCall.value, ::requestPermissionsAndRole, store, speak = { text -> tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "thehro") }) }
+        val sharedText = if (intent?.action == Intent.ACTION_SEND) intent?.getStringExtra(Intent.EXTRA_TEXT) else null
+        setContent { ThehroScreen(incoming, sharedText, observedCall.value, ::requestPermissionsAndRole, store, speak = { text -> tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "thehro") }) }
     }
 
     override fun onStart() { super.onStart(); registerCallObserver() }
@@ -98,7 +99,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ThehroScreen(initial: Payment?, observedCall: CallSignal, requestRole: () -> Unit, store: LocalStore, speak: (String) -> Unit, gemma: GemmaAnalyzer = viewModel()) {
+private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: CallSignal, requestRole: () -> Unit, store: LocalStore, speak: (String) -> Unit, gemma: GemmaAnalyzer = viewModel()) {
     val context = LocalContext.current
     val stored = remember { store.loadHold() }
     var payment by remember { mutableStateOf(initial ?: stored?.payment ?: Payment("rbi.verify2291@okicici", "RBI Verification Cell", 48000.0)) }
@@ -109,7 +110,7 @@ private fun ThehroScreen(initial: Payment?, observedCall: CallSignal, requestRol
     var requestId by remember { mutableStateOf(stored?.requestId ?: "") }
     var secret by remember { mutableStateOf(stored?.secret) }
     var demoCall by remember { mutableStateOf<CallSignal?>(null) }
-    var message by remember { mutableStateOf("CBI officer here. You are under digital arrest. Do not disconnect the call. Transfer money to the verification account now.") }
+    var message by remember { mutableStateOf(sharedText ?: "CBI officer here. You are under digital arrest. Do not disconnect the call. Transfer money to the verification account now.") }
     var trustedCode by remember { mutableStateOf("") }
     var enteredCode by remember { mutableStateOf("") }
     var showAdvanced by remember { mutableStateOf(false) }
