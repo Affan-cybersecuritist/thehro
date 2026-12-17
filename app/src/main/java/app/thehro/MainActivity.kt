@@ -1,10 +1,15 @@
 package app.thehro
 
+import android.Manifest
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyManager
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -23,14 +28,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.thehro.ai.GemmaAnalyzer
@@ -38,101 +45,163 @@ import app.thehro.core.CallSignal
 import app.thehro.core.HoldMachine
 import app.thehro.core.HoldState
 import app.thehro.core.Payment
-import app.thehro.core.PaymentHistory
 import app.thehro.core.PhoneSignals
+import app.thehro.core.ReleaseCode
 import app.thehro.core.RiskEngine
 import app.thehro.core.RiskReason
 import app.thehro.core.Upi
+import app.thehro.data.LocalStore
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
-    private var incomingPayment: Payment? = null
+    private val observedCall = mutableStateOf(CallSignal(CallSignal.Kind.NONE))
+    private lateinit var store: LocalStore
+    private var telephony: TelephonyManager? = null
+    private var callback: TelephonyCallback? = null
+    private var tts: TextToSpeech? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        incomingPayment = intent?.data?.let(Upi::parse)
-        setContent { ThehroScreen(incomingPayment, ::requestCallRole) }
+        store = LocalStore(this)
+        tts = TextToSpeech(this) { result -> if (result == TextToSpeech.SUCCESS) tts?.language = Locale("en", "IN") }
+        val incoming = intent?.data?.let(Upi::parse)
+        setContent { ThehroScreen(incoming, observedCall.value, ::requestPermissionsAndRole, store, speak = { text -> tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "thehro") }) }
     }
 
-    private fun requestCallRole() {
+    override fun onStart() { super.onStart(); registerCallObserver() }
+
+    override fun onStop() {
+        if (Build.VERSION.SDK_INT >= 31) callback?.let { telephony?.unregisterTelephonyCallback(it) }
+        super.onStop()
+    }
+
+    override fun onDestroy() { tts?.shutdown(); store.close(); super.onDestroy() }
+
+    private fun requestPermissionsAndRole() {
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.READ_PHONE_STATE), 42)
         val roles = getSystemService(Context.ROLE_SERVICE) as RoleManager
-        if (roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && !roles.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
-            startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
+        if (roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && !roles.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
+        registerCallObserver()
+    }
+
+    private fun registerCallObserver() {
+        if (Build.VERSION.SDK_INT < 31 || ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return
+        telephony = getSystemService(TelephonyManager::class.java)
+        callback = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
+            override fun onCallStateChanged(state: Int) { observedCall.value = if (state == TelephonyManager.CALL_STATE_IDLE) CallSignal(CallSignal.Kind.NONE) else CallSignal(CallSignal.Kind.UNKNOWN, System.currentTimeMillis()) }
         }
+        telephony?.registerTelephonyCallback(mainExecutor, callback!!)
     }
 }
 
-@androidx.compose.runtime.Composable
-private fun ThehroScreen(initial: Payment?, requestCallRole: () -> Unit, gemma: GemmaAnalyzer = viewModel()) {
+@Composable
+private fun ThehroScreen(initial: Payment?, observedCall: CallSignal, requestRole: () -> Unit, store: LocalStore, speak: (String) -> Unit, gemma: GemmaAnalyzer = viewModel()) {
     val context = LocalContext.current
-    var payment by remember { mutableStateOf(initial ?: Payment("rbi.verify2291@okicici", "RBI Verification Cell", 48000.0)) }
-    var callKind by remember { mutableStateOf(CallSignal.Kind.UNKNOWN) }
-    var callStarted by remember { mutableLongStateOf(System.currentTimeMillis() - 52 * 60_000L) }
+    val stored = remember { store.loadHold() }
+    var payment by remember { mutableStateOf(initial ?: stored?.payment ?: Payment("rbi.verify2291@okicici", "RBI Verification Cell", 48000.0)) }
+    var hold by remember { mutableStateOf(stored?.state) }
+    var requestId by remember { mutableStateOf(stored?.requestId ?: "") }
+    var secret by remember { mutableStateOf(stored?.secret) }
+    var demoCall by remember { mutableStateOf<CallSignal?>(null) }
     var message by remember { mutableStateOf("CBI officer here. You are under digital arrest. Do not disconnect the call. Transfer money to the verification account now.") }
-    var hold by remember { mutableStateOf<HoldState?>(null) }
+    var trustedCode by remember { mutableStateOf("") }
+    var enteredCode by remember { mutableStateOf("") }
     val gemmaState by gemma.state.collectAsStateWithLifecycle()
+    val call = demoCall ?: observedCall
+    val messageScore = if (gemmaState.latencyMs != null) gemmaState.messageScore else localMessageScore(message)
+    val assessment = RiskEngine.assess(payment, PhoneSignals(call = call, messageScore = messageScore), store.history())
     val now = System.currentTimeMillis()
-    val phone = PhoneSignals(CallSignal(callKind, if (callKind == CallSignal.Kind.NONE) null else callStarted), messageScore = if (message.contains("digital arrest", true)) .97 else 0.0)
-    val assessment = RiskEngine.assess(payment, phone, listOf(PaymentHistory("ravikirana@okaxis", 600.0)))
-    val currentHold = hold?.let { HoldMachine.tick(it, now) }
-    if (currentHold != hold && currentHold != null) hold = currentHold
+    val ticked = hold?.let { HoldMachine.tick(it, now) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LaunchedEffect(ticked) {
+        if (ticked != null && ticked != hold) {
+            hold = ticked
+            if (secret != null) store.saveHold(payment, requestId, secret!!, ticked)
+        }
+    }
+
+    fun beginHold() {
+        val newSecret = secret ?: ReleaseCode.randomSecret()
+        val newRequest = requestId.ifBlank { java.util.UUID.randomUUID().toString().take(12) }
+        secret = newSecret; requestId = newRequest; hold = HoldState.OnCall
+        store.saveHold(payment, newRequest, newSecret, HoldState.OnCall)
+    }
+
+    fun release() {
+        hold = HoldState.Released
+        store.recordPayment(payment); store.clearHold()
+        context.startActivity(Intent(Intent.ACTION_VIEW, Upi.build(payment)))
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Thehro", style = MaterialTheme.typography.headlineLarge)
-        Text("Your payment safety pause", style = MaterialTheme.typography.titleMedium)
-        Text("On-device analysis. Thehro never sees your UPI PIN or holds your money.", style = MaterialTheme.typography.bodyMedium)
+        Text("Pause the payment. Break the scammer's script.", style = MaterialTheme.typography.titleMedium)
+        Text("Your payment stays in this phone until the call ends and the safety pause clears.", style = MaterialTheme.typography.bodyMedium)
 
         Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Payment", style = MaterialTheme.typography.titleLarge)
-                Text("${payment.name}\n${payment.vpa}\nRs ${"%,.2f".format(payment.amount)}")
-                OutlinedTextField(value = message, onValueChange = { message = it }, label = { Text("Shared message") }, modifier = Modifier.fillMaxWidth())
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("Payment to protect", style = MaterialTheme.typography.titleLarge)
+                Text("${payment.name}\n${payment.vpa}\nRs ${"%,.2f".format(payment.amount)}", style = MaterialTheme.typography.bodyLarge)
+                OutlinedTextField(value = message, onValueChange = { message = it }, label = { Text("Paste or share the suspicious message") }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { gemma.analyze(message) }, enabled = gemmaState.available && !gemmaState.busy) { Text("Analyze locally") }
+                    Button(onClick = { gemma.analyze(message) }, enabled = gemmaState.available && !gemmaState.busy) { Text("Analyze on phone") }
                     OutlinedButton(onClick = { gemma.load() }) { Text(if (gemmaState.available) "Gemma ready" else "Load Gemma") }
                 }
-                gemmaState.result.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                if (gemmaState.latencyMs != null) Text("On-device result: ${"%.0f".format(messageScore * 100)}% scam pressure · ${gemmaState.latencyMs} ms", style = MaterialTheme.typography.labelMedium)
                 gemmaState.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         }
 
         Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Phone situation", style = MaterialTheme.typography.titleLarge)
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("Call context", style = MaterialTheme.typography.titleLarge)
+                Text("${call.kind.name.lowercase().replace('_', ' ')} call", style = MaterialTheme.typography.bodyLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { callKind = CallSignal.Kind.UNKNOWN; callStarted = System.currentTimeMillis() - 52 * 60_000L }) { Text("Unknown call") }
+                    OutlinedButton(onClick = { demoCall = CallSignal(CallSignal.Kind.UNKNOWN, System.currentTimeMillis() - 52 * 60_000L) }) { Text("Demo call") }
                     OutlinedButton(onClick = {
-                        hold = hold?.let { HoldMachine.onCallEnded(it, System.currentTimeMillis(), assessment.holdMinutes) }
-                        callKind = CallSignal.Kind.NONE
+                        if (hold == HoldState.OnCall) hold = HoldMachine.onCallEnded(hold!!, System.currentTimeMillis(), assessment.holdMinutes)
+                        demoCall = CallSignal(CallSignal.Kind.NONE)
+                        if (secret != null && hold != null) store.saveHold(payment, requestId, secret!!, hold!!)
                     }) { Text("Hang up") }
                 }
-                OutlinedButton(onClick = requestCallRole) { Text("Enable call screening role") }
-                Text("State: ${callKind.name.lowercase()} | risk ${assessment.score} | ${assessment.level}")
+                OutlinedButton(onClick = requestRole) { Text("Enable real call signal") }
+                Text("Risk score ${assessment.score} · ${assessment.level}", style = MaterialTheme.typography.labelLarge)
             }
         }
 
         Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Decision", style = MaterialTheme.typography.titleLarge)
-                assessment.reasons.take(4).forEach { reason: RiskReason -> Text("• ${reason.text}") }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("Protection", style = MaterialTheme.typography.titleLarge)
+                assessment.reasons.take(4).forEach { reason: RiskReason -> Text(reason.text) }
                 Spacer(Modifier.height(4.dp))
                 when {
-                    currentHold is HoldState.OnCall -> {
-                        Text("Payment held while the suspicious call is active.")
-                        Text("Hang up to start the cooling-off countdown.")
+                    hold is HoldState.OnCall -> {
+                        Text("Held while the suspicious call is active.", style = MaterialTheme.typography.titleMedium)
+                        Text("The countdown starts only after hang-up.")
+                        Button(onClick = { speak(assessment.reasons.joinToString(" ") { it.text }) }) { Text("Read the warning aloud") }
                     }
-                    currentHold is HoldState.Cooling -> {
-                        Text("Cooling off. A call-back resets the clock.")
-                        Button(onClick = { callKind = CallSignal.Kind.UNKNOWN; hold = HoldMachine.onCall(currentHold) }) { Text("Simulate call-back") }
+                    hold is HoldState.Cooling -> {
+                        Text("Cooling off. A call-back resets the pause.", style = MaterialTheme.typography.titleMedium)
+                        Button(onClick = { hold = HoldMachine.onCall(hold!!); demoCall = CallSignal(CallSignal.Kind.UNKNOWN, System.currentTimeMillis()); store.saveHold(payment, requestId, secret!!, hold!!) }) { Text("Demo caller calls back") }
                     }
-                    currentHold is HoldState.Releasable -> {
-                        Text("A trusted person can release this payment.")
-                        Button(onClick = { hold = HoldState.Released; context.startActivity(Intent(Intent.ACTION_VIEW, Upi.build(payment))) }) { Text("Release to UPI app") }
+                    hold is HoldState.Releasable -> {
+                        Text("A trusted person must approve release.", style = MaterialTheme.typography.titleMedium)
+                        Button(onClick = { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "Thehro safety check: Rs ${payment.amount} to ${payment.name}. Please speak to me before sharing the release code. Request $requestId") }, "Ask trusted person")) }) { Text("Ask trusted person") }
+                        OutlinedButton(onClick = { trustedCode = ReleaseCode.generate(secret!!, requestId, payment) }) { Text("Trusted person confirms") }
+                        if (trustedCode.isNotBlank()) Text("Demo guardian code: $trustedCode", style = MaterialTheme.typography.titleMedium)
+                        OutlinedTextField(value = enteredCode, onValueChange = { enteredCode = it.filter(Char::isDigit).take(6) }, label = { Text("Enter release code") })
+                        Button(onClick = { if (enteredCode == trustedCode && trustedCode.length == 6) release() }, enabled = enteredCode.length == 6 && trustedCode.isNotBlank()) { Text("Release to UPI") }
                     }
-                    currentHold is HoldState.Released -> Text("Released to your chosen UPI app.")
-                    assessment.level == app.thehro.core.Level.HOLD -> Button(onClick = { hold = HoldState.OnCall }) { Text("Hold risky payment") }
-                    else -> Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Upi.build(payment))) }) { Text("Continue to UPI app") }
+                    hold is HoldState.Released -> Text("Released to the user's chosen UPI app.")
+                    assessment.level == app.thehro.core.Level.HOLD -> Button(onClick = ::beginHold) { Text("Hold risky payment") }
+                    else -> Button(onClick = { store.recordPayment(payment); context.startActivity(Intent(Intent.ACTION_VIEW, Upi.build(payment))) }) { Text("Continue to UPI app") }
                 }
             }
         }
     }
+}
+
+private fun localMessageScore(message: String): Double {
+    val hits = listOf("digital arrest", "do not disconnect", "safe account", "verification account", "transfer", "otp", "anydesk").count { message.contains(it, true) }
+    return (hits / 4.0).coerceIn(0.0, 1.0)
 }

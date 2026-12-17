@@ -5,9 +5,13 @@
 - Kotlin + Jetpack Compose Android app under `app/`.
 - `upi://pay` intent entry point and hand-off back to the installed UPI app.
 - Deterministic Kotlin risk engine and hold state machine.
-- Call-screening role declaration that never blocks calls.
+- Call-screening role declaration that never blocks calls, plus cellular `TelephonyCallback` observation.
+- Local SQLite persistence for hold state and payment history; no cloud database.
 - LiteRT-LM 0.18.0 dependency and GPU/CPU-capable model runner.
 - Model is loaded from app storage, never bundled in the APK.
+- Gemma confidence is passed into the deterministic risk engine as evidence, never as the final decision.
+- Trusted-person share message, HMAC release code, local verification, and text-to-speech warning.
+- ARM64-only judge APK to avoid shipping emulator native libraries.
 - Existing web prototype and its test suite remain intact.
 
 ## Verified on this workstation
@@ -20,7 +24,7 @@ npm test                         13 passing
 
 The APK is produced at `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Required device step
+## Still required before claiming a finished competition demo
 
 No Android device was connected during validation. On a real Android 12+ phone:
 
@@ -31,6 +35,8 @@ No Android device was connected during validation. On a real Android 12+ phone:
 5. Copy a user-downloaded `.litertlm` model into the app's private files directory using the commands in `docs/model-setup.md`.
 
 The app honestly shows a model-unavailable state until that file exists.
+
+Still unverified or incomplete: camera QR scanning, OEM-specific call behavior, Gemma latency/accuracy, signed competition key, final video, and a complete end-to-end run on physical hardware.
 
 ## Claims we will make in the pitch
 
