@@ -100,7 +100,10 @@ private fun ThehroScreen(initial: Payment?, requestCallRole: () -> Unit, gemma: 
                 Text("Phone situation", style = MaterialTheme.typography.titleLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { callKind = CallSignal.Kind.UNKNOWN; callStarted = System.currentTimeMillis() - 52 * 60_000L }) { Text("Unknown call") }
-                    OutlinedButton(onClick = { callKind = CallSignal.Kind.NONE }) { Text("Hang up") }
+                    OutlinedButton(onClick = {
+                        hold = hold?.let { HoldMachine.onCallEnded(it, System.currentTimeMillis(), assessment.holdMinutes) }
+                        callKind = CallSignal.Kind.NONE
+                    }) { Text("Hang up") }
                 }
                 OutlinedButton(onClick = requestCallRole) { Text("Enable call screening role") }
                 Text("State: ${callKind.name.lowercase()} | risk ${assessment.score} | ${assessment.level}")

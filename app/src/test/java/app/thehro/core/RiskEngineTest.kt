@@ -25,4 +25,10 @@ class RiskEngineTest {
         assertEquals(HoldState.OnCall, HoldMachine.onCall(cooling))
         assertEquals(HoldState.Releasable, HoldMachine.tick(cooling, now + 31 * 60_000L))
     }
+
+    @Test fun hangUpStartsCooling() {
+        val cooling = HoldMachine.onCallEnded(HoldState.OnCall, now, 30)
+        assertTrue(cooling is HoldState.Cooling)
+        assertEquals(now + 30 * 60_000L, (cooling as HoldState.Cooling).endsAt)
+    }
 }

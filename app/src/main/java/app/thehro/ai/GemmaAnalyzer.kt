@@ -38,10 +38,19 @@ class GemmaAnalyzer(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             executor.submit {
                 try {
-                    val created = Engine(EngineConfig(modelPath = file.absolutePath, backend = Backend.GPU(), cacheDir = getApplication<Application>().cacheDir.absolutePath))
-                    created.initialize()
-                    engine = created
-                    conversation = created.createConversation(ConversationConfig(systemInstruction = Contents.of("You are Thehro's local scam-message analyst. Return compact JSON only with scam_type, pressure_tactics, asks_for, confidence, explain_en, explain_hi, explain_ta. Never decide whether to block money.")))
+                    val cachePath = getApplication<Application>().cacheDir.absolutePath
+                    val instruction = Contents.of("You are Thehro's local scam-message analyst. Return compact JSON only with scam_type, pressure_tactics, asks_for, confidence, explain_en, explain_hi, explain_ta. Never decide whether to block money.")
+                    try {
+                        val gpu = Engine(EngineConfig(modelPath = file.absolutePath, backend = Backend.GPU(), cacheDir = cachePath))
+                        gpu.initialize()
+                        engine = gpu
+                        conversation = gpu.createConversation(ConversationConfig(systemInstruction = instruction))
+                    } catch (_: Exception) {
+                        val cpu = Engine(EngineConfig(modelPath = file.absolutePath, backend = Backend.CPU(), cacheDir = cachePath))
+                        cpu.initialize()
+                        engine = cpu
+                        conversation = cpu.createConversation(ConversationConfig(systemInstruction = instruction))
+                    }
                     _state.value = GemmaState(available = true)
                 } catch (e: Exception) {
                     _state.value = GemmaState(error = "Gemma could not load: ${e.message ?: "unknown error"}")
