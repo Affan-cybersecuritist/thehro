@@ -4,14 +4,15 @@ import java.time.Instant
 import kotlin.math.max
 
 data class Payment(val vpa: String, val name: String, val amount: Double, val note: String = "")
-data class CallSignal(val kind: Kind, val startedAt: Long? = null) {
-    enum class Kind { NONE, UNKNOWN, INTERNET }
+data class CallSignal(val kind: Kind, val startedAt: Long? = null, val contactName: String? = null) {
+    enum class Kind { NONE, RINGING, UNKNOWN, INTERNET, MANUAL }
 }
 data class PhoneSignals(
     val call: CallSignal = CallSignal(CallSignal.Kind.NONE),
     val screenRecorded: Boolean = false,
     val remoteApp: String? = null,
-    val messageScore: Double = 0.0
+    val messageScore: Double = 0.0,
+    val messageFindings: List<String> = emptyList()
 )
 data class PaymentHistory(val vpa: String, val amount: Double)
 data class RiskReason(val id: String, val points: Int, val text: String)
@@ -19,34 +20,57 @@ data class RiskAssessment(val level: Level, val score: Int, val reasons: List<Ri
 enum class Level { CLEAR, CHECK, HOLD, BLOCK }
 
 object RiskEngine {
-    private const val CHECK = 30
-    private const val HOLD = 60
+    private const val CHECK = 15
+    // A first-time payee during an active call reaches 45 points (15 + 30),
+    // which pauses the handoff for review/cooling. This is precautionary,
+    // not a claim that the call or recipient is fraudulent.
+    private const val HOLD = 45
 
     fun assess(payment: Payment, phone: PhoneSignals, history: List<PaymentHistory>, now: Long = System.currentTimeMillis()): RiskAssessment {
-        if (payment.amount <= 0.0 || !isVpa(payment.vpa)) return RiskAssessment(Level.BLOCK, 100, listOf(RiskReason("invalid", 100, "The payment details are not valid.")), 0)
+        if (!payment.amount.isFinite() || payment.amount <= 0.0 || !isVpa(payment.vpa)) return RiskAssessment(Level.BLOCK, 100, listOf(RiskReason("invalid", 100, "The payment details are not valid.")), 0)
         val reasons = mutableListOf<RiskReason>()
         fun add(id: String, points: Int, text: String) { reasons += RiskReason(id, points, text) }
-        if (phone.call.kind == CallSignal.Kind.UNKNOWN) add("call-unknown", 30, "You are on a call with a number not in your contacts.")
-        if (phone.call.kind == CallSignal.Kind.INTERNET) add("call-internet", 25, "An internet call appears to be active.")
-        val minutes = callMinutes(phone.call, now)
-        if (phone.call.kind != CallSignal.Kind.NONE && minutes >= 10) add("call-long", 15, "The call has continued for $minutes minutes.")
-        if (phone.call.kind != CallSignal.Kind.NONE && minutes >= 30) add("call-very-long", 10, "Scam callers often keep people on the line for a long time.")
+        val known = history.any { it.vpa.equals(payment.vpa, ignoreCase = true) }
+        val sortedAmounts = history.map { it.amount }.filter { it > 0 }.sorted()
+        val usual = if (sortedAmounts.isEmpty()) 0.0 else {
+            val middle = sortedAmounts.size / 2
+            if (sortedAmounts.size % 2 == 1) sortedAmounts[middle] else (sortedAmounts[middle - 1] + sortedAmounts[middle]) / 2.0
+        }
+        val unusualAmount = usual > 0 && payment.amount >= usual * 3 && payment.amount >= 2000
+        val highAmount = payment.amount >= 10000
+        val messageWarning = phone.messageScore >= .3
+        if (!known) add("new-payee", 15, "This UPI ID has no earlier Thehro handoff in this app.")
+        if (unusualAmount) add("big-amount", 15, "This is much more than you usually send.")
+        if (highAmount) add("over-10k", 10, "It is above Rs 10,000.")
         if (phone.screenRecorded) add("screen", 30, "Your screen is being shared or recorded.")
         phone.remoteApp?.let { add("remote", 20, "$it can let another person see or control your screen.") }
-        val known = history.any { it.vpa.equals(payment.vpa, ignoreCase = true) }
-        if (!known) add("new-payee", 15, "You have never paid this UPI ID before.")
-        val usual = history.map { it.amount }.filter { it > 0 }.sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] }
-        if (usual > 0 && payment.amount >= usual * 3 && payment.amount >= 2000) add("big-amount", 15, "This is much more than you usually send.")
-        if (payment.amount >= 10000) add("over-10k", 10, "It is above Rs 10,000.")
-        if (phone.messageScore >= .8) add("scam-words", 25, "The shared message contains common scam pressure tactics.")
-        else if (phone.messageScore >= .65) add("odd-words", 10, "The shared message contains some scam-like wording.")
-        val score = max(0, reasons.sumOf { it.points })
+        if (phone.messageScore >= .8) {
+            val evidence = phone.messageFindings.take(2).joinToString("; ")
+            add("scam-words", 25, if (evidence.isBlank()) "The shared message may use scam pressure tactics." else "The shared message includes: $evidence.")
+        } else if (phone.messageScore >= .65) {
+            val evidence = phone.messageFindings.take(2).joinToString("; ")
+            add("odd-words", 10, if (evidence.isBlank()) "The shared message includes wording to check carefully." else "Check these message signals: $evidence.")
+        } else if (phone.messageScore >= .3) {
+            val evidence = phone.messageFindings.take(2).joinToString("; ")
+            add("message-caution", 5, if (evidence.isBlank()) "The shared message includes wording worth checking." else "Message wording to check: $evidence.")
+        }
+        // A call is context, never proof of fraud. Count it only when another
+        // payment or message signal already warrants caution.
+        val callActive = phone.call.kind == CallSignal.Kind.UNKNOWN || phone.call.kind == CallSignal.Kind.INTERNET || phone.call.kind == CallSignal.Kind.MANUAL
+        val hasIndependentRisk = !known || unusualAmount || highAmount || messageWarning || phone.screenRecorded || phone.remoteApp != null
+        if (callActive && hasIndependentRisk) {
+            add("call-context", 30, "An active call overlaps with another payment warning. The call alone does not indicate a scam.")
+            val minutes = callMinutes(phone.call, now)
+            if (minutes >= 10) add("call-long", 10, "The call has continued for $minutes minutes while you review a flagged payment.")
+            if (minutes >= 30) add("call-very-long", 10, "The call is unusually long while this payment has other warning signals.")
+        }
+        val score = max(0, reasons.sumOf { it.points }).coerceAtMost(100)
         val level = when { score >= HOLD -> Level.HOLD; score >= CHECK -> Level.CHECK; else -> Level.CLEAR }
         // Escalate the cooling period with the evidence, rather than imposing one
         // arbitrary wait on every user. Very high-risk payments require a full hour.
         val coolingMinutes = when {
             level != Level.HOLD -> 0
-            score >= 90 -> 60
+            payment.amount >= 50_000 -> 60
             else -> 30
         }
         return RiskAssessment(level, score, reasons, coolingMinutes)
@@ -67,6 +91,7 @@ sealed interface HoldState {
 object HoldMachine {
     fun onCall(state: HoldState): HoldState = when (state) {
         is HoldState.Cooling, HoldState.OnCall -> HoldState.OnCall
+        HoldState.Releasable -> HoldState.OnCall
         else -> state
     }
     fun onCallEnded(state: HoldState, now: Long, minutes: Int): HoldState = if (state == HoldState.OnCall) HoldState.Cooling(now + minutes * 60_000L) else state

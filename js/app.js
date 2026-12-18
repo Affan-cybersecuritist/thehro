@@ -887,8 +887,10 @@ function syncPanel() {
   $('#remote-app').checked = Boolean(ph.remoteApp);
   if ($('#message').value !== ph.message) $('#message').value = ph.message;
   const out = $('#model-out');
-  if (!ph.message.trim()) out.textContent = 'The on-device text model has nothing to read.';
-  else out.innerHTML = `Scam-script likelihood <b>${Math.round(ph.messageScore * 100)}%</b>${ph.messageTop.length ? `, mostly because of: ${ph.messageTop.map(esc).join(', ')}` : ''}. Worked out on this device.`;
+  if (!ph.message.trim()) out.textContent = 'No message checked. Paste or share text to see local wording signals.';
+  else out.innerHTML = ph.messageTop.length
+    ? `Local demo model matched wording such as <b>${ph.messageTop.map(esc).join(', ')}</b>. This is an experimental signal from a small sample set, not a calibrated fraud probability or sender check. Verify with the person or organization through a known channel.`
+    : `No familiar scam-script wording matched. That does not prove the sender, QR code, or payment is safe.`;
   updateCallLabel();
   refreshWatch();
   save();

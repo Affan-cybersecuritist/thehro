@@ -9,7 +9,7 @@ import { formatINR } from './upi.js';
 //   hold   (>= 60)  the payment waits: while the call is live, and for HOLD_MINUTES after it ends
 //   block           a QR code scanned "to receive money" (QR codes only ever send money)
 
-export const LEVELS = { CHECK: 30, HOLD: 60 };
+export const LEVELS = { CHECK: 15, HOLD: 45 };
 
 export const HOLD_MINUTES = { normal: 30, large: 60 };
 export const LARGE_AMOUNT = 50000; // matches the RBI proposal's trusted-person threshold
@@ -27,8 +27,7 @@ export function isKnownPayee(vpa, history) {
   return history.some((h) => h.vpa === vpa);
 }
 
-// A live call counts if it is from a number not in contacts, or any internet call
-// (WhatsApp, Skype), because "digital arrest" calls mostly come over video apps.
+// A call is context only. It raises risk when independent payment/message signals exist.
 export function suspiciousCallLive(phone) {
   return phone.call.kind === 'unknown' || phone.call.kind === 'internet';
 }
@@ -55,19 +54,13 @@ export function assess(payment, phone, history, now = Date.now()) {
   const usual = usualAmount(history);
   const mins = callMinutes(phone, now);
 
-  if (phone.call.kind === 'unknown') add('call-unknown', 30, 'You are on a call with a number that is not in your contacts.');
-  if (phone.call.kind === 'internet') add('call-internet', 25, 'You are on a WhatsApp or other internet call.');
-  if (suspiciousCallLive(phone) && mins >= 10) add('call-long', 15, `The call has gone on for ${mins} minutes.`, { mins });
-  if (suspiciousCallLive(phone) && mins >= 30) add('call-very-long', 10, 'Scam callers often keep people on the line for hours.');
-
+  if (!known) add('new-payee', 15, 'This UPI ID has no earlier Thehro handoff in this app.');
+  const unusualAmount = usual > 0 && payment.amount >= usual * 3 && payment.amount >= 2000;
+  const highAmount = payment.amount >= 10000;
+  if (unusualAmount) add('big-amount', 15, `This is much more than you usually send (around ${formatINR(Math.round(usual))}).`, { usual: Math.round(usual) });
+  if (highAmount) add('over-10k', 10, 'It is above Rs 10,000.');
   if (phone.screenRecorded) add('screen', 30, 'Your screen is being shared or recorded.');
-  if (phone.remoteApp) add('remote', 20, `${phone.remoteApp} is on this phone. It lets another person see and control your screen.`, { remoteApp: phone.remoteApp });
-
-  if (!known) add('new-payee', 15, 'You have never paid this UPI ID before.');
-  if (usual > 0 && payment.amount >= usual * 3 && payment.amount >= 2000) {
-    add('big-amount', 15, `This is much more than you usually send (around ${formatINR(Math.round(usual))}).`, { usual: Math.round(usual) });
-  }
-  if (payment.amount >= 10000) add('over-10k', 10, 'It is above Rs 10,000, where most money is lost.');
+  if (phone.remoteApp) add('remote', 20, `${phone.remoteApp} can let another person see or control your screen.`, { remoteApp: phone.remoteApp });
 
   const hour = new Date(now).getHours();
   if (hour >= 23 || hour < 6) add('late', 5, 'It is late at night.');
@@ -75,9 +68,16 @@ export function assess(payment, phone, history, now = Date.now()) {
   if (phone.messageScore >= 0.8) add('scam-words', 25, 'A message you got recently reads like a scam script.');
   else if (phone.messageScore >= 0.65) add('odd-words', 10, 'A message you got recently has some words scammers use.');
 
-  if (known && !suspiciousCallLive(phone)) add('known', -20, 'You have paid this person before.');
+  const messageWarning = phone.messageScore >= 0.3;
+  const callActive = suspiciousCallLive(phone);
+  const independentWarning = !known || unusualAmount || highAmount || phone.messageScore >= 0.3 || phone.screenRecorded || Boolean(phone.remoteApp);
+  if (callActive && independentWarning) {
+    add('call-context', 30, 'An active call overlaps with another payment warning. The call alone does not indicate a scam.');
+    if (mins >= 10) add('call-long', 10, `The call has continued for ${mins} minutes while you review a flagged payment.`, { mins });
+    if (mins >= 30) add('call-very-long', 10, 'The call is unusually long while this payment has other warning signals.');
+  }
 
-  const score = Math.max(0, reasons.reduce((s, r) => s + r.points, 0));
+  const score = Math.min(100, Math.max(0, reasons.reduce((s, r) => s + r.points, 0)));
   const level = score >= LEVELS.HOLD ? 'hold' : score >= LEVELS.CHECK ? 'check' : 'clear';
   const holdMinutes = level === 'hold' ? (payment.amount >= LARGE_AMOUNT ? HOLD_MINUTES.large : HOLD_MINUTES.normal) : 0;
   return { level, score, reasons: reasons.filter((r) => r.points > 0), holdMinutes };

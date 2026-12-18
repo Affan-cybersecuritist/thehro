@@ -29,10 +29,14 @@ test('digital arrest pattern is held, for an hour when large', () => {
   assert.equal(big.holdMinutes, 60);
 });
 
-test('paying a new plumber while he is on the phone asks for a check, not a hold', () => {
+test('a call alone is context, but a first-time payee during the call is held', () => {
   const phone = { ...quiet, call: { kind: 'unknown', startedAt: now - 3 * MIN } };
   const r = assess({ vpa: 'selvamplumber@oksbi', amount: 800 }, phone, history, now);
-  assert.equal(r.level, 'check');
+  assert.equal(r.level, 'hold');
+  assert.ok(r.reasons.some((reason) => reason.id === 'call-context'));
+  const callOnly = assess({ vpa: 'ravikirana@okaxis', amount: 600 }, phone, history, now);
+  assert.equal(callOnly.level, 'clear');
+  assert.ok(!callOnly.reasons.some((reason) => reason.id === 'call-context'));
 });
 
 test('scanning a QR to receive money is blocked outright', () => {

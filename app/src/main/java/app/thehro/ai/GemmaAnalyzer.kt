@@ -40,7 +40,7 @@ class GemmaAnalyzer(app: Application) : AndroidViewModel(app) {
             executor.submit {
                 try {
                     val cachePath = getApplication<Application>().cacheDir.absolutePath
-                    val instruction = Contents.of("You are Thehro's local scam-message analyst. Return compact JSON only with scam_type, pressure_tactics, asks_for, confidence, explain_en, explain_hi, explain_ta. Never decide whether to block money.")
+                    val instruction = Contents.of("You are Thehro's local message-context analyst. Return compact JSON only with scam_type, pressure_tactics, asks_for, explain_en, explain_hi, explain_ta. Describe evidence and uncertainty; do not declare a sender guilty, assign a probability of fraud, or decide whether to block money.")
                     try {
                         val gpu = Engine(EngineConfig(modelPath = file.absolutePath, backend = Backend.GPU(), cacheDir = cachePath))
                         gpu.initialize()
@@ -62,29 +62,42 @@ class GemmaAnalyzer(app: Application) : AndroidViewModel(app) {
 
     fun analyze(message: String) {
         if (conversation == null || message.isBlank()) return
-        _state.value = _state.value.copy(busy = true, result = "", error = null)
+        _state.value = _state.value.copy(busy = true, result = "", error = null, latencyMs = null)
         executor.submit {
             val started = System.currentTimeMillis()
             try {
-                val prompt = "Analyze this message. Output JSON only. MESSAGE:\n$message"
+                val prompt = "Analyze the supplied message text only. Identify observable pressure tactics and requests, state uncertainty when context is missing, and give a safe verification step. Do not decide whether the sender is a scammer and do not tell the user to pay or transfer money. Output JSON only. MESSAGE:\n$message"
                 val chunks = conversation!!.sendMessageAsync(prompt)
-                runBlocking { chunks.collect { chunk -> _state.value = _state.value.copy(result = _state.value.result + chunk.toString()) } }
-                val raw = _state.value.result
-                val json = runCatching { JSONObject(raw.substringAfter('{').substringBeforeLast('}') .let { "{$it}" }) }.getOrNull()
-                val confidence = json?.optDouble("confidence", 0.0) ?: heuristicScore(message)
-                _state.value = _state.value.copy(messageScore = confidence.coerceIn(0.0, 1.0), latencyMs = System.currentTimeMillis() - started)
+                val output = StringBuilder()
+                runBlocking { chunks.collect { chunk -> output.append(chunk.toString()) } }
+                val raw = output.toString()
+                val json = runCatching { JSONObject(raw.substringAfter('{').substringBeforeLast('}').let { "{$it}" }) }.getOrNull()
+                val explanation = json?.let(::formatAnalysis) ?: "Gemma returned an unclear response. Treat the local warning signals as clues and verify independently."
+                _state.value = _state.value.copy(result = explanation, latencyMs = System.currentTimeMillis() - started)
             } catch (e: Exception) {
-                _state.value = _state.value.copy(error = e.message ?: "Gemma analysis failed", messageScore = heuristicScore(message), latencyMs = System.currentTimeMillis() - started)
+                _state.value = _state.value.copy(error = e.message ?: "Gemma analysis failed", latencyMs = System.currentTimeMillis() - started)
             } finally {
                 _state.value = _state.value.copy(busy = false)
             }
         }
     }
 
-    private fun heuristicScore(message: String): Double {
-        val words = listOf("digital arrest", "do not disconnect", "safe account", "verification account", "transfer", "otp", "install anydesk")
-        val hits = words.count { message.contains(it, true) }
-        return (hits / 4.0).coerceIn(0.0, 1.0)
+    private fun formatAnalysis(json: JSONObject): String = buildList {
+        value(json, "scam_type")?.takeIf { it.isNotBlank() && !it.equals("none", true) }?.let { add("Pattern: $it") }
+        value(json, "pressure_tactics")?.takeIf { it.isNotBlank() }?.let { add("Tactics: $it") }
+        value(json, "asks_for")?.takeIf { it.isNotBlank() }?.let { add("Requests: $it") }
+        value(json, "explain_en")?.takeIf { it.isNotBlank() }?.let { add("Why to pause: $it") }
+        value(json, "explain_hi")?.takeIf { it.isNotBlank() }?.let { add("Hindi: $it") }
+        value(json, "explain_ta")?.takeIf { it.isNotBlank() }?.let { add("Tamil: $it") }
+    }.ifEmpty { listOf("Gemma could not find a clear explanation. Verify independently.") }.joinToString("\n")
+
+    private fun value(json: JSONObject, key: String): String? {
+        val item = json.opt(key) ?: return null
+        return when (item) {
+            is org.json.JSONArray -> (0 until item.length()).mapNotNull { item.optString(it).takeIf(String::isNotBlank) }.joinToString(", ")
+            is String -> item
+            else -> item.toString()
+        }
     }
 
     override fun onCleared() {

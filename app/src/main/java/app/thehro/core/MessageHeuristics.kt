@@ -1,0 +1,51 @@
+package app.thehro.core
+
+data class MessageCheck(val score: Double, val findings: List<String>)
+
+/** Small, explainable local checks. A missing match is not evidence that a message is safe. */
+object MessageHeuristics {
+    private val credentialRequest = Regex(
+        "\\b(?:send|share|tell|provide|enter|read(?:\\s+out)?|give)\\s+(?:me\\s+)?(?:your\\s+)?(?:otp|one[- ]time\\s+password|upi\\s+pin|pin|password|cvv|card\\s+details)\\b",
+        RegexOption.IGNORE_CASE
+    )
+    private val protectiveAdvice = Regex(
+        "\\b(?:never|do\\s+not|don't|shouldn't|must\\s+not|avoid)\\s+(?:share|send|tell|provide|enter|read(?:\\s+out)?|give)\\s+(?:any\\s+|your\\s+)?(?:otp|one[- ]time\\s+password|upi\\s+pin|pin|password|cvv|card\\s+details)\\b",
+        RegexOption.IGNORE_CASE
+    )
+    private val urgency = Regex(
+        "\\b(?:urgent(?:ly)?|immediately|right\\s+now|act\\s+now|last\\s+warning|within\\s+\\d+\\s+(?:minutes?|hours?)|account\\s+(?:will\\s+be|is)\\s+(?:blocked|suspended)|do\\s+not\\s+disconnect|don't\\s+disconnect)\\b",
+        RegexOption.IGNORE_CASE
+    )
+    private val authorityThreat = Regex(
+        "\\b(?:digital\\s+arrest|arrest\\s+warrant|police\\s+(?:case|will\\s+arrest)|cbi\\s+(?:case|officer)|rbi\\s+(?:officer|notice))\\b",
+        RegexOption.IGNORE_CASE
+    )
+    private val remoteAccess = Regex(
+        "\\b(?:install\\s+(?:anydesk|teamviewer|quick\\s*support)|(?:share|show)\\s+(?:your\\s+)?screen|screen\\s*share|remote\\s+access)\\b",
+        RegexOption.IGNORE_CASE
+    )
+    private val moneyMove = Regex(
+        "\\b(?:safe\\s+account|verification\\s+account|transfer\\s+(?:the\\s+)?money|send\\s+(?:the\\s+)?money|pay\\s+(?:a\\s+)?(?:refund|release|verification)?\\s*fee|approve\\s+(?:the\\s+)?collect\\s+request|scan\\s+(?:this\\s+)?(?:for\\s+)?refund)\\b",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun analyze(message: String): MessageCheck {
+        if (message.isBlank()) return MessageCheck(0.0, emptyList())
+        val withoutProtectiveAdvice = protectiveAdvice.replace(message, " ")
+        val findings = buildList {
+            if (urgency.containsMatchIn(withoutProtectiveAdvice)) add("Urgency or a threat to act quickly")
+            if (authorityThreat.containsMatchIn(withoutProtectiveAdvice)) add("A claim of police or government authority")
+            if (credentialRequest.containsMatchIn(withoutProtectiveAdvice)) add("A request for an OTP, PIN, password, or card detail")
+            if (remoteAccess.containsMatchIn(withoutProtectiveAdvice)) add("A request for remote access or screen sharing")
+            if (moneyMove.containsMatchIn(withoutProtectiveAdvice)) add("A request to move money or pay a fee")
+        }
+        val score = when {
+            findings.any { it.startsWith("A request for") || it.startsWith("A request to") } && findings.size >= 2 -> .95
+            findings.any { it.startsWith("A request for") || it.startsWith("A request to") || it.startsWith("A request for remote") } -> .8
+            findings.size >= 2 -> .7
+            findings.isNotEmpty() -> .35
+            else -> 0.0
+        }
+        return MessageCheck(score, findings)
+    }
+}

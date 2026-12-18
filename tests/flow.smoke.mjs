@@ -35,7 +35,7 @@ expect(/Namaste/.test(text()), 'signed in with the test number');
 
 // 1. Digital arrest story: WhatsApp call 52 min, scam message, RBI QR for 48,000
 click('[data-preset="arrest"]');
-expect(/Scam-script likelihood/.test($('#model-out').textContent), 'text model scores the caller\'s message');
+expect(/experimental signal|No familiar scam-script wording matched/.test($('#model-out').textContent), 'local text model reports wording evidence without claiming a calibrated probability');
 click('[data-action="scan"]');
 click('[data-action="sample"][data-i="1"]');
 expect(/paying or receiving/.test(text()), 'unknown payee asks paying or receiving');
@@ -44,7 +44,7 @@ expect($('#amt').value === '48000', 'amount filled from the QR');
 submit('#amount-form');
 expect($('.screen.hold'), 'payment is held');
 expect(/wait starts when you hang up/.test(text()), 'clock waits for the call to end');
-expect(/never paid this UPI ID/.test(text()) && /WhatsApp/.test(text()), 'reasons are listed');
+expect(/no earlier Thehro handoff/.test(text()) && /active call overlaps with another payment warning/.test(text()), 'shared message, QR payee, and call context appear in the same hold reasons');
 
 // 2. Hang up: countdown starts
 w.document.querySelector('input[name="call"][value="none"]').click();
@@ -87,12 +87,12 @@ click('[data-action="pay-known"][data-vpa="ravikirana@okaxis"]');
 $('#amt').value = '450'; submit('#amount-form');
 expect(/Ready to pay/.test(text()) && /Nothing on your phone/.test(text()), 'known shop goes straight to the UPI app');
 
-// 7. Plumber on the phone: check screen, not hold
+// 7. New recipient plus an active call crosses the shared hold threshold.
 click('[data-preset="plumber"]');
 click('[data-action="manual"]');
 $('#vpa').value = 'selvam.plumber@oksbi'; submit('#manual-form');
 $('#amt').value = '800'; submit('#amount-form');
-expect(/Take a look first/.test(text()), 'small payment to a new person on a call gets a check, not a hold');
+expect($('.screen.hold') && /active call overlaps with another payment warning/.test(text()), 'new payee plus active call enters hold with an explicit context reason');
 
 // 6. Tamper-proof record has the holds, releases and cancels, and checks out
 click('[data-nav="home"]');

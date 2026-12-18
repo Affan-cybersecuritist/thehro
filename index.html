@@ -49,7 +49,7 @@
 
     <aside class="situation" id="situation" aria-label="Demo panel">
       <div class="situation-head">
-        <div><h2>Demo panel</h2><p class="situation-note">A web page cannot see your calls or screen, so you set them here. The Android app reads them from the phone itself.</p></div>
+        <div><h2>Demo panel</h2><p class="situation-note">This browser demo cannot see your calls or screen; set simulated context here. Android can observe cellular call state with permission, but cannot hear or analyze the call.</p></div>
         <button class="close" id="situation-close" aria-label="Close the demo panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div class="situation-body" id="situation-body">
@@ -91,9 +91,9 @@
         </fieldset>
 
         <fieldset>
-          <legend>Latest message on the phone</legend>
+          <legend>Message context (demo input)</legend>
           <textarea id="message" rows="3" placeholder="Paste a message, for example one the caller sent on WhatsApp"></textarea>
-          <p class="model-out" id="model-out">The on-device text model has nothing to read.</p>
+          <p class="model-out" id="model-out">No message checked. Paste or share text to see local wording signals.</p>
         </fieldset>
 
         <fieldset>
@@ -107,8 +107,8 @@
         <button type="button" class="reset" id="reset">Start the demo again</button>
 
         <div class="panel-apk">
-          <a class="get-apk" href="https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span><b>Get the Android app</b><small>Beta, 48 KB, Android 10 or newer</small></span></a>
-          <p class="apk-note">The Android app reads real calls and screen sharing. It is untested: nobody has run it on a real phone yet.</p>
+          <a class="get-apk" href="https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span><b>Get the Android beta</b><small>Installable test build · Android 10+</small></span></a>
+          <p class="apk-note">Thehro can use cellular call state and user-shared text as context. It does not record cellular calls, read WhatsApp automatically, or confirm that a UPI transfer completed. Phone testing is still required.</p>
         </div>
       </div>
     </aside>
