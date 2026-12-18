@@ -1,5 +1,6 @@
 package app.thehro.core
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,5 +50,10 @@ class AutomaticMessageMonitorTest {
         assertTrue(tamil.findings.any { it.contains("OTP") })
         assertTrue(tamil.findings.any { it.startsWith("A claim") })
         assertTrue(tamil.score >= .8)
+    }
+
+    @Test fun upiIdsInMessagesAreExtractedButEmailsAreNot() {
+        val check = MessageHeuristics.analyze("Send the money to Safe.Acct@okicici now, mail proof to help@gmail.com")
+        assertEquals(listOf("safe.acct@okicici"), check.vpas)
     }
 }

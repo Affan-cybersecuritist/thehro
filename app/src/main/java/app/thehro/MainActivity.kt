@@ -11,6 +11,7 @@ import android.provider.ContactsContract
 import android.provider.Settings
 import android.widget.Toast
 import android.os.Build
+import android.media.AudioManager
 import android.os.Bundle
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
@@ -24,6 +25,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -104,6 +107,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private val observedCall = mutableStateOf(CallSignal(CallSignal.Kind.NONE))
+    private val remoteApp = mutableStateOf<String?>(null)
+    private var audioModeListener: AudioManager.OnModeChangedListener? = null
     private val callStateKnown = mutableStateOf(false)
     private val callScreeningEnabled = mutableStateOf(false)
     private val messageMonitoringEnabled = mutableStateOf(false)
@@ -168,7 +173,7 @@ class MainActivity : ComponentActivity() {
                     labelLarge = TextStyle(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold)
                 )
             ) {
-                ThehroScreen(incomingPayment.value, sharedMessage.value, observedCall.value, callStateKnown.value, callScreeningEnabled.value,
+                ThehroScreen(incomingPayment.value, sharedMessage.value, observedCall.value, remoteApp.value, callStateKnown.value, callScreeningEnabled.value,
                     messageMonitoringEnabled.value, messageAlertsEnabled.value, reviewRecentMessage.value,
                     ::requestPermissionsAndRole, ::requestMessageMonitoring, ::requestMessageAlerts, store, speak = { text ->
                     val engine = tts
@@ -182,19 +187,46 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStart() { super.onStart(); registerCallObserver() }
+    override fun onStart() {
+        super.onStart()
+        registerCallObserver()
+        if (Build.VERSION.SDK_INT >= 31) {
+            val audio = getSystemService(AudioManager::class.java)
+            audioModeListener = AudioManager.OnModeChangedListener { checkInternetCall() }.also { audio.addOnModeChangedListener(mainExecutor, it) }
+        }
+    }
+
+    // MODE_IN_COMMUNICATION is how Android reports a VoIP call (WhatsApp, Meet) to any app, no permission needed.
+    private fun checkInternetCall() {
+        val voip = getSystemService(AudioManager::class.java).mode == AudioManager.MODE_IN_COMMUNICATION
+        val kind = observedCall.value.kind
+        if (voip && kind == CallSignal.Kind.NONE) observedCall.value = CallSignal(CallSignal.Kind.INTERNET, System.currentTimeMillis())
+        else if (!voip && kind == CallSignal.Kind.INTERNET) observedCall.value = CallSignal(CallSignal.Kind.NONE)
+    }
+
+    private fun installedRemoteApp(): String? = mapOf(
+        "com.anydesk.anydeskandroid" to "AnyDesk",
+        "com.teamviewer.quicksupport.market" to "TeamViewer QuickSupport",
+        "com.teamviewer.teamviewer.market.mobile" to "TeamViewer",
+        "com.rustdesk.rustdesk" to "RustDesk",
+        "com.sand.airdroid" to "AirDroid",
+    ).entries.firstOrNull { runCatching { packageManager.getPackageInfo(it.key, 0) }.isSuccess }?.value
 
     override fun onResume() {
         super.onResume()
         refreshCallAndMessageAccess()
         registerCallObserver()
+        remoteApp.value = installedRemoteApp()
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
             callStateKnown.value = false
             observedCall.value = CallSignal(CallSignal.Kind.NONE)
         }
+        checkInternetCall()
     }
 
     override fun onStop() {
+        if (Build.VERSION.SDK_INT >= 31) audioModeListener?.let { getSystemService(AudioManager::class.java).removeOnModeChangedListener(it) }
+        audioModeListener = null
         if (Build.VERSION.SDK_INT >= 31) callback?.let { telephony?.unregisterTelephonyCallback(it) }
         else legacyPhoneStateListener?.let { telephony?.listen(it, PhoneStateListener.LISTEN_NONE) }
         callback = null
@@ -242,8 +274,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestPermissionsAndRole() {
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.READ_PHONE_STATE), 42)
+        val needed = arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CONTACTS, Manifest.permission.RECEIVE_SMS)
+            .filter { ActivityCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (Manifest.permission.READ_PHONE_STATE in needed || (needed.isNotEmpty() && !getSharedPreferences("thehro_permissions", MODE_PRIVATE).getBoolean("asked_v2", false))) {
+            getSharedPreferences("thehro_permissions", MODE_PRIVATE).edit().putBoolean("asked_v2", true).apply()
+            requestPermissions(needed.toTypedArray(), 42)
             return
         }
         val roles = getSystemService(Context.ROLE_SERVICE) as RoleManager
@@ -328,22 +363,20 @@ class MainActivity : ComponentActivity() {
                 }
                 activeCallStartedAt = null
                 observedCall.value = CallSignal(CallSignal.Kind.NONE)
+                checkInternetCall()
             }
             TelephonyManager.CALL_STATE_RINGING -> {
                 activeCallStartedAt = null
-                observedCall.value = CallSignal(CallSignal.Kind.RINGING, contactName = recentCallerName())
+                observedCall.value = CallSignal(CallSignal.Kind.RINGING)
             }
             TelephonyManager.CALL_STATE_OFFHOOK -> {
                 if (activeCallStartedAt == null) activeCallStartedAt = System.currentTimeMillis()
-                observedCall.value = CallSignal(CallSignal.Kind.UNKNOWN, activeCallStartedAt, recentCallerName())
+                val callPrefs = getSharedPreferences("call_context", MODE_PRIVATE)
+                val fresh = System.currentTimeMillis() - callPrefs.getLong("observed_at", 0L) < 120_000
+                val saved = if (fresh && callPrefs.contains("saved_contact")) callPrefs.getBoolean("saved_contact", false) else null
+                observedCall.value = CallSignal(CallSignal.Kind.UNKNOWN, activeCallStartedAt, saved, fresh && callPrefs.getBoolean("international", false))
             }
         }
-    }
-
-    private fun recentCallerName(): String? {
-        val callPrefs = getSharedPreferences("call_context", MODE_PRIVATE)
-        val fresh = System.currentTimeMillis() - callPrefs.getLong("observed_at", 0L) < 120_000
-        return if (fresh) callPrefs.getString("contact_name", null) else null
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
@@ -354,7 +387,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: CallSignal, callStateKnown: Boolean, callScreeningEnabled: Boolean,
+private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: CallSignal, remoteApp: String?, callStateKnown: Boolean, callScreeningEnabled: Boolean,
                           messageMonitoringEnabled: Boolean, messageAlertsEnabled: Boolean, reviewRecentMessage: Long,
                           requestRole: () -> Unit, requestMessageMonitoring: () -> Unit, requestMessageAlerts: () -> Unit,
                           store: LocalStore, speak: (String) -> Unit, gemma: GemmaAnalyzer = viewModel()) {
@@ -381,8 +414,10 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     var messageReturnScreen by remember { mutableStateOf(if (initial != null) "review" else "scan") }
     var amountInput by remember { mutableStateOf(payment.amount.takeIf { it > 0 }?.let { "%.2f".format(Locale.US, it) } ?: "") }
     var vpaInput by remember { mutableStateOf("") }
+    var qrFromImage by remember { mutableStateOf(false) }
     val qrScanner = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         result.data?.data?.let(Upi::parse)?.let {
+            qrFromImage = result.data?.getBooleanExtra("from_image", false) == true
             payment = it
             amountInput = it.amount.takeIf { amount -> amount > 0 }?.let { amount -> "%.2f".format(Locale.US, amount) } ?: ""
             productScreen = "review"
@@ -395,6 +430,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     var secret by remember { mutableStateOf(stored?.secret) }
     var demoCall by remember { mutableStateOf<CallSignal?>(null) }
     var manualCallActive by remember { mutableStateOf(false) }
+    var callAnswers by remember { mutableStateOf(setOf<String>()) }
     var manualCallStartedAt by remember { mutableStateOf<Long?>(null) }
     var message by remember { mutableStateOf(sharedText ?: "") }
     var messageChecked by remember { mutableStateOf(false) }
@@ -461,15 +497,16 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     val gemmaResultForCurrentMessage = gemmaAnalyzedMessage == message && gemmaState.latencyMs != null
     val sharedMessageLinkedToPayment = messageChecked && (demoMode ||
         app.thehro.core.AutomaticMessageMonitor.appliesToPayment(sharedMessageLinkedVpa, payment.vpa))
-    val riskMessageSignal = automaticMessageSignal?.takeIf {
-        !demoMode && messageMonitoringEnabled && it.linkedToNextPayment &&
-            app.thehro.core.AutomaticMessageMonitor.appliesToPayment(it.linkedVpa, payment.vpa)
-    }
+    // Any warning message seen in the last 30 minutes applies automatically; no manual linking step.
+    val riskMessageSignal = automaticMessageSignal?.takeIf { !demoMode }
+    LaunchedEffect(callActive) { if (!callActive) callAnswers = emptySet() }
     val messageScore = maxOf(if (sharedMessageLinkedToPayment) messageCheck.score else 0.0, riskMessageSignal?.score ?: 0.0)
     val paymentMessageFindings = (if (sharedMessageLinkedToPayment) messageCheck.findings else emptyList())
         .plus(riskMessageSignal?.findings.orEmpty()).distinct().take(4)
     val messageFindings = if (messageChecked) messageCheck.findings else emptyList()
-    val assessment = RiskEngine.assess(payment, PhoneSignals(call = call, messageScore = messageScore, messageFindings = paymentMessageFindings), paymentHistory)
+    val assessment = RiskEngine.assess(payment, PhoneSignals(call = call, remoteApp = if (demoMode) null else remoteApp, messageScore = messageScore, messageFindings = paymentMessageFindings,
+        callAnswers = callAnswers, messageAt = riskMessageSignal?.observedAt ?: (if (sharedMessageLinkedToPayment) System.currentTimeMillis() else null),
+        messageVpas = (riskMessageSignal?.vpas.orEmpty() + (if (messageChecked) messageCheck.vpas else emptyList())).toSet(), qrFromImage = qrFromImage), paymentHistory)
 
     fun startDemo() {
         demoMode = true
@@ -797,9 +834,10 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
             gemmaAnalyzedMessage = if (gemmaState.available) message else ""
             if (gemmaState.available) gemma.analyze(message)
         },
+        callAnswers = callAnswers,
+        onToggleCallAnswer = { id -> callAnswers = if (id in callAnswers) callAnswers - id else callAnswers + id },
         assessment = assessment,
         callActive = callActive,
-        callerName = call.contactName,
         callRinging = call.kind == CallSignal.Kind.RINGING,
         externalUpiAppAvailable = externalUpiAppAvailable,
         onRefreshUpiApps = { externalUpiAppAvailable = hasExternalUpiApp(context) },
@@ -843,6 +881,8 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
 
 @Composable
 private fun FinalistHomeScreen(
+    callAnswers: Set<String> = emptySet(),
+    onToggleCallAnswer: (String) -> Unit = {},
     screen: String,
     demoMode: Boolean,
     hold: HoldState?,
@@ -879,7 +919,6 @@ private fun FinalistHomeScreen(
     callRinging: Boolean,
     externalUpiAppAvailable: Boolean,
     onRefreshUpiApps: () -> Unit,
-    callerName: String?,
     callScreeningEnabled: Boolean,
     manualCallActive: Boolean,
     trustedName: String,
@@ -972,7 +1011,6 @@ private fun FinalistHomeScreen(
                             callScreeningEnabled -> "No active call. Call status can add context during a payment review."
                             else -> "Allow call-state access to use this signal during payment review."
                         }, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
-                        if (callActive && callerName != null) Text("Saved contact · $callerName", style = MaterialTheme.typography.labelLarge, color = Color(0xFF1B2A4A))
                         if (!callScreeningEnabled && !demoMode) TextButton(onClick = onRequestRole, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Set up call detection →") }
                     }
                 }
@@ -1122,6 +1160,7 @@ private fun FinalistHomeScreen(
                             } else {
                                 Text(if (automaticMessageSignal.linkedVpa.isNullOrBlank() && automaticMessageSignal.linkedToNextPayment) "Armed; it is not included until linked to this payee." else if (!automaticMessageSignal.linkedVpa.isNullOrBlank()) "Linked to ${automaticMessageSignal.linkedVpa}; it does not affect this different payee." else "It will not affect this decision until you link it.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
                                 OutlinedButton(onClick = onLinkMessageSignal, modifier = Modifier.fillMaxWidth()) { Text("Link to this payment review") }
+                                TextButton(onClick = onForgetMessageSignal, modifier = Modifier.fillMaxWidth()) { Text("Forget this message signal") }
                             }
                         }
                     }
@@ -1191,15 +1230,26 @@ private fun FinalistHomeScreen(
                         Text(when {
                             manualCallActive -> "You marked this yourself; no call audio is captured."
                             callRinging -> "An unanswered ring is not treated as an active conversation."
-                            callActive -> if (callerName != null) "Active call · saved contact: $callerName · no speech captured." else "Android reports a call; its speech is not shared with Thehro."
+                            callActive -> "Android reports a cellular call; its speech is not shared with Thehro."
                             callScreeningEnabled -> "Call metadata is available; speech is not shared."
                             else -> "Call detection is off. You can add context manually."
                         }, style = MaterialTheme.typography.bodyMedium, color = ink)
+                        if (callActive) {
+                            Text("Quick check about this call", style = MaterialTheme.typography.titleMedium, color = ink)
+                            listOf("asks-pay" to "The caller is asking me to make this payment", "authority" to "They claim to be police, bank, RBI or a court",
+                                "stay-on" to "They told me not to hang up or tell anyone").forEach { (id, label) ->
+                                Row(Modifier.fillMaxWidth().toggleable(value = id in callAnswers, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { onToggleCallAnswer(id) }),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(checked = id in callAnswers, onCheckedChange = null)
+                                    Text(label, style = MaterialTheme.typography.bodyMedium, color = ink)
+                                }
+                            }
+                        }
                         TextButton(onClick = onToggleCall, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text(if (manualCallActive) "Clear manual signal" else "Add manual call context") }
                     }
                 }
                 PaymentRouteCard()
-                Text("Screen sharing and remote-control app detection are not connected in this build.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
+                Text("Thehro checks for installed remote-control apps such as AnyDesk. Live screen-sharing detection is not connected in this build.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
                 OutlinedButton(onClick = { onScreenChange("message") }, modifier = Modifier.fillMaxWidth()) { Text(if (messageChecked) "Review checked message signals" else "Check a message about this payment") }
             }
             else -> {
@@ -1299,7 +1349,7 @@ private fun WelcomeScreen(onDemo: () -> Unit, onReal: () -> Unit) {
             Text("Start payment review here, check who will receive the money, and pause a risky handoff while you verify it.", style = MaterialTheme.typography.bodyLarge, color = Color(0xFF536079))
             Text("A simple first run", style = MaterialTheme.typography.titleLarge, color = ink)
             GuideStepCard("1 · Bring the payment here", "Scan the payment QR or enter a UPI ID. Check the recipient and amount before moving to your UPI app.")
-            GuideStepCard("2 · Add what is happening", "Thehro can use cellular call status and message warning signals. You can share text directly, or optionally enable local checks of visible WhatsApp and default SMS notifications.")
+            GuideStepCard("2 · Add what is happening", "Paste or share a message when you want it checked. Separately, you may enable local checks of visible WhatsApp and default SMS notification previews. Cellular call status is metadata only; Thehro cannot hear speech. WhatsApp calls need the manual call signal.")
             GuideStepCard("3 · Pause, then decide", "A strong combination of warning signals can keep Thehro’s own UPI handoff on hold. Verify with someone you trust, wait for a detected call to end, then decide whether to continue.")
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -43,7 +43,7 @@ class QrScannerActivity : ComponentActivity() {
                         val parsed = raw?.let { Upi.parse(android.net.Uri.parse(it)) }
                         if (parsed != null && raw != null) {
                             resultHandled = true
-                            setResult(Activity.RESULT_OK, intent.apply { data = android.net.Uri.parse(raw) })
+                            setResult(Activity.RESULT_OK, intent.apply { data = android.net.Uri.parse(raw); putExtra("from_image", true) })
                             finish()
                         } else {
                             scanStatusView?.text = "No UPI payment QR found in that image. Nothing was opened; choose another image or scan with the camera."

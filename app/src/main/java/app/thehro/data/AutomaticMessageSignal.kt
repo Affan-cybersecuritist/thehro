@@ -11,13 +11,14 @@ data class AutomaticMessageSignal(
     val score: Double,
     val findings: List<String>,
     val linkedToNextPayment: Boolean,
-    val linkedVpa: String?
+    val linkedVpa: String?,
+    val vpas: List<String> = emptyList()
 )
 
 /** Persists only a short-lived risk signal. Raw message text is never written to storage. */
 object AutomaticMessageSignalStore {
     private const val PREFS = "thehro_message_signal"
-    private const val MAX_AGE_MS = 10 * 60 * 1000L
+    private const val MAX_AGE_MS = 30 * 60 * 1000L
 
     fun save(context: Context, source: String, check: MessageCheck, now: Long = System.currentTimeMillis()) {
         if (check.findings.isEmpty()) return
@@ -28,6 +29,7 @@ object AutomaticMessageSignalStore {
             .putLong("observed_at", now)
             .putFloat("score", check.score.toFloat())
             .putString("findings", reasons)
+            .putString("vpas", JSONArray(check.vpas).toString())
             .putBoolean("linked_to_next_payment", false)
             .remove("linked_vpa")
             .apply()
@@ -70,7 +72,8 @@ object AutomaticMessageSignalStore {
             score = prefs.getFloat("score", 0f).toDouble(),
             findings = findings,
             linkedToNextPayment = prefs.getBoolean("linked_to_next_payment", false),
-            linkedVpa = prefs.getString("linked_vpa", null)
+            linkedVpa = prefs.getString("linked_vpa", null),
+            vpas = runCatching { JSONArray(prefs.getString("vpas", "[]")).let { j -> (0 until j.length()).map(j::getString) } }.getOrDefault(emptyList())
         )
     }
 }

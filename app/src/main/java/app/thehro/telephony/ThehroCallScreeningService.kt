@@ -1,30 +1,31 @@
 package app.thehro.telephony
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallScreeningService
-import android.provider.ContactsContract
-import android.net.Uri
 
 class ThehroCallScreeningService : CallScreeningService() {
     override fun onScreenCall(callDetails: Call.Details) {
         try {
             val number = callDetails.handle?.takeIf { it.scheme == "tel" }?.schemeSpecificPart
-            val contactName = number?.let(::findContactName)
-            getSharedPreferences("call_context", MODE_PRIVATE).edit()
-                .putString("contact_name", contactName)
-                .putLong("observed_at", System.currentTimeMillis())
-                .apply()
+            val prefs = getSharedPreferences("call_context", MODE_PRIVATE).edit().putLong("observed_at", System.currentTimeMillis())
+                .putBoolean("international", number != null && (number.startsWith("00") || (number.startsWith("+") && !number.startsWith("+91"))))
+            // Store only saved-or-not, never the number or name. Unknown when contacts access is off.
+            val saved = number?.let(::isSavedContact)
+            if (saved == null) prefs.remove("saved_contact") else prefs.putBoolean("saved_contact", saved)
+            prefs.apply()
         } finally {
             // Observe metadata only; do not block, reject, or silence the call.
             respondToCall(callDetails, CallResponse.Builder().setDisallowCall(false).build())
         }
     }
 
-    private fun findContactName(number: String): String? = runCatching {
-        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return null
+    private fun isSavedContact(number: String): Boolean? = runCatching {
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
         val lookup = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
-        contentResolver.query(lookup, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) else null
-        }
+        contentResolver.query(lookup, arrayOf(ContactsContract.PhoneLookup._ID), null, null, null)?.use { it.moveToFirst() }
     }.getOrNull()
 }

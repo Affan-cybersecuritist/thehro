@@ -89,9 +89,23 @@ class RiskEngineTest {
     }
 
     @Test fun contactMatchDoesNotCallSavedCallerUnknown() {
-        val call = CallSignal(CallSignal.Kind.UNKNOWN, now, "Amma")
+        val call = CallSignal(CallSignal.Kind.UNKNOWN, now, savedContact = true)
         val result = RiskEngine.assess(Payment("newshop@okaxis", "New shop", 600.0), PhoneSignals(call), history, now)
         assertTrue(result.reasons.none { it.id == "call-unknown" })
+    }
+
+    @Test fun unsavedCallerAddsReasonOnlyWithOtherRisk() {
+        val call = CallSignal(CallSignal.Kind.UNKNOWN, now, savedContact = false)
+        val risky = RiskEngine.assess(Payment("newshop@okaxis", "New shop", 600.0), PhoneSignals(call), history, now)
+        assertTrue(risky.reasons.any { it.id == "call-unknown" })
+        val known = RiskEngine.assess(Payment(history.first().vpa, "Known", history.first().amount), PhoneSignals(call), history, now)
+        assertTrue(known.reasons.none { it.id == "call-unknown" })
+    }
+
+    @Test fun remoteAccessAppAndInternetCallReachHoldWithNewPayee() {
+        val result = RiskEngine.assess(Payment("newshop@okaxis", "New shop", 600.0), PhoneSignals(CallSignal(CallSignal.Kind.INTERNET, now), remoteApp = "AnyDesk"), history, now)
+        assertEquals(Level.HOLD, result.level)
+        assertTrue(result.reasons.any { it.id == "remote" })
     }
 
     @Test fun ringingButUnansweredDoesNotCountAsAnActiveScamCall() {
@@ -115,5 +129,27 @@ class RiskEngineTest {
         val cooling = HoldMachine.onCallEnded(HoldState.OnCall, now, 30)
         assertTrue(cooling is HoldState.Cooling)
         assertEquals(now + 30 * 60_000L, (cooling as HoldState.Cooling).endsAt)
+    }
+
+    @Test fun impersonatingPayeeIsFlaggedEvenWithoutCall() {
+        val result = RiskEngine.assess(Payment("rbirefund@ybl", "RBI Refund Cell", 500.0), PhoneSignals(), history, now)
+        assertTrue(result.reasons.any { it.id == "impersonation" })
+        assertEquals(Level.CHECK, result.level)
+    }
+
+    @Test fun messageCallAndQrConnectIntoHold() {
+        val call = CallSignal(CallSignal.Kind.UNKNOWN, now - 60_000, savedContact = false)
+        val signals = PhoneSignals(call, messageScore = .8, messageFindings = listOf("A request to move money or pay a fee"),
+            messageAt = now - 30_000, messageVpas = setOf("safe.acct@okicici"), qrFromImage = true)
+        val result = RiskEngine.assess(Payment("safe.acct@okicici", "Verification", 4000.0), signals, history, now)
+        assertEquals(Level.HOLD, result.level)
+        listOf("vpa-in-message", "message-during-call", "call-unknown", "qr-image").forEach { id -> assertTrue(id, result.reasons.any { it.id == id }) }
+    }
+
+    @Test fun callAnswersCountOnlyWhileCallIsActive() {
+        val active = RiskEngine.assess(Payment(history.first().vpa, "Known", 600.0), PhoneSignals(CallSignal(CallSignal.Kind.UNKNOWN, now), callAnswers = setOf("asks-pay", "authority")), history, now)
+        assertEquals(Level.HOLD, active.level)
+        val noCall = RiskEngine.assess(Payment(history.first().vpa, "Known", 600.0), PhoneSignals(callAnswers = setOf("asks-pay")), history, now)
+        assertEquals(Level.CLEAR, noCall.level)
     }
 }

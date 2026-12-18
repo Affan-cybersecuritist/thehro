@@ -41,8 +41,9 @@ class ThehroMessageListenerService : NotificationListenerService() {
         AutomaticMessageSignalStore.save(this, source, check)
         postReviewAlert(source, check.findings.size)
     }
+}
 
-    private fun postReviewAlert(source: String, findingCount: Int) {
+fun Context.postReviewAlert(source: String, findingCount: Int) {
         val manager = getSystemService(NotificationManager::class.java)
         val channelId = "message_safety"
         if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channelId) == null) {
@@ -67,4 +68,3 @@ class ThehroMessageListenerService : NotificationListenerService() {
             .setContentIntent(pendingIntent)
         manager.notify(7312, notification.build())
     }
-}

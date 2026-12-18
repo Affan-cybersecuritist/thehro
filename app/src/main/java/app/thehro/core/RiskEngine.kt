@@ -4,7 +4,8 @@ import java.time.Instant
 import kotlin.math.max
 
 data class Payment(val vpa: String, val name: String, val amount: Double, val note: String = "")
-data class CallSignal(val kind: Kind, val startedAt: Long? = null, val contactName: String? = null) {
+// savedContact: true/false when Android identified the caller, null when unknown to Thehro.
+data class CallSignal(val kind: Kind, val startedAt: Long? = null, val savedContact: Boolean? = null, val international: Boolean = false) {
     enum class Kind { NONE, RINGING, UNKNOWN, INTERNET, MANUAL }
 }
 data class PhoneSignals(
@@ -12,7 +13,14 @@ data class PhoneSignals(
     val screenRecorded: Boolean = false,
     val remoteApp: String? = null,
     val messageScore: Double = 0.0,
-    val messageFindings: List<String> = emptyList()
+    val messageFindings: List<String> = emptyList(),
+    /** One-tap answers during a live call: "asks-pay", "authority", "stay-on". */
+    val callAnswers: Set<String> = emptySet(),
+    /** When the monitored warning message arrived, to link it with a live call. */
+    val messageAt: Long? = null,
+    /** UPI IDs that appeared inside warning messages. */
+    val messageVpas: Set<String> = emptySet(),
+    val qrFromImage: Boolean = false
 )
 data class PaymentHistory(val vpa: String, val amount: Double)
 data class RiskReason(val id: String, val points: Int, val text: String)
@@ -39,9 +47,16 @@ object RiskEngine {
         val unusualAmount = usual > 0 && payment.amount >= usual * 3 && payment.amount >= 2000
         val highAmount = payment.amount >= 10000
         val messageWarning = phone.messageScore >= .3
+        val impersonation = impersonationWord.containsMatchIn("${payment.name} ${payment.vpa.substringBefore('@')}")
+        val vpaFromMessage = phone.messageVpas.any { it.equals(payment.vpa.trim(), ignoreCase = true) }
+        val callActive = phone.call.kind == CallSignal.Kind.UNKNOWN || phone.call.kind == CallSignal.Kind.INTERNET || phone.call.kind == CallSignal.Kind.MANUAL
+        val answers = if (callActive) phone.callAnswers else emptySet()
         if (!known) add("new-payee", 15, "This UPI ID has no earlier Thehro handoff in this app.")
         if (unusualAmount) add("big-amount", 15, "This is much more than you usually send.")
         if (highAmount) add("over-10k", 10, "It is above Rs 10,000.")
+        if (impersonation) add("impersonation", 25, "The payee name or UPI ID uses an official or refund word (RBI, police, KYC, refund). Banks and government never collect money through a personal UPI ID.")
+        if (vpaFromMessage) add("vpa-in-message", 20, "This UPI ID was sent to you in a message that looks like a scam.")
+        if (phone.qrFromImage && !known) add("qr-image", 5, "This QR came from a saved image or screenshot, often forwarded by someone else.")
         if (phone.screenRecorded) add("screen", 30, "Your screen is being shared or recorded.")
         phone.remoteApp?.let { add("remote", 20, "$it can let another person see or control your screen.") }
         if (phone.messageScore >= .8) {
@@ -54,12 +69,20 @@ object RiskEngine {
             val evidence = phone.messageFindings.take(2).joinToString("; ")
             add("message-caution", 5, if (evidence.isBlank()) "Message wording includes something worth checking." else "Message wording to check: $evidence.")
         }
+        if ("asks-pay" in answers) add("caller-asks-pay", 25, "You said the caller is asking you to make this payment.")
+        if ("authority" in answers) add("caller-authority", 25, "You said the caller claims to be police, a bank, RBI or another authority.")
+        if ("stay-on" in answers) add("caller-stay-on", 20, "You said the caller told you not to hang up or tell anyone.")
         // A call is context, never proof of fraud. Count it only when another
         // payment or message signal already warrants caution.
-        val callActive = phone.call.kind == CallSignal.Kind.UNKNOWN || phone.call.kind == CallSignal.Kind.INTERNET || phone.call.kind == CallSignal.Kind.MANUAL
-        val hasIndependentRisk = !known || unusualAmount || highAmount || messageWarning || phone.screenRecorded || phone.remoteApp != null
+        val hasIndependentRisk = !known || unusualAmount || highAmount || messageWarning || phone.screenRecorded || phone.remoteApp != null ||
+            impersonation || vpaFromMessage || answers.isNotEmpty()
         if (callActive && hasIndependentRisk) {
             add("call-context", 30, "An active call overlaps with another payment warning. The call alone does not indicate a scam.")
+            if (phone.call.international) add("call-international", 10, "The call is from an international number.")
+            val start = phone.call.startedAt
+            if (messageWarning && start != null && phone.messageAt != null && phone.messageAt >= start - 5 * 60_000)
+                add("message-during-call", 15, "A warning message arrived during this call. Scammers often send fake notices while they keep you on the line.")
+            if (phone.call.savedContact == false) add("call-unknown", 10, "The caller's number is not saved in your contacts.")
             val minutes = callMinutes(phone.call, now)
             if (minutes >= 10) add("call-long", 10, "The call has continued for $minutes minutes while you review a flagged payment.")
             if (minutes >= 30) add("call-very-long", 10, "The call is unusually long while this payment has other warning signals.")
@@ -75,6 +98,9 @@ object RiskEngine {
         }
         return RiskAssessment(level, score, reasons, coolingMinutes)
     }
+
+    // shortcut: substring match can hit rare innocent names (e.g. "herbie"), upgrade to a payee allowlist if it misfires.
+    private val impersonationWord = Regex("rbi|reserve ?bank|police|cbi|customs|cyber ?cell|narcotic|income ?tax|refund|kyc|court|digital ?arrest|govt|government", RegexOption.IGNORE_CASE)
 
     fun callMinutes(call: CallSignal, now: Long): Long = if (call.kind == CallSignal.Kind.NONE || call.startedAt == null) 0 else max(0, (now - call.startedAt) / 60_000)
     fun isVpa(value: String): Boolean = Regex("^[a-z0-9._-]{2,256}@[a-z][a-z0-9.-]{1,63}$", RegexOption.IGNORE_CASE).matches(value.trim())
