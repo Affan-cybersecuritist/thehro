@@ -103,13 +103,13 @@ class MainActivity : ComponentActivity() {
                     error = Color(0xFFB42318)
                 ),
                 typography = Typography(
-                    headlineLarge = TextStyle(fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold),
-                    headlineSmall = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
-                    titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold),
-                    titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
-                    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 22.sp),
-                    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-                    labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+                    headlineLarge = TextStyle(fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold),
+                    headlineSmall = TextStyle(fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),
+                    titleLarge = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+                    titleMedium = TextStyle(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold),
+                    bodyLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+                    bodyMedium = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
+                    labelLarge = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
                 )
             ) {
                 ThehroScreen(incoming, sharedText, observedCall.value, ::requestPermissionsAndRole, store, speak = { text -> tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "thehro") })
@@ -154,8 +154,9 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     val scope = rememberCoroutineScope()
     val stored = remember { store.loadHold() }
     var payment by remember { mutableStateOf(initial ?: stored?.payment ?: Payment("ravikirana@okaxis", "Ravi Kirana Store", 450.0)) }
+    var productScreen by remember { mutableStateOf(if (initial != null || sharedText != null) "review" else "home") }
     val qrScanner = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        result.data?.data?.let(Upi::parse)?.let { payment = it }
+        result.data?.data?.let(Upi::parse)?.let { payment = it; productScreen = "review" }
     }
     var hold by remember { mutableStateOf(stored?.state) }
     var requestId by remember { mutableStateOf(stored?.requestId ?: "") }
@@ -242,6 +243,39 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         )
         return
     }
+
+    FinalistHomeScreen(
+        screen = productScreen,
+        onScreenChange = { productScreen = it },
+        payment = payment,
+        message = message,
+        onMessageChange = { message = it },
+        assessment = assessment,
+        callActive = call.kind != CallSignal.Kind.NONE,
+        gemmaAvailable = gemmaState.available,
+        gemmaBusy = gemmaState.busy,
+        gemmaLatency = gemmaState.latencyMs,
+        gemmaError = gemmaState.error,
+        importingModel = importingModel,
+        onScan = { qrScanner.launch(Intent(context, QrScannerActivity::class.java)) },
+        onAnalyze = { gemma.analyze(message) },
+        onImportModel = { modelPicker.launch(arrayOf("application/octet-stream", "*/*")) },
+        onBeginHold = ::beginHold,
+        onContinue = { store.recordPayment(payment); context.startActivity(Intent(Intent.ACTION_VIEW, Upi.build(payment))) },
+        onAskTrusted = { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "Thehro safety check: Rs ${payment.amount} to ${payment.name}. Please speak to me before sharing the release code. Request $requestId")
+        }, "Ask someone I trust")) },
+        onRequestRole = requestRole,
+        onSimulateCall = { demoCall = CallSignal(CallSignal.Kind.UNKNOWN, System.currentTimeMillis() - 52 * 60_000L) },
+        onSimulateHangup = {
+            if (hold == HoldState.OnCall) hold = HoldMachine.onCallEnded(hold!!, System.currentTimeMillis(), assessment.holdMinutes)
+            demoCall = CallSignal(CallSignal.Kind.NONE)
+            if (secret != null && hold != null) store.saveHold(payment, requestId, secret!!, hold!!)
+        },
+        onSpeak = { speak(assessment.reasons.joinToString(" ") { it.text }) }
+    )
+    return
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -341,6 +375,152 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         }
         TextButton(onClick = { showAdvanced = !showAdvanced }, modifier = Modifier.fillMaxWidth()) {
             Text(if (showAdvanced) "Hide test controls" else "Developer / demo controls")
+        }
+    }
+}
+
+@Composable
+private fun FinalistHomeScreen(
+    screen: String,
+    onScreenChange: (String) -> Unit,
+    payment: Payment,
+    message: String,
+    onMessageChange: (String) -> Unit,
+    assessment: app.thehro.core.RiskAssessment,
+    callActive: Boolean,
+    gemmaAvailable: Boolean,
+    gemmaBusy: Boolean,
+    gemmaLatency: Long?,
+    gemmaError: String?,
+    importingModel: Boolean,
+    onScan: () -> Unit,
+    onAnalyze: () -> Unit,
+    onImportModel: () -> Unit,
+    onBeginHold: () -> Unit,
+    onContinue: () -> Unit,
+    onAskTrusted: () -> Unit,
+    onRequestRole: () -> Unit,
+    onSimulateCall: () -> Unit,
+    onSimulateHangup: () -> Unit,
+    onSpeak: () -> Unit
+) {
+    var showTesting by remember { mutableStateOf(false) }
+    val surface = MaterialTheme.colorScheme.surface
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(38.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                    Text("T", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                }
+                Column {
+                    Text("THEHRO", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                    Text("PAYMENT SAFETY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(50.dp)) {
+                Text("●  LOCAL", modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("Home" to "home", "Review" to "review", "Trusted" to "guardian").forEach { (label, value) ->
+                    val selected = screen == value
+                    Surface(color = if (selected) Color.White else Color.Transparent, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                        TextButton(onClick = { onScreenChange(value) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(label, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+
+        when (screen) {
+            "home" -> {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0F766E)), shape = RoundedCornerShape(24.dp)) {
+                    Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Box(Modifier.size(48.dp).background(Color.White.copy(alpha = .18f), CircleShape), contentAlignment = Alignment.Center) { Text("✓", color = Color.White, style = MaterialTheme.typography.headlineSmall) }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("Thehro is watching", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                            Text(if (callActive) "A call is active. Review before opening UPI." else "Your payment decisions stay in your hands.", color = Color.White.copy(alpha = .88f), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                Text("Protect a payment", style = MaterialTheme.typography.headlineSmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { onScreenChange("review"); onScan() }, modifier = Modifier.weight(1f)) { Text("Scan QR") }
+                    OutlinedButton(onClick = { onScreenChange("review") }, modifier = Modifier.weight(1f)) { Text("Review UPI") }
+                }
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("How Thehro decides", style = MaterialTheme.typography.titleLarge)
+                        Text("It combines the payment, the message, and the call context. A call alone never proves a scam.", style = MaterialTheme.typography.bodyMedium)
+                        Text("Privacy first: Thehro holds the payment instruction, not your money or UPI PIN.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Trusted person", style = MaterialTheme.typography.titleLarge)
+                        Text("Someone you trust can check a held payment before it reaches UPI.", style = MaterialTheme.typography.bodyMedium)
+                        OutlinedButton(onClick = { onScreenChange("guardian") }, modifier = Modifier.fillMaxWidth()) { Text("Set up trusted protection") }
+                    }
+                }
+            }
+            "review" -> {
+                Text("Review before you pay", style = MaterialTheme.typography.headlineSmall)
+                Text("Thehro keeps the payment here until you decide.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Payment", style = MaterialTheme.typography.titleLarge)
+                        Text(payment.name, style = MaterialTheme.typography.titleMedium)
+                        Text(payment.vpa, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Rs ${"%,.0f".format(payment.amount)}", style = MaterialTheme.typography.headlineSmall)
+                        OutlinedButton(onClick = onScan, modifier = Modifier.fillMaxWidth()) { Text("Scan a different QR") }
+                    }
+                }
+                OutlinedTextField(value = message, onValueChange = onMessageChange, label = { Text("Share the message that came with this payment") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                if (gemmaAvailable) Button(onClick = onAnalyze, enabled = !gemmaBusy && message.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text(if (gemmaBusy) "Checking privately…" else "Check privately on this phone") }
+                else OutlinedButton(onClick = onImportModel, enabled = !importingModel, modifier = Modifier.fillMaxWidth()) { Text(if (importingModel) "Setting up private AI…" else "Add optional private AI") }
+                gemmaLatency?.let { Text("On-device explanation measured at ${it} ms", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
+                gemmaError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = if (assessment.level == app.thehro.core.Level.HOLD) Color(0xFFFFF0D6) else surface), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text("Safety check", style = MaterialTheme.typography.titleLarge)
+                        Text(if (assessment.level == app.thehro.core.Level.HOLD) "HIGH RISK — hold this payment" else if (assessment.level == app.thehro.core.Level.CHECK) "CHECK BEFORE PAYING" else "READY TO PAY", style = MaterialTheme.typography.headlineSmall, color = if (assessment.level == app.thehro.core.Level.HOLD) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                        assessment.reasons.take(3).forEach { Text(it.text, style = MaterialTheme.typography.bodyMedium) }
+                        if (assessment.level == app.thehro.core.Level.HOLD) Button(onClick = onBeginHold, modifier = Modifier.fillMaxWidth()) { Text("Hold risky payment") }
+                        else Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) { Text("Continue to UPI") }
+                        if (assessment.reasons.isNotEmpty()) OutlinedButton(onClick = onSpeak, modifier = Modifier.fillMaxWidth()) { Text("Hear the explanation") }
+                    }
+                }
+            }
+            else -> {
+                Text("Trusted person", style = MaterialTheme.typography.headlineSmall)
+                Text("A second voice helps break the scammer’s pressure.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("When a payment is held", style = MaterialTheme.typography.titleLarge)
+                        Text("The trusted person receives the payee, amount, and reason. They talk to you first, then approve or keep it blocked.", style = MaterialTheme.typography.bodyMedium)
+                        Button(onClick = onAskTrusted, modifier = Modifier.fillMaxWidth()) { Text("Ask someone I trust") }
+                    }
+                }
+                Text("Pairing and second-device approval are part of the final hardware validation flow.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        TextButton(onClick = { showTesting = !showTesting }, modifier = Modifier.fillMaxWidth()) { Text(if (showTesting) "Hide testing tools" else "Testing tools") }
+        if (showTesting) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F4F3))) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("For device validation", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onSimulateCall, modifier = Modifier.weight(1f)) { Text("Test call") }
+                        OutlinedButton(onClick = onSimulateHangup, modifier = Modifier.weight(1f)) { Text("Test hang-up") }
+                    }
+                    OutlinedButton(onClick = onRequestRole, modifier = Modifier.fillMaxWidth()) { Text("Connect real call signal") }
+                }
+            }
         }
     }
 }

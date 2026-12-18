@@ -58,10 +58,10 @@ for name, size in [("Heading 1", 15), ("Heading 2", 12)]:
 title = doc.add_paragraph(style="Title"); title.alignment = WD_ALIGN_PARAGRAPH.CENTER
 title.add_run("Thehro Round 2 Project Report")
 sub = doc.add_paragraph(); sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
-sub.add_run("Implementation record, validation status, and finalist plan\n17 December 2026").italic = True
+sub.add_run("Implementation record, validation status, and finalist plan\n18 December 2026").italic = True
 
 p = doc.add_paragraph(); p.add_run("Executive decision. ").bold = True
-p.add_run("Thehro is a privacy-first Android safety layer that delays the hand-off of a risky UPI payment while a suspicious call is active. The software builds and tests locally, but physical-phone, Gemma, and second-device proof remain before claiming finalist readiness.")
+p.add_run("Thehro is a privacy-first Android safety layer that delays the hand-off of a risky UPI payment while a suspicious call is active. The finalist UI and release build are in place and the APK has been installed and launched on the connected Honor phone. Gemma, real-call/QR behavior, and second-device proof remain the final evidence gates.")
 
 doc.add_heading("1. What Thehro does", 1)
 doc.add_paragraph("Thehro does not hold money and does not replace a UPI app. It holds the payment instruction on the phone, explains the risk, and opens the chosen UPI app only after safety conditions are met.")
@@ -84,7 +84,7 @@ table = doc.add_table(rows=1, cols=3); table.style = "Table Grid"; table.alignme
 for c, text in zip(table.rows[0].cells, ["Area", "Result", "Proof/status"]):
     cell_text(c, text, True, (255, 255, 255)); shade(c, "365F91")
 rows = [
-    ("Android", "Kotlin, Compose, ARM64 release variant", "Local release build passes"),
+    ("Android", "Kotlin, Compose, ARM64 release variant", "Local release build passes; installed and launched on Honor"),
     ("UPI and QR", "upi:// parsing, UPI hand-off, CameraX and ML Kit QR", "Build passes; physical camera pending"),
     ("Risk and hold", "Deterministic multi-signal engine and persisted state", "Android and web tests pass"),
     ("Adaptive protection", "30 minutes for high risk, 60 minutes for very high risk", "Implemented and unit-tested"),
@@ -105,7 +105,7 @@ for item in [
     "Android unit tests: passing.",
     "Android debug and release builds: passing locally with JDK 21 and the installed SDK.",
     "Diff check: clean.",
-    "No Android phone was connected in this work session.",
+    "Honor phone connected over adb; release APK installed and launched; final Home screen visually checked.",
     "No Gemma model was present locally, so real latency and quality are not measured.",
 ]: bullet(doc, item)
 
@@ -115,7 +115,7 @@ remaining = [
     ("Gemma", "Download an approved .litertlm model, import it, and measure first-load and repeat latency."),
     ("Calls and QR", "Test real calls, QR camera behavior, callback reset, and OEM-specific failures."),
     ("Guardian", "The Android flow shares a summary and verifies locally. A genuine second-device pairing boundary still needs implementation and proof."),
-    ("UI", "Split the current prototype into Home, Review, Hold, and Guardian screens and validate on the target phone."),
+    ("UI", "Finalist Home, Review, Hold, and Trusted person screens implemented; run complete interaction review on the target phone."),
     ("Measurements", "Record false positives, false negatives, latency, memory, temperature, and battery impact."),
     ("Signing", "Replace the debug key with a private competition key stored outside the repository and configured as GitHub secrets."),
     ("Video", "Record and review one uninterrupted end-to-end demo."),
