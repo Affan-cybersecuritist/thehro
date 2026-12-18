@@ -126,7 +126,7 @@ doc.add_paragraph("Prepared for the iQOO Builders Cup Round 2 project review · 
 callout(doc, "Executive assessment", "The project now has a Kotlin Android app and a browser demo built around one connected decision: payment details + user-shared message wording + call context feed a deterministic risk assessment, which can hold Thehro's own UPI handoff. Build and automated checks pass. The most important proof still missing is a real phone run, and the report does not present that as complete.")
 
 table(doc, ["Artifact / check", "Current result"], [
-    ("Android release APK", "GitHub Actions published v0.1.25 from source commit bd5d952; the ARM64 APK is 58,617,029 bytes (SHA-256 9BA1720B328CE3040FBE05A5A7C3F424DF6A2FCF3A2D599BCB01EDB89ACF166D). It uses the debug key, not a private competition key."),
+    ("Android release APK", "GitHub Actions published v0.1.26 from report commit 1a1d630, carrying the already-tested app source from bd5d952; 58,617,029 bytes (SHA-256 C5D03936E37D2354291C4E91F709672E67A9D8BEA0D01C150482BC3F0E9FEF4D). It uses the debug key, not a private competition key."),
     ("Android unit tests", "19/19 pass on source commit bd5d952 in the successful Java 21 GitHub Actions build."),
     ("Web tests and click-through", "13 unit tests plus the scripted browser journey passed; Demo and Browser payment paths begin at a no-login chooser."),
     ("Real phone, camera, calls, UPI and TTS", "Not tested in this pass. ADB reported no attached devices and no emulator is available."),
@@ -189,7 +189,7 @@ callout(doc, "Key accuracy point", "Do not pitch Thehro as listening to calls, a
 
 doc.add_heading("7. Validation record", 1)
 table(doc, ["Validation", "Recorded outcome", "What it proves"], [
-    ("Android build", "GitHub Actions run 25 compiled and tested source commit bd5d952 using Java 21, then published release v0.1.25.", "The published APK matches the pushed Kotlin changes. This proves packaging, not device behavior."),
+    ("Android build", "GitHub Actions run 25 compiled and tested source commit bd5d952 using Java 21 and published v0.1.25. Run 26 repeated the build successfully and published v0.1.26 from report commit 1a1d630; app source was unchanged.", "The published APK contains the pushed Kotlin changes. This proves packaging, not device behavior."),
     ("Android unit tests", "19/19 passed for source commit bd5d952 in the successful CI run.", "Deterministic core logic for covered cases; hardware flows still require the phone."),
     ("Browser unit tests", "13/13 pass.", "Browser risk, release-code, classifier and translation expectations."),
     ("Browser click-through", "30 scripted checks pass, including mode choice, Demo isolation, combined message/QR/call hold, cooldown/reset, helper code, receive-QR block and browser handoff construction.", "Simulated web journey; not a native phone test or actual transfer."),
