@@ -104,7 +104,13 @@ docs/                      one-pager, native plan, web app notes, screenshots
 - **GitHub authorship:** commits must use `Affan-cybersecuritist` and its GitHub no-reply email, with no co-author trailers. Enable the repository hooks after cloning with `git config core.hooksPath .githooks`; GitHub Actions checks every pushed commit as well.
 - **Vercel (optional):** import this repository in Vercel as a static site with no build command. It serves the same files.
 
+## Community scam reports (Supabase)
+
+Users can report a UPI ID as a scam from the payment check screen. Every payment check asks Supabase how many different Thehro users reported that UPI ID in the last 180 days. One or two reports add a warning; three or more can hold a payment to a new payee. Only a SHA-256 hash of the UPI ID is sent. Row-level security lets nobody list reports or see who reported (`supabase/schema.sql`). Each phone signs in anonymously and can file at most 20 reports a day. Offline, the check is skipped and everything else still works on the phone.
+
 ## Limits we know about
+
+- Community reports can be gamed: someone could create many anonymous users to report an honest merchant. The fix is CAPTCHA on anonymous sign-in (Supabase supports it) before a public launch.
 
 - Thehro only guards UPI handoffs started inside it. A user can independently open another UPI app.
 - Large digital-arrest transfers often go by NEFT or RTGS from net banking, which Thehro does not cover.

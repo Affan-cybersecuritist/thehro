@@ -526,7 +526,13 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     val paymentMessageFindings = (if (sharedMessageLinkedToPayment) messageCheck.findings else emptyList())
         .plus(riskMessageSignal?.findings.orEmpty()).distinct().take(4)
     val messageFindings = if (messageChecked) messageCheck.findings else emptyList()
-    val assessment = RiskEngine.assess(payment, PhoneSignals(call = call, remoteApp = if (demoMode) null else remoteApp, messageScore = messageScore, messageFindings = paymentMessageFindings,
+    var communityReports by remember { mutableStateOf(0) }
+    var reportedVpa by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(payment.vpa, demoMode) {
+        communityReports = 0
+        if (!demoMode && RiskEngine.isVpa(payment.vpa)) communityReports = app.thehro.data.CommunityReports.count(payment.vpa) ?: 0
+    }
+    val assessment = RiskEngine.assess(payment, PhoneSignals(communityReports = communityReports, call = call, remoteApp = if (demoMode) null else remoteApp, messageScore = messageScore, messageFindings = paymentMessageFindings,
         callAnswers = callAnswers, messageAt = riskMessageSignal?.observedAt ?: (if (sharedMessageLinkedToPayment) System.currentTimeMillis() else null),
         messageVpas = (riskMessageSignal?.vpas.orEmpty() + (if (messageChecked) messageCheck.vpas else emptyList())).toSet(), qrFromImage = qrFromImage), paymentHistory)
 
@@ -793,6 +799,18 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         productScreen = if (productScreen == "message" && messageReturnScreen == "review") "review" else "home"
     }
     FinalistHomeScreen(
+        reportedThisPayee = reportedVpa.equals(payment.vpa, ignoreCase = true),
+        onReportScam = {
+            val vpa = payment.vpa
+            scope.launch {
+                val ok = app.thehro.data.CommunityReports.report(context, vpa)
+                if (ok) {
+                    reportedVpa = vpa
+                    communityReports = app.thehro.data.CommunityReports.count(vpa) ?: communityReports
+                }
+                Toast.makeText(context, if (ok) "Reported. Other Thehro users will be warned about $vpa." else "Couldn't report right now. Check your internet and try again.", Toast.LENGTH_LONG).show()
+            }
+        },
         onForgetPayees = { store.clearHistory(); Toast.makeText(context, "Thehro forgot every payee. Each one counts as new again.", Toast.LENGTH_LONG).show() },
         screen = productScreen,
         demoMode = demoMode,
@@ -914,6 +932,8 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
 
 @Composable
 private fun FinalistHomeScreen(
+    reportedThisPayee: Boolean = false,
+    onReportScam: () -> Unit = {},
     onForgetPayees: () -> Unit = {},
     internetCall: Boolean = false,
     callAnswers: Set<String> = emptySet(),
@@ -1355,6 +1375,11 @@ private fun FinalistHomeScreen(
                             }
                         }
                         TextButton(onClick = onToggleCall, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text(if (manualCallActive) "Clear manual signal" else "Add manual call context") }
+                    }
+                }
+                if (!demoMode && payment.vpa.isNotBlank()) {
+                    TextButton(onClick = onReportScam, enabled = !reportedThisPayee, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (reportedThisPayee) "✓ You reported this UPI ID" else "Report this UPI ID as a scam", color = if (reportedThisPayee) Color(0xFF1E7A4F) else Color(0xFFB42318))
                     }
                 }
                 OutlinedButton(onClick = { onScreenChange("message") }, modifier = Modifier.fillMaxWidth()) { Text(if (messageChecked) "Review checked message signals" else "Check a message about this payment") }

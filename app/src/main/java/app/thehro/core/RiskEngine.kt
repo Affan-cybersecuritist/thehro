@@ -20,7 +20,9 @@ data class PhoneSignals(
     val messageAt: Long? = null,
     /** UPI IDs that appeared inside warning messages. */
     val messageVpas: Set<String> = emptySet(),
-    val qrFromImage: Boolean = false
+    val qrFromImage: Boolean = false,
+    /** Different Thehro users who reported this UPI ID as a scam (Supabase), 0 when offline. */
+    val communityReports: Int = 0
 )
 data class PaymentHistory(val vpa: String, val amount: Double)
 data class RiskReason(val id: String, val points: Int, val text: String)
@@ -56,6 +58,8 @@ object RiskEngine {
         if (highAmount) add("over-10k", 10, "It is above Rs 10,000.")
         if (impersonation) add("impersonation", 25, "The payee name or UPI ID uses an official or refund word (RBI, police, KYC, refund). Banks and government never collect money through a personal UPI ID.")
         if (vpaFromMessage) add("vpa-in-message", 20, "This UPI ID was sent to you in a message that looks like a scam.")
+        if (phone.communityReports >= 3) add("community", 40, "${phone.communityReports} Thehro users reported this UPI ID as a scam.")
+        else if (phone.communityReports > 0) add("community", 20, "${phone.communityReports} Thehro user${if (phone.communityReports == 1) "" else "s"} reported this UPI ID as a scam. A few reports can be a mistake; check before paying.")
         if (phone.qrFromImage && !known) add("qr-image", 5, "This QR came from a saved image or screenshot, often forwarded by someone else.")
         if (phone.screenRecorded) add("screen", 30, "Your screen is being shared or recorded.")
         phone.remoteApp?.let { add("remote", 20, "$it can let another person see or control your screen.") }
@@ -75,7 +79,7 @@ object RiskEngine {
         // A call is context, never proof of fraud. Count it only when another
         // payment or message signal already warrants caution.
         val hasIndependentRisk = !known || unusualAmount || highAmount || messageWarning || phone.screenRecorded || phone.remoteApp != null ||
-            impersonation || vpaFromMessage || answers.isNotEmpty()
+            impersonation || vpaFromMessage || answers.isNotEmpty() || phone.communityReports > 0
         if (callActive && hasIndependentRisk) {
             add("call-context", 30, "An active call overlaps with another payment warning. The call alone does not indicate a scam.")
             if (phone.call.international) add("call-international", 10, "The call is from an international number.")

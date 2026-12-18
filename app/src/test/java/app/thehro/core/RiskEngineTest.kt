@@ -146,6 +146,16 @@ class RiskEngineTest {
         listOf("vpa-in-message", "message-during-call", "call-unknown", "qr-image").forEach { id -> assertTrue(id, result.reasons.any { it.id == id }) }
     }
 
+    @Test fun manyCommunityReportsHoldANewPayeeButOneReportOnlyWarns() {
+        val payment = Payment("lucky.prize@ybl", "Prize Desk", 2000.0)
+        val many = RiskEngine.assess(payment, PhoneSignals(communityReports = 3), history, now)
+        assertEquals(Level.HOLD, many.level)
+        assertTrue(many.reasons.any { it.id == "community" && it.points == 40 })
+        val one = RiskEngine.assess(payment.copy(amount = 100.0), PhoneSignals(communityReports = 1), history, now)
+        assertTrue(one.level != Level.HOLD)
+        assertTrue(one.reasons.any { it.id == "community" && it.points == 20 })
+    }
+
     @Test fun callAnswersCountOnlyWhileCallIsActive() {
         val active = RiskEngine.assess(Payment(history.first().vpa, "Known", 600.0), PhoneSignals(CallSignal(CallSignal.Kind.UNKNOWN, now), callAnswers = setOf("asks-pay", "authority")), history, now)
         assertEquals(Level.HOLD, active.level)
