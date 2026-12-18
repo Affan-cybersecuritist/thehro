@@ -7,6 +7,7 @@ plugins {
 }
 
 android {
+    sourceSets["main"].assets.srcDir(rootProject.file("models"))
     namespace = "app.thehro"
     compileSdk = 36
 
@@ -14,8 +15,8 @@ android {
         applicationId = "app.thehro"
         minSdk = 29
         targetSdk = 36
-        versionCode = 25
-        versionName = "0.6.0"
+        versionCode = 26
+        versionName = "0.7.0"
         // This judge-facing APK currently supports ARM64 Android phones only.
         // 32-bit ARM and x86 emulator ABIs are not packaged.
         ndk { abiFilters += "arm64-v8a" }

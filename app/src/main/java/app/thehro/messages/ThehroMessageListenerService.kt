@@ -39,7 +39,7 @@ class ThehroMessageListenerService : NotificationListenerService() {
             ?.toString()?.trim()?.take(4_000).orEmpty()
         if (text.isBlank()) return // No preview means no message content to analyze.
 
-        val check = MessageHeuristics.analyze(text)
+        val check = MessageHeuristics.analyze(text, scamTextModel())
         // A single vague urgency phrase is too noisy for a background alert.
         if (check.score < AutomaticMessageMonitor.ALERT_THRESHOLD) return
 
@@ -79,3 +79,10 @@ fun Context.postReviewAlert(source: String, findingCount: Int) {
             .setContentIntent(pendingIntent)
         manager.notify(7312, notification.build())
     }
+
+@Volatile private var cachedScamTextModel: app.thehro.core.ScamTextModel? = null
+
+/** The trained text model from assets, loaded once per process. Null if the asset is missing. */
+fun Context.scamTextModel(): app.thehro.core.ScamTextModel? = cachedScamTextModel
+    ?: runCatching { app.thehro.core.ScamTextModel.parse(assets.open("scam_text_model.tsv").bufferedReader().readText()) }
+        .getOrNull()?.also { cachedScamTextModel = it }

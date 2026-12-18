@@ -85,6 +85,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.thehro.messages.scamTextModel
 import app.thehro.ai.GemmaAnalyzer
 import app.thehro.core.CallSignal
 import app.thehro.core.HoldMachine
@@ -512,7 +513,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     }
     val callActive = call.kind == CallSignal.Kind.UNKNOWN || call.kind == CallSignal.Kind.MANUAL || call.kind == CallSignal.Kind.INTERNET
     val paymentHistory = if (demoMode) emptyList() else store.history()
-    val messageCheck = remember(message) { MessageHeuristics.analyze(message) }
+    val messageCheck = remember(message) { MessageHeuristics.analyze(message, context.scamTextModel()) }
     val gemmaResultForCurrentMessage = gemmaAnalyzedMessage == message && gemmaState.latencyMs != null
     val sharedMessageLinkedToPayment = messageChecked && (demoMode ||
         app.thehro.core.AutomaticMessageMonitor.appliesToPayment(sharedMessageLinkedVpa, payment.vpa))
@@ -1219,7 +1220,7 @@ private fun FinalistHomeScreen(
                 } else if (gemmaError != null && gemmaAnalyzedMessage == message) {
                     Text(gemmaError, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 } else {
-                    Text(if (gemmaAvailable) "Offline wording check stays local. Gemma can add context, not identify the real sender." else "Gemma is not connected in this build. This quick check uses local wording patterns only.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF536079))
+                    Text(if (gemmaAvailable) "Offline wording check stays local. Gemma can add context, not identify the real sender." else "Checked on this phone by wording rules plus a model trained on about 3,900 real scam and normal messages.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF536079))
                 }
                 Button(onClick = { onScreenChange(messageReturnScreen) }, modifier = Modifier.fillMaxWidth()) { Text(if (messageReturnScreen == "review") "Return to payment" else "Back to checks") }
             }

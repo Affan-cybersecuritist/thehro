@@ -49,7 +49,7 @@ expect(/BROWSER PAYMENT FLOW/.test(text()), 'browser payment path states cellula
 
 // 1. Digital arrest story: WhatsApp call 52 min, scam message, RBI QR for 48,000
 click('[data-preset="arrest"]');
-expect(/experimental signal|No familiar scam-script wording matched/.test($('#model-out').textContent), 'local text model reports wording evidence without claiming a calibrated probability');
+expect(/second opinion, not proof|No familiar scam-script wording matched/.test($('#model-out').textContent), 'local text model reports wording evidence without claiming a calibrated probability');
 click('[data-action="scan"]');
 click('[data-action="sample"][data-i="1"]');
 expect(/paying or receiving/.test(text()), 'unknown payee asks paying or receiving');

@@ -14,7 +14,7 @@ class SmsReceiver : BroadcastReceiver() {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
         if (context.getSharedPreferences("thehro_mode", Context.MODE_PRIVATE).getBoolean("demo_active", false)) return
         val text = Telephony.Sms.Intents.getMessagesFromIntent(intent).joinToString("") { it.messageBody.orEmpty() }.take(4_000)
-        val check = MessageHeuristics.analyze(text)
+        val check = MessageHeuristics.analyze(text, context.scamTextModel())
         if (check.score < AutomaticMessageMonitor.ALERT_THRESHOLD) return
         AutomaticMessageSignalStore.save(context, "sms", check)
         context.postReviewAlert("SMS", check.findings.size)

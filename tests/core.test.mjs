@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { assess, tickHold, holdStatus } from '../js/risk.js';
 import { parseUpi, buildUpiLink, formatINR } from '../js/upi.js';
 import { releaseCode, checkCode, newSecret, encodePayload, decodePayload } from '../js/release.js';
-import { train, predict } from '../js/classifier.js';
-import { SCAM, NORMAL } from '../js/messages.js';
+import { model, predict } from '../js/classifier.js';
+import { readFileSync } from 'node:fs';
 
 const MIN = 60000;
 const now = new Date('2026-12-15T15:00:00+05:30').getTime();
@@ -82,7 +82,6 @@ test('release code matches only for the same secret and the same payment', async
 });
 
 test('scam text model separates held-out examples', () => {
-  const model = train(SCAM, NORMAL);
   const scam = predict(model, 'Do not disconnect. You are under digital arrest. Transfer money to the RBI verification account now.');
   const normal = predict(model, 'Your Swiggy order is on the way and will arrive in 10 minutes.');
   const otp = predict(model, '519203 is your OTP for HDFC netbanking. Never share it with anyone.');
@@ -92,16 +91,12 @@ test('scam text model separates held-out examples', () => {
   assert.ok(scam.top.length > 0);
 });
 
-test('leave-one-out accuracy of the text model', () => {
-  const all = SCAM.map((t) => [t, 1]).concat(NORMAL.map((t) => [t, 0]));
-  let right = 0;
-  for (let i = 0; i < all.length; i++) {
-    const rest = all.filter((_, j) => j !== i);
-    const m = train(rest.filter((r) => r[1]).map((r) => r[0]), rest.filter((r) => !r[1]).map((r) => r[0]));
-    if ((predict(m, all[i][0]).probability >= 0.5 ? 1 : 0) === all[i][1]) right++;
+test('JS model matches the Python trainer on every parity example', () => {
+  const lines = readFileSync(new URL('../models/scam_text_model_check.tsv', import.meta.url), 'utf8').split('\n').filter(Boolean);
+  for (const line of lines) {
+    const tab = line.indexOf('\t');
+    assert.ok(Math.abs(predict(model, line.slice(tab + 1)).probability - Number(line.slice(0, tab))) < 1e-4, line);
   }
-  console.log(`leave-one-out: ${right}/${all.length}`);
-  assert.ok(right / all.length > 0.85);
 });
 
 test('impersonating payee and UPI ID from a scam message match Android', async () => {

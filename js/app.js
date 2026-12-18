@@ -1,8 +1,7 @@
 import { assess, tickHold, holdStatus, callMinutes, suspiciousCallLive, isKnownPayee } from './risk.js';
 import { parseUpi, buildUpiLink, isVpa, showINR, formatINR } from './upi.js';
 import { newSecret, newRequestId, releaseCode, checkCode, encodePayload, decodePayload } from './release.js';
-import { train, predict } from './classifier.js';
-import { SCAM, NORMAL } from './messages.js';
+import { model, predict } from './classifier.js';
 import { LANGS, holdScript, blockScript, checkScript, speak } from './voice.js';
 import { normalizeLang, t, screenTitle, holdTitleText, reasonText } from './i18n.js';
 import qrcode from '../vendor/qrcode.mjs';
@@ -11,7 +10,6 @@ import { append, verify } from './record.js';
 const MIN = 60000;
 const STORE = 'thehro-v1';
 const HELPER_STORE = 'thehro-helper-v1';
-const model = train(SCAM, NORMAL);
 
 const SAMPLES = [
   { label: 'Ravi Kirana Store', note: 'Your usual shop', link: 'upi://pay?pa=ravikirana@okaxis&pn=Ravi%20Kirana%20Store&cu=INR' },
@@ -910,7 +908,7 @@ function syncPanel() {
   const out = $('#model-out');
   if (!ph.message.trim()) out.textContent = 'No message checked. Paste or share text to see local wording signals.';
   else out.innerHTML = ph.messageTop.length
-    ? `Local demo model matched wording such as <b>${ph.messageTop.map(esc).join(', ')}</b>. This is an experimental signal from a small sample set, not a calibrated fraud probability or sender check. Verify with the person or organization through a known channel.`
+    ? `Local demo model matched wording such as <b>${ph.messageTop.map(esc).join(', ')}</b>. The on-device model was trained on about 3,900 public and Indian example messages; it is a second opinion, not proof. Verify with the person or organization through a known channel.`
     : `No familiar scam-script wording matched. That does not prove the sender, QR code, or payment is safe.`;
   updateCallLabel();
   refreshWatch();

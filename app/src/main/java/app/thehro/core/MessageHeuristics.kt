@@ -37,7 +37,7 @@ object MessageHeuristics {
     // A UPI ID, not an email: the handle after @ has no dot.
     private val vpaInText = Regex("[a-z0-9._-]{2,}@[a-z][a-z0-9]{1,30}(?![.\\w])", RegexOption.IGNORE_CASE)
 
-    fun analyze(message: String): MessageCheck {
+    fun analyze(message: String, model: ScamTextModel? = null): MessageCheck {
         if (message.isBlank()) return MessageCheck(0.0, emptyList())
         val withoutProtectiveAdvice = protectiveAdvice.replace(message, " ")
         val findings = buildList {
@@ -52,13 +52,22 @@ object MessageHeuristics {
             if (localLanguageRemoteAccess.containsMatchIn(message) && none { it.startsWith("A request for remote") }) add("A request for remote access or screen sharing")
             if (localLanguageMoneyMove.containsMatchIn(message) && none { it.startsWith("A request to move") }) add("A request to move money or pay a fee")
         }
-        val score = when {
+        // The trained model is a second opinion: alone it can raise an alert only when it is very sure.
+        val modelProbability = model?.probability(message) ?: 0.0
+        val withModel = if (modelProbability >= .7) findings + "Wording closely matches known scam messages" else findings
+        val ruleScore = when {
             findings.any { it.startsWith("A request for") || it.startsWith("A request to") } && findings.size >= 2 -> .95
             findings.any { it.startsWith("A request for") || it.startsWith("A request to") || it.startsWith("A request for remote") } -> .8
             findings.size >= 2 -> .7
             findings.isNotEmpty() -> .35
             else -> 0.0
         }
-        return MessageCheck(score, findings, vpaInText.findAll(message).map { it.value.lowercase() }.distinct().take(5).toList())
+        val score = when {
+            withModel.size > findings.size && findings.isNotEmpty() -> maxOf(ruleScore, .7)
+            modelProbability >= .9 -> maxOf(ruleScore, .7)
+            withModel.size > findings.size -> maxOf(ruleScore, .35)
+            else -> ruleScore
+        }
+        return MessageCheck(score, withModel, vpaInText.findAll(message).map { it.value.lowercase() }.distinct().take(5).toList())
     }
 }
