@@ -37,6 +37,14 @@ export function callMinutes(phone, now) {
   return Math.max(0, Math.floor((now - phone.call.startedAt) / MIN));
 }
 
+// Same words as the Android engine. shortcut: substring match can hit rare innocent names; add a payee allowlist if it misfires.
+const IMPERSONATION = /rbi|reserve ?bank|police|cbi|customs|cyber ?cell|narcotic|income ?tax|refund|kyc|court|digital ?arrest|govt|government/i;
+// A UPI ID, not an email: the handle after @ has no dot.
+const VPA_IN_TEXT = /[a-z0-9._-]{2,}@[a-z][a-z0-9]{1,30}(?![.\w])/gi;
+export function vpasInText(text = '') {
+  return [...new Set((text.match(VPA_IN_TEXT) || []).map((v) => v.toLowerCase()))].slice(0, 5);
+}
+
 export function assess(payment, phone, history, now = Date.now()) {
   const reasons = [];
   const add = (id, points, text, meta) => reasons.push(meta ? { id, points, text, meta } : { id, points, text });
@@ -59,6 +67,10 @@ export function assess(payment, phone, history, now = Date.now()) {
   const highAmount = payment.amount >= 10000;
   if (unusualAmount) add('big-amount', 15, `This is much more than you usually send (around ${formatINR(Math.round(usual))}).`, { usual: Math.round(usual) });
   if (highAmount) add('over-10k', 10, 'It is above Rs 10,000.');
+  const impersonation = IMPERSONATION.test(`${payment.name || ''} ${payment.vpa.split('@')[0]}`);
+  const vpaFromMessage = phone.messageScore >= 0.3 && vpasInText(phone.message).includes(payment.vpa.toLowerCase());
+  if (impersonation) add('impersonation', 25, 'The payee name or UPI ID uses an official or refund word (RBI, police, KYC, refund). Banks and government never collect money through a personal UPI ID.');
+  if (vpaFromMessage) add('vpa-in-message', 20, 'This UPI ID was sent to you in a message that looks like a scam.');
   if (phone.screenRecorded) add('screen', 30, 'Your screen is being shared or recorded.');
   if (phone.remoteApp) add('remote', 20, `${phone.remoteApp} can let another person see or control your screen.`, { remoteApp: phone.remoteApp });
 
@@ -70,9 +82,10 @@ export function assess(payment, phone, history, now = Date.now()) {
 
   const messageWarning = phone.messageScore >= 0.3;
   const callActive = suspiciousCallLive(phone);
-  const independentWarning = !known || unusualAmount || highAmount || phone.messageScore >= 0.3 || phone.screenRecorded || Boolean(phone.remoteApp);
+  const independentWarning = !known || unusualAmount || highAmount || phone.messageScore >= 0.3 || phone.screenRecorded || Boolean(phone.remoteApp) || impersonation || vpaFromMessage;
   if (callActive && independentWarning) {
     add('call-context', 30, 'An active call overlaps with another payment warning. The call alone does not indicate a scam.');
+    if (phone.call.savedContact === false) add('call-unknown', 10, "The caller's number is not saved in your contacts.");
     if (mins >= 10) add('call-long', 10, `The call has continued for ${mins} minutes while you review a flagged payment.`, { mins });
     if (mins >= 30) add('call-very-long', 10, 'The call is unusually long while this payment has other warning signals.');
   }

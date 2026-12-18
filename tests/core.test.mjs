@@ -103,3 +103,14 @@ test('leave-one-out accuracy of the text model', () => {
   console.log(`leave-one-out: ${right}/${all.length}`);
   assert.ok(right / all.length > 0.85);
 });
+
+test('impersonating payee and UPI ID from a scam message match Android', async () => {
+  const { assess, vpasInText } = await import('../js/risk.js');
+  const phone = { call: { kind: 'none', startedAt: null }, screenRecorded: false, remoteApp: null,
+    message: 'This is RBI officer. Send me the money to Safe.Acct@okicici now. Mail help@gmail.com', messageScore: 0.95 };
+  assert.deepEqual(vpasInText(phone.message), ['safe.acct@okicici']);
+  const r = assess({ vpa: 'safe.acct@okicici', name: 'RBI Verification', amount: 2000 }, phone, [], new Date('2026-12-18T12:00:00').getTime());
+  assert.ok(r.reasons.some((x) => x.id === 'impersonation'));
+  assert.ok(r.reasons.some((x) => x.id === 'vpa-in-message'));
+  assert.equal(r.level, 'hold');
+});
