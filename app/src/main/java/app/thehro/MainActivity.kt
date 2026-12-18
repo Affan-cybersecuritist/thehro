@@ -139,21 +139,22 @@ class MainActivity : ComponentActivity() {
                 Toast.makeText(this, "Choose Thehro when Android asks for call protection", Toast.LENGTH_LONG).show()
                 startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
             }
-            roles.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) -> Toast.makeText(this, "Call protection is connected; try a call now", Toast.LENGTH_SHORT).show()
+            roles.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) -> Toast.makeText(this, "Call screening role is enabled", Toast.LENGTH_SHORT).show()
             else -> {
                 Toast.makeText(this, "Choose Thehro under Caller ID & spam", Toast.LENGTH_LONG).show()
                 startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
             }
         }
         registerCallObserver()
-        Toast.makeText(this, "Phone call signal is ready", Toast.LENGTH_SHORT).show()
     }
 
     private fun registerCallObserver() {
         if (Build.VERSION.SDK_INT < 31 || ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return
         telephony = getSystemService(TelephonyManager::class.java)
         callback = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
-            override fun onCallStateChanged(state: Int) { observedCall.value = if (state == TelephonyManager.CALL_STATE_IDLE) CallSignal(CallSignal.Kind.NONE) else CallSignal(CallSignal.Kind.UNKNOWN, System.currentTimeMillis()) }
+            override fun onCallStateChanged(state: Int) {
+                observedCall.value = if (state == TelephonyManager.CALL_STATE_IDLE) CallSignal(CallSignal.Kind.NONE) else CallSignal(CallSignal.Kind.UNKNOWN, System.currentTimeMillis())
+            }
         }
         telephony?.registerTelephonyCallback(mainExecutor, callback!!)
     }
@@ -283,6 +284,15 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
             putExtra(Intent.EXTRA_TEXT, "Thehro safety check: Rs ${payment.amount} to ${payment.name}. Please speak to me before sharing the release code. Request $requestId")
         }, "Ask someone I trust")) },
         onRequestRole = requestRole,
+        onToggleCall = {
+            if (demoCall?.kind != CallSignal.Kind.NONE) {
+                if (hold == HoldState.OnCall) hold = HoldMachine.onCallEnded(hold!!, System.currentTimeMillis(), assessment.holdMinutes)
+                demoCall = CallSignal(CallSignal.Kind.NONE)
+                if (secret != null && hold != null) store.saveHold(payment, requestId, secret!!, hold!!)
+            } else {
+                demoCall = CallSignal(CallSignal.Kind.UNKNOWN, System.currentTimeMillis())
+            }
+        },
         onSimulateCall = { demoCall = CallSignal(CallSignal.Kind.UNKNOWN, System.currentTimeMillis() - 52 * 60_000L) },
         onSimulateHangup = {
             if (hold == HoldState.OnCall) hold = HoldMachine.onCallEnded(hold!!, System.currentTimeMillis(), assessment.holdMinutes)
@@ -416,6 +426,7 @@ private fun FinalistHomeScreen(
     onContinue: () -> Unit,
     onAskTrusted: () -> Unit,
     onRequestRole: () -> Unit,
+    onToggleCall: () -> Unit,
     onSimulateCall: () -> Unit,
     onSimulateHangup: () -> Unit,
     onSpeak: () -> Unit
@@ -440,7 +451,7 @@ private fun FinalistHomeScreen(
                 }
             }
             Surface(color = Color(0xFFE0F4E8), shape = RoundedCornerShape(50.dp)) {
-                Text("●  ACTIVE", modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp), style = MaterialTheme.typography.labelLarge, color = Color(0xFF17663D))
+        Text(if (callActive) "●  ON CALL" else "●  READY", modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp), style = MaterialTheme.typography.labelLarge, color = if (callActive) Color(0xFF9A3412) else Color(0xFF17663D))
             }
         }
         Surface(color = navy, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
@@ -464,10 +475,11 @@ private fun FinalistHomeScreen(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text("Thehro is watching", style = MaterialTheme.typography.titleLarge, color = Color.White)
                             Text(if (callActive) "A call is active. Review before opening UPI." else "Your payment decisions stay in your hands.", color = Color.White.copy(alpha = .88f), style = MaterialTheme.typography.bodyMedium)
-                            if (!callActive) {
-                                TextButton(onClick = onRequestRole, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                                    Text("Connect call protection  →", color = Color.White, style = MaterialTheme.typography.labelLarge)
-                                }
+                            TextButton(onClick = onRequestRole, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                                Text(if (callActive) "Call monitoring settings →" else "Connect automatic call detection →", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                            }
+                            TextButton(onClick = onToggleCall, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                                Text(if (callActive) "End manual call signal" else "I’m on a call · use manual signal", color = Color.White, style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
@@ -495,6 +507,13 @@ private fun FinalistHomeScreen(
             "review" -> {
                 Text("Review before you pay", style = MaterialTheme.typography.headlineSmall)
                 Text("Thehro keeps the payment here until you decide.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = if (callActive) Color(0xFFFFE7C2) else Color(0xFFE8EEF4)), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(if (callActive) "CALL SIGNAL ACTIVE" else "NO CALL SIGNAL", style = MaterialTheme.typography.titleMedium, color = ink)
+                        Text(if (callActive) "A call adds context to this payment review. It does not prove a scam." else "If call detection is unavailable, mark a call manually while reviewing a payment.", style = MaterialTheme.typography.bodyMedium, color = ink)
+                        OutlinedButton(onClick = onToggleCall) { Text(if (callActive) "Clear manual call signal" else "I’m on a call") }
+                    }
+                }
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(20.dp)) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Payment", style = MaterialTheme.typography.titleLarge)
