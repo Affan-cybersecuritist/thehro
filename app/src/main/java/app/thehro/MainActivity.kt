@@ -750,6 +750,8 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
 
     if (hold is HoldState.OnCall || hold is HoldState.Cooling || hold is HoldState.Releasable) {
         HoldInterventionScreen(
+            trustedName = if (demoMode) "Priya" else trustedName,
+            trustedPhone = if (demoMode) "" else trustedPhone,
             payment = payment,
             demoMode = demoMode,
             state = hold!!,
@@ -1038,7 +1040,13 @@ private fun FinalistHomeScreen(
                         }
                         HorizontalDivider(color = Color(0x33FFFFFF))
                         MonitorRow("Calls", when { callActive -> "Live now"; callRinging -> "Ringing"; callScreeningEnabled -> "Watching"; else -> "Off" }, callScreeningEnabled || demoMode, if (demoMode) null else onRequestRole)
-                        MonitorRow("SMS & WhatsApp", if (messageMonitoringEnabled) "Watching" else "Off", messageMonitoringEnabled || demoMode, if (demoMode) null else onSetupMessageMonitoring)
+                        // Phone makers (Honor, Xiaomi...) kill background apps, which silently stops WhatsApp monitoring.
+                        val batteryFree = ctx.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
+                        MonitorRow("SMS & WhatsApp", when { !messageMonitoringEnabled -> "Off"; !batteryFree -> "Battery saver can stop it"; else -> "Watching" },
+                            (messageMonitoringEnabled && batteryFree) || demoMode,
+                            if (demoMode) null else if (!messageMonitoringEnabled) onSetupMessageMonitoring else {
+                                { ctx.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))) }
+                            }, if (!messageMonitoringEnabled) "Turn on" else "Fix")
                         MonitorRow("Trusted person", trustedName.ifBlank { "Not chosen" }, trustedName.isNotBlank(), { onScreenChange("guardian") }, "Choose")
                     }
                 }
@@ -1438,6 +1446,8 @@ private fun PaymentRouteStep(number: String, title: String, current: Boolean) {
 
 @Composable
 private fun HoldInterventionScreen(
+    trustedName: String,
+    trustedPhone: String,
     payment: Payment,
     state: HoldState,
     demoMode: Boolean,
@@ -1487,6 +1497,32 @@ private fun HoldInterventionScreen(
                 }
             }
 
+            val holdContext = LocalContext.current
+            // Scammers win by isolating you. The first action is always to reach a real person.
+            if (trustedPhone.isNotBlank()) {
+                Button(onClick = { holdContext.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$trustedPhone"))) }, modifier = Modifier.fillMaxWidth().height(58.dp),
+                    shape = RoundedCornerShape(18.dp), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Color.White)) {
+                    Text("Call ${trustedName.ifBlank { "my trusted person" }} now", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            val ids = assessment.reasons.map { it.id }.toSet()
+            val truths = buildList {
+                if (ids.any { it in setOf("caller-authority", "impersonation") } || assessment.reasons.any { "authority" in it.text })
+                    add("There is no \"digital arrest\" in Indian law. Police, CBI, RBI and customs never ask you to pay, or to stay on a video call.")
+                if ("vpa-in-message" in ids || "scam-words" in ids) add("No real bank or government office sends a personal UPI ID to \"verify\" or \"protect\" your money.")
+                if ("caller-stay-on" in ids || "call-context" in ids) add("You are allowed to hang up. \"Don't disconnect, don't tell anyone\" is the scammer's main trick.")
+                if ("remote" in ids) add("Uninstall any screen-sharing app a stranger asked you to install.")
+                if (isEmpty()) add("Anyone genuine will wait. A payment that cannot wait 30 minutes is a warning sign.")
+            }
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("The truth", style = MaterialTheme.typography.titleLarge, color = ink)
+                    truths.take(3).forEach { Text("✓  $it", style = MaterialTheme.typography.bodyLarge, color = ink) }
+                    if (!demoMode) TextButton(onClick = { holdContext.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:1930"))) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                        Text("Report it: call 1930, the national cyber-fraud helpline")
+                    }
+                }
+            }
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF6D9)), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

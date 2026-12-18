@@ -46,15 +46,19 @@ class ThehroMessageListenerService : NotificationListenerService() {
         val source = if (sbn.packageName == AutomaticMessageMonitor.WHATSAPP ||
             sbn.packageName == AutomaticMessageMonitor.WHATSAPP_BUSINESS) "whatsapp" else "sms"
         AutomaticMessageSignalStore.save(this, source, check)
-        postReviewAlert(source, check.findings.size)
+        postReviewAlert(if (source == "whatsapp") "WhatsApp message" else "SMS", check.findings.size)
     }
 }
 
 fun Context.postReviewAlert(source: String, findingCount: Int) {
         val manager = getSystemService(NotificationManager::class.java)
-        val channelId = "message_safety"
+        // A scam message that lands while a call is on is the classic digital-arrest pattern: interrupt loudly.
+        val mode = getSystemService(android.media.AudioManager::class.java).mode
+        val onCall = mode == android.media.AudioManager.MODE_IN_CALL || mode == android.media.AudioManager.MODE_IN_COMMUNICATION
+        val channelId = if (onCall) "scam_during_call" else "message_safety"
         if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channelId) == null) {
-            manager.createNotificationChannel(NotificationChannel(channelId, "Message safety alerts", NotificationManager.IMPORTANCE_DEFAULT))
+            manager.createNotificationChannel(if (onCall) NotificationChannel(channelId, "Scam message during a call", NotificationManager.IMPORTANCE_HIGH)
+                else NotificationChannel(channelId, "Message safety alerts", NotificationManager.IMPORTANCE_DEFAULT))
         }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
 
@@ -67,8 +71,8 @@ fun Context.postReviewAlert(source: String, findingCount: Int) {
         )
         val notification = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
         notification.setSmallIcon(R.drawable.ic_thehro_mark)
-            .setContentTitle("A message has wording worth checking")
-            .setContentText("$source · $findingCount warning signal${if (findingCount == 1) "" else "s"}. Tap to review privately.")
+            .setContentTitle(if (onCall) "Stop. Don't pay anyone on this call." else "This $source looks like a scam")
+            .setContentText(if (onCall) "A scam-style $source just arrived while you are on a call. Hang up and call someone you trust." else "$findingCount warning sign${if (findingCount == 1) "" else "s"}. Don't pay or share an OTP. Tap to see why.")
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
