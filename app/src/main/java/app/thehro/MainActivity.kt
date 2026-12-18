@@ -448,6 +448,11 @@ private fun FinalistHomeScreen(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text("Thehro is watching", style = MaterialTheme.typography.titleLarge, color = Color.White)
                             Text(if (callActive) "A call is active. Review before opening UPI." else "Your payment decisions stay in your hands.", color = Color.White.copy(alpha = .88f), style = MaterialTheme.typography.bodyMedium)
+                            if (!callActive) {
+                                TextButton(onClick = onRequestRole, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                                    Text("Connect call protection  →", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
                         }
                     }
                 }
