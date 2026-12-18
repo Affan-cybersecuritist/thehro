@@ -22,7 +22,7 @@ Every safeguard on offer today runs on a fixed timer or a one-off warning, and a
 
 ## What Thehro does
 
-1. **Combines the evidence the prototype can actually receive.** The Android risk engine uses a new Thehro handoff, amount history, optional user-shared message wording or visible WhatsApp/default-SMS notification previews, and cellular-call state. Notification access is off until the user enables it in Android Settings; only supported app previews are analyzed locally. A checked or previewed message affects a payment review only after the user explicitly links it to that UPI ID. The browser demo cannot monitor phone notifications or calls.
+1. **Connects call, message and QR evidence on the phone.** Android watches cellular calls (and WhatsApp/internet calls through the audio mode), reads incoming SMS in full and WhatsApp notification previews, and checks every UPI QR (camera or gallery). A scam-style message that arrives around a call, or a message that names the exact UPI ID being paid, raises the risk of that payment automatically. Nothing leaves the phone. The browser demo cannot see calls or messages and simulates them.
 2. **Holds the instruction, not the money.** At high risk Thehro keeps the payment on the phone and does not open your UPI app. No bank partner is needed and nothing is debited.
 3. **Waits for the call to end.** The 30-minute wait (60 minutes from ₹50,000) only starts once the call is over. A call back resets it.
 4. **Shows a trusted-person prototype flow.** It can draft a request and demonstrate a payment-specific code locally. Secure pairing and approval on a second device are not implemented in the Android app.
@@ -57,11 +57,11 @@ When the hold clears, Thehro opens your usual UPI app with the payee and amount 
 | Risk rules, reasons, hold clock, call-back reset | Real in the browser demo (`js/risk.js`) | Separate Kotlin implementation; scenario thresholds are aligned, but there is no current automated JS/Kotlin parity gate |
 | Release code | Demonstration code and sharing flow in browser | Local prototype code; secure remote pairing/approval is not implemented |
 | QR scan | Camera scanner and sample QR codes; asks pay or receive | Camera and gallery image scanning; parses UPI payment instructions; pay/receive-intent question still missing |
-| Scam-message text | Example-trained Naive Bayes demo in browser; output is not a calibrated fraud probability | Local wording rules on shared text; optional notification listener checks visible WhatsApp and default SMS previews after broad Android notification access. A finding must be explicitly linked to the reviewed UPI ID before it changes that payment review. No raw message is written to Thehro storage. Gemma remains unverified. |
+| Scam-message text | The same trained model as Android (`js/classifier.js`, weights in `js/scam_model.js`) | Wording rules (English, Hindi, Tamil) plus a logistic-regression model on character n-grams, trained offline (`scripts/train_scam_model.py`) and run on the phone. Full SMS bodies via RECEIVE_SMS; WhatsApp via notification previews. Only the warning signs and any UPI IDs are stored, never the message text. Gemma remains unverified. |
 | Voice explanation | Real, browser speech | Real, Android text-to-speech |
 | Hand-off to your UPI app | Real `upi://pay` link | Real intent |
-| Cellular call context | **Simulated** in the Demo panel; a browser cannot read phone calls | Cellular call-state observation uses Android permission and the call-screening role where available; Android 10/11 fallback is included. No call speech is captured or classified. WhatsApp call state is not reliably detected; use the manual signal. |
-| Screen sharing and remote-control apps | **Simulated** in the Demo panel | UI placeholders only; live Android signals are not connected |
+| Cellular call context | **Simulated** in the Demo panel; a browser cannot read phone calls | Real: call state, whether the caller is a saved contact and whether the number is international (the number itself is never stored). WhatsApp and other internet calls are detected through Android's in-communication audio mode. No call audio is captured. |
+| Screen sharing and remote-control apps | **Simulated** in the Demo panel | Real: AnyDesk, TeamViewer QuickSupport, RustDesk and AirDroid are detected if installed; real payment review and hold screens set FLAG_SECURE so screen sharing and screenshots show black. |
 | Guided demo | Simulated browser scenario; can demonstrate a second-screen helper | Uses the same Android Home/Review/Hold screens with sample signals and Priya's same-device demo code; no UPI intent or real payment |
 | Trusted person on a second phone | Web demo can share a review link and simulate the other screen | Request can be drafted; second-device pairing and remote approval are not implemented |
 
@@ -89,7 +89,7 @@ Everything runs on the phone. There is no Thehro server and nothing leaves the d
 index.html, css/, js/      the web app (also what GitHub Pages serves)
   js/risk.js               risk points, levels, hold clock
   js/release.js            web-demo pairing and 6-digit release codes
-  js/classifier.js         small browser-side example-trained text classifier
+  js/classifier.js         on-device scam-text model (same weights as Android)
 app/                       native Kotlin + Jetpack Compose Android app
 tests/                     unit tests and a full click-through test
 docs/                      one-pager, native plan, web app notes, screenshots
@@ -108,15 +108,15 @@ docs/                      one-pager, native plan, web app notes, screenshots
 
 - Thehro only guards UPI handoffs started inside it. A user can independently open another UPI app.
 - Large digital-arrest transfers often go by NEFT or RTGS from net banking, which Thehro does not cover.
-- Android message checks use local keyword rules. The browser uses a small example dataset; its held-out result (79/88 in leave-one-out tests) is not a real-world accuracy estimate.
-- Automatic message checks require the user to grant Android Notification access and app notifications. The service filters to WhatsApp/WhatsApp Business and the selected default SMS app, analyzes only visible notification previews, and ignores unrelated apps. Hidden/disabled previews, grouped or suppressed notifications, work profiles, and device/OEM restrictions can prevent checks. This is not complete inbox access and does not guarantee every message is seen.
-- Automatic notification findings remain separate from payments until the user links one to a specific UPI ID. It expires after 10 minutes and is removed after Thehro starts a hold or launches that UPI handoff.
+- The message model scores 98.5% on held-out messages from its training sources but only 77% on Indian-style messages it never saw (`python -I scripts/train_scam_model.py`). The public data is mostly UK spam, so the model is a second opinion next to the rules and alerts alone only when it is very sure. More Indian examples are the real fix.
+- WhatsApp checks need Android Notification access and only see notification previews: hidden previews, grouped or suppressed notifications and OEM battery limits can prevent a check. SMS bodies are read in full once RECEIVE_SMS is granted.
+- A detected scam message applies to payment reviews for 30 minutes. The user can dismiss it with "This message is not related".
 - Android 10+ ARM64 is the current APK target. Notification access may require the user to allow restricted settings for a sideloaded build on Android 13+. No app can promise identical behavior on every Android model or OEM build.
 - Gemma's integration code is in the APK source, but no model is bundled and on-device loading/inference has not been validated. No Cloud Gemma/API endpoint is configured.
-- Cellular call state cannot tell Thehro what either person said. Android reserves cellular call-audio capture for privileged system apps. WhatsApp calls are not reliably detected; the manual call context remains the fallback.
+- Call state cannot tell Thehro what either person said. Android reserves call-audio capture for privileged system apps, so the app asks the user three quick questions during the call instead.
 - The trusted-person approval experience is not yet secured across separate devices.
 - The 30-minute wait and the point weights are design choices, not yet tested with real users.
-- The APK has been built and signed with the local debug key, but it has not been installed or tested on a physical phone in this validation pass. Replace this key with a private competition key before a public production release.
+- Tested on an Honor phone (Android 13): real SMS and WhatsApp messages, a cellular call with call-back reset, a WhatsApp call, the hold screen, the welcome tour and Settings. Not yet tested: a call from an unsaved or international number, AnyDesk detection, the in-call warning notification. The APK is signed with a debug key; use a private key for any public release.
 
 ## Sources
 
@@ -129,11 +129,12 @@ docs/                      one-pager, native plan, web app notes, screenshots
 - Shen et al., "It Warned Me Just at the Right Moment", arXiv 2502.03964 (real-time scam-call detection: high recall, 70 to 77% precision)
 - Axiom Economics for the UK Payment Systems Regulator, Oct 2025, on warning fatigue
 - RBI Kehta Hai on UPI QR fraud; NPCI UPI Circle FAQs
+- Training data: bolewara, "Hinglish & English Financial Scam/Fraud Text Dataset", Hugging Face, CC BY 4.0
 
 Full write-up: [docs/one-pager.md](docs/one-pager.md)
 
 ## Start screen and tamper-proof record
 
 - **Mode choice:** both web and Android start with separate Demo and real-use choices. Demo goes straight in without login and never launches UPI. The browser payment path can scan/review and hand off a UPI link, but it cannot observe cellular calls; use the Android app for that signal. The prototype uses local data and has no account backend, so it does not request or send OTPs.
-- **New user help:** Android starts with a short explanation of the payment flow and limits, and Home links to a quick guide at any time. Optional message-monitor setup is separate and requires an explicit Android system permission.
+- **New user help:** Android starts with a four-page swipeable tour, then asks the user's name and turns on protection in one tap. Settings (gear icon) holds the name, every protection switch, the trusted person, "See the demo", a tour replay and a plain privacy list.
 - **Tamper-proof record:** every block, hold, release and cancel is written to a local log where each entry carries the SHA-256 of the one before it. If anyone edits an old entry, "Check the record" shows exactly where the chain breaks. It is a plain hash chain, not a blockchain, coin or token.
