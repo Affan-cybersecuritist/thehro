@@ -3,6 +3,7 @@ package app.thehro
 import android.Manifest
 import android.app.role.RoleManager
 import android.content.Context
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -13,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
+import android.telephony.PhoneStateListener
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -96,19 +98,38 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val ACTION_REVIEW_SHARED_MESSAGE = "app.thehro.action.REVIEW_SHARED_MESSAGE"
+        const val EXTRA_SHARED_MESSAGE = "app.thehro.extra.SHARED_MESSAGE"
+    }
+
     private val observedCall = mutableStateOf(CallSignal(CallSignal.Kind.NONE))
     private val callStateKnown = mutableStateOf(false)
     private val callScreeningEnabled = mutableStateOf(false)
+    private val messageMonitoringEnabled = mutableStateOf(false)
+    private val messageAlertsEnabled = mutableStateOf(false)
+    private val sharedMessage = mutableStateOf<String?>(null)
+    private val incomingPayment = mutableStateOf<Payment?>(null)
+    private val reviewRecentMessage = mutableStateOf(0L)
     private var activeCallStartedAt: Long? = null
     private lateinit var store: LocalStore
     private var telephony: TelephonyManager? = null
     private var callback: TelephonyCallback? = null
+    private var legacyPhoneStateListener: PhoneStateListener? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private val callRoleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        refreshCallAndMessageAccess()
+    }
+    private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) Toast.makeText(this, "Message checks can still run locally, but Android will not show Thehro warning notifications. You can enable them in Settings.", Toast.LENGTH_LONG).show()
+        refreshCallAndMessageAccess()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = LocalStore(this)
+        getSharedPreferences("thehro_mode", MODE_PRIVATE).edit().putBoolean("demo_active", false).apply()
         tts = TextToSpeech(this) { result ->
             if (result != TextToSpeech.SUCCESS) {
                 ttsReady = false
@@ -121,8 +142,10 @@ class MainActivity : ComponentActivity() {
             } else preferred
             ttsReady = selected != TextToSpeech.LANG_MISSING_DATA && selected != TextToSpeech.LANG_NOT_SUPPORTED
         }
-        val incoming = intent?.data?.let(Upi::parse)
-        val sharedText = if (intent?.action == Intent.ACTION_SEND) intent?.getStringExtra(Intent.EXTRA_TEXT) else null
+        incomingPayment.value = intent?.data?.let(Upi::parse)
+        sharedMessage.value = intent?.getStringExtra(EXTRA_SHARED_MESSAGE)
+            ?: if (intent?.action == Intent.ACTION_SEND) intent?.getStringExtra(Intent.EXTRA_TEXT) else null
+        reviewRecentMessage.value = if (intent?.action == ACTION_REVIEW_SHARED_MESSAGE) System.currentTimeMillis() else 0L
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -145,7 +168,9 @@ class MainActivity : ComponentActivity() {
                     labelLarge = TextStyle(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold)
                 )
             ) {
-                ThehroScreen(incoming, sharedText, observedCall.value, callStateKnown.value, callScreeningEnabled.value, ::requestPermissionsAndRole, store, speak = { text ->
+                ThehroScreen(incomingPayment.value, sharedMessage.value, observedCall.value, callStateKnown.value, callScreeningEnabled.value,
+                    messageMonitoringEnabled.value, messageAlertsEnabled.value, reviewRecentMessage.value,
+                    ::requestPermissionsAndRole, ::requestMessageMonitoring, ::requestMessageAlerts, store, speak = { text ->
                     val engine = tts
                     if (!ttsReady || engine == null) {
                         Toast.makeText(this, "Speech isn’t ready. Check that a text-to-speech voice is installed.", Toast.LENGTH_LONG).show()
@@ -161,18 +186,50 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        val roles = getSystemService(Context.ROLE_SERVICE) as RoleManager
-        callScreeningEnabled.value = roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && roles.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+        refreshCallAndMessageAccess()
         registerCallObserver()
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
-            telephony?.let { updateObservedCall(it.callState) }
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+            callStateKnown.value = false
+            observedCall.value = CallSignal(CallSignal.Kind.NONE)
         }
     }
 
     override fun onStop() {
         if (Build.VERSION.SDK_INT >= 31) callback?.let { telephony?.unregisterTelephonyCallback(it) }
+        else legacyPhoneStateListener?.let { telephony?.listen(it, PhoneStateListener.LISTEN_NONE) }
         callback = null
+        legacyPhoneStateListener = null
         super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.data?.let(Upi::parse)?.let {
+            incomingPayment.value = it
+            sharedMessage.value = null
+        }
+        val body = intent.getStringExtra(EXTRA_SHARED_MESSAGE)
+            ?: if (intent.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT) else null
+        if (intent.action == ACTION_REVIEW_SHARED_MESSAGE) {
+            sharedMessage.value = null
+            reviewRecentMessage.value = System.currentTimeMillis()
+        } else {
+            reviewRecentMessage.value = 0L
+            if (!body.isNullOrBlank()) sharedMessage.value = body
+        }
+    }
+
+    private fun refreshCallAndMessageAccess() {
+        val roles = getSystemService(Context.ROLE_SERVICE) as RoleManager
+        val hasPhoneStatePermission = ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+        callScreeningEnabled.value = hasPhoneStatePermission && roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && roles.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+        val manager = getSystemService(android.app.NotificationManager::class.java)
+        messageAlertsEnabled.value = manager.areNotificationsEnabled() &&
+            (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+        messageMonitoringEnabled.value = manager.isNotificationListenerAccessGranted(
+            ComponentName(this, app.thehro.messages.ThehroMessageListenerService::class.java))
+        if (!messageMonitoringEnabled.value) getSharedPreferences("thehro_message_signal", MODE_PRIVATE).edit().clear().apply()
     }
 
     override fun onDestroy() {
@@ -190,38 +247,85 @@ class MainActivity : ComponentActivity() {
             return
         }
         val roles = getSystemService(Context.ROLE_SERVICE) as RoleManager
-        when {
-            roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && !roles.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) -> {
-                Toast.makeText(this, "Default apps → Caller ID and spam app → Thehro", Toast.LENGTH_LONG).show()
-                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-            }
-            roles.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) -> {
-                Toast.makeText(this, "Caller ID and spam app settings", Toast.LENGTH_SHORT).show()
-                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-            }
-            else -> {
-                Toast.makeText(this, "Choose Thehro under Caller ID & spam", Toast.LENGTH_LONG).show()
-                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-            }
+        if (roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && !roles.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
+            callRoleLauncher.launch(roles.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
+        } else if (!roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
+            Toast.makeText(this, "This Android build does not offer the call-screening role. Use the manual call signal; cellular call status may still be available while Thehro is open.", Toast.LENGTH_LONG).show()
         }
         registerCallObserver()
     }
 
-    private fun registerCallObserver() {
-        if (Build.VERSION.SDK_INT < 31 || ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return
-        if (callback != null) return
-        telephony = getSystemService(TelephonyManager::class.java)
-        callback = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
-            override fun onCallStateChanged(state: Int) = updateObservedCall(state)
+    private fun requestMessageMonitoring() {
+        openNotificationListenerSettings()
+    }
+
+    private fun requestMessageAlerts() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            val prefs = getSharedPreferences("thehro_message_permissions", MODE_PRIVATE)
+            val alreadyAsked = prefs.getBoolean("post_notifications_asked", false)
+            if (!alreadyAsked || ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.POST_NOTIFICATIONS)) {
+                prefs.edit().putBoolean("post_notifications_asked", true).apply()
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                openMessageAppNotificationSettings()
+            }
+        } else {
+            openMessageAppNotificationSettings()
         }
-        telephony?.registerTelephonyCallback(mainExecutor, callback!!)
-        telephony?.let { updateObservedCall(it.callState) }
+    }
+
+    private fun openMessageAppNotificationSettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
+            .onFailure { Toast.makeText(this, "Open Android Settings → Apps → Thehro → Notifications.", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun openNotificationListenerSettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            .onFailure { Toast.makeText(this, "Open Settings → Notification access and enable Thehro message safety.", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun registerCallObserver() {
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return
+        if (callback != null || legacyPhoneStateListener != null) return
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) return
+        telephony = getSystemService(TelephonyManager::class.java)
+        try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                callback = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
+                    override fun onCallStateChanged(state: Int) = updateObservedCall(state)
+                }
+                telephony?.registerTelephonyCallback(mainExecutor, callback!!)
+            } else {
+                legacyPhoneStateListener = object : PhoneStateListener() {
+                    @Deprecated("Required for Android 10 and 11")
+                    override fun onCallStateChanged(state: Int, phoneNumber: String?) = updateObservedCall(state)
+                }
+                @Suppress("DEPRECATION")
+                telephony?.listen(legacyPhoneStateListener, PhoneStateListener.LISTEN_CALL_STATE)
+            }
+            telephony?.let { updateObservedCall(it.callState) }
+        } catch (_: SecurityException) {
+            callback?.let { runCatching { telephony?.unregisterTelephonyCallback(it) } }
+            legacyPhoneStateListener?.let { listener ->
+                @Suppress("DEPRECATION")
+                runCatching { telephony?.listen(listener, PhoneStateListener.LISTEN_NONE) }
+            }
+            callback = null
+            legacyPhoneStateListener = null
+            callStateKnown.value = false
+        }
     }
 
     private fun updateObservedCall(state: Int) {
         callStateKnown.value = true
         when (state) {
             TelephonyManager.CALL_STATE_IDLE -> {
+                val callPrefs = getSharedPreferences("phone_call_state", MODE_PRIVATE)
+                val recordedStart = callPrefs.getLong("started_at", activeCallStartedAt ?: 0L)
+                if (observedCall.value.kind == CallSignal.Kind.UNKNOWN && callPrefs.getLong("ended_at", 0L) < recordedStart) {
+                    callPrefs.edit().putString("state", TelephonyManager.EXTRA_STATE_IDLE)
+                        .putLong("ended_at", System.currentTimeMillis()).apply()
+                }
                 activeCallStartedAt = null
                 observedCall.value = CallSignal(CallSignal.Kind.NONE)
             }
@@ -245,15 +349,20 @@ class MainActivity : ComponentActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 42 && ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) requestPermissionsAndRole()
+        if (requestCode == 43) refreshCallAndMessageAccess()
     }
 }
 
 @Composable
-private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: CallSignal, callStateKnown: Boolean, callScreeningEnabled: Boolean, requestRole: () -> Unit, store: LocalStore, speak: (String) -> Unit, gemma: GemmaAnalyzer = viewModel()) {
+private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: CallSignal, callStateKnown: Boolean, callScreeningEnabled: Boolean,
+                          messageMonitoringEnabled: Boolean, messageAlertsEnabled: Boolean, reviewRecentMessage: Long,
+                          requestRole: () -> Unit, requestMessageMonitoring: () -> Unit, requestMessageAlerts: () -> Unit,
+                          store: LocalStore, speak: (String) -> Unit, gemma: GemmaAnalyzer = viewModel()) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val stored = remember { store.loadHold() }
     val introPrefs = remember { context.getSharedPreferences("thehro_intro", Context.MODE_PRIVATE) }
+    val holdTimingPrefs = remember { context.getSharedPreferences("thehro_call_hold", Context.MODE_PRIVATE) }
     var introComplete by remember { mutableStateOf(introPrefs.getBoolean("complete", false)) }
     var demoMode by remember { mutableStateOf(false) }
     var payment by remember { mutableStateOf(initial ?: stored?.payment ?: Payment("", "", 0.0)) }
@@ -289,6 +398,9 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     var manualCallStartedAt by remember { mutableStateOf<Long?>(null) }
     var message by remember { mutableStateOf(sharedText ?: "") }
     var messageChecked by remember { mutableStateOf(false) }
+    var sharedMessageLinkedVpa by remember { mutableStateOf<String?>(null) }
+    var sharedMessageArmed by remember { mutableStateOf(false) }
+    var automaticMessageSignal by remember { mutableStateOf(app.thehro.data.AutomaticMessageSignalStore.loadRecent(context)) }
     var gemmaAnalyzedMessage by remember { mutableStateOf("") }
     var trustedCode by remember { mutableStateOf("") }
     var enteredCode by remember { mutableStateOf("") }
@@ -347,15 +459,27 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     val paymentHistory = if (demoMode) emptyList() else store.history()
     val messageCheck = remember(message) { MessageHeuristics.analyze(message) }
     val gemmaResultForCurrentMessage = gemmaAnalyzedMessage == message && gemmaState.latencyMs != null
-    val messageScore = if (messageChecked) messageCheck.score else 0.0
-    val assessment = RiskEngine.assess(payment, PhoneSignals(call = call, messageScore = messageScore, messageFindings = messageCheck.findings), paymentHistory)
+    val sharedMessageLinkedToPayment = messageChecked && (demoMode ||
+        app.thehro.core.AutomaticMessageMonitor.appliesToPayment(sharedMessageLinkedVpa, payment.vpa))
+    val riskMessageSignal = automaticMessageSignal?.takeIf {
+        !demoMode && messageMonitoringEnabled && it.linkedToNextPayment &&
+            app.thehro.core.AutomaticMessageMonitor.appliesToPayment(it.linkedVpa, payment.vpa)
+    }
+    val messageScore = maxOf(if (sharedMessageLinkedToPayment) messageCheck.score else 0.0, riskMessageSignal?.score ?: 0.0)
+    val paymentMessageFindings = (if (sharedMessageLinkedToPayment) messageCheck.findings else emptyList())
+        .plus(riskMessageSignal?.findings.orEmpty()).distinct().take(4)
+    val messageFindings = if (messageChecked) messageCheck.findings else emptyList()
+    val assessment = RiskEngine.assess(payment, PhoneSignals(call = call, messageScore = messageScore, messageFindings = paymentMessageFindings), paymentHistory)
 
     fun startDemo() {
         demoMode = true
+        context.getSharedPreferences("thehro_mode", Context.MODE_PRIVATE).edit().putBoolean("demo_active", true).apply()
         payment = Payment("sample.refund@upi", "Sample refund desk", 4_999.0)
         amountInput = "4999"
         message = "Your bank account is blocked. Install AnyDesk and share your screen now to receive a refund."
         messageChecked = true
+        sharedMessageLinkedVpa = null
+        sharedMessageArmed = false
         gemmaAnalyzedMessage = ""
         manualCallActive = true
         manualCallStartedAt = System.currentTimeMillis() - 4 * 60_000L
@@ -369,10 +493,13 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
 
     fun exitDemo() {
         demoMode = false
+        context.getSharedPreferences("thehro_mode", Context.MODE_PRIVATE).edit().putBoolean("demo_active", false).apply()
         payment = initial ?: Payment("", "", 0.0)
         amountInput = payment.amount.takeIf { it > 0 }?.let { "%.2f".format(Locale.US, it) } ?: ""
         message = sharedText ?: ""
         messageChecked = false
+        sharedMessageLinkedVpa = null
+        sharedMessageArmed = false
         manualCallActive = false
         manualCallStartedAt = null
         demoCall = null
@@ -398,10 +525,56 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         )
         return
     }
+    LaunchedEffect(sharedText) {
+        if (!sharedText.isNullOrBlank()) {
+            if (productScreen == "review") messageReturnScreen = "review"
+            message = sharedText
+            messageChecked = true
+            sharedMessageLinkedVpa = null
+            sharedMessageArmed = false
+            productScreen = "message"
+        }
+    }
+    LaunchedEffect(initial) {
+        if (initial != null) {
+            payment = initial
+            amountInput = initial.amount.takeIf { it > 0 }?.let { "%.2f".format(Locale.US, it) } ?: ""
+            message = ""
+            messageChecked = false
+            sharedMessageLinkedVpa = null
+            sharedMessageArmed = false
+            productScreen = "review"
+            messageReturnScreen = "review"
+        }
+    }
+    LaunchedEffect(reviewRecentMessage) {
+        if (reviewRecentMessage > 0L) {
+            message = ""
+            // The notification signal is rendered separately; it is not an analysis of
+            // an empty text field and must not produce a misleading "no phrase matched".
+            messageChecked = false
+            productScreen = "message"
+        }
+    }
     LaunchedEffect(Unit) {
         while (true) {
             clockNow = System.currentTimeMillis()
+            automaticMessageSignal = app.thehro.data.AutomaticMessageSignalStore.loadRecent(context, clockNow)
             delay(1_000)
+        }
+    }
+    LaunchedEffect(productScreen, payment.vpa, automaticMessageSignal?.linkedToNextPayment, automaticMessageSignal?.linkedVpa, demoMode) {
+        val signal = automaticMessageSignal
+        if (!demoMode && productScreen == "review" && signal?.linkedToNextPayment == true &&
+            signal.linkedVpa.isNullOrBlank() && payment.vpa.isNotBlank()) {
+            app.thehro.data.AutomaticMessageSignalStore.linkToPayment(context, payment.vpa)
+            automaticMessageSignal = app.thehro.data.AutomaticMessageSignalStore.loadRecent(context, clockNow)
+        }
+    }
+    LaunchedEffect(productScreen, payment.vpa, sharedMessageArmed, demoMode) {
+        if (!demoMode && productScreen == "review" && sharedMessageArmed && messageChecked && payment.vpa.isNotBlank()) {
+            sharedMessageLinkedVpa = payment.vpa
+            sharedMessageArmed = false
         }
     }
     val ticked = hold?.let { HoldMachine.tick(it, clockNow) }
@@ -416,7 +589,13 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     LaunchedEffect(hold, call.kind, assessment.holdMinutes) {
         val next = when {
             callStateKnown && hold == HoldState.OnCall && !callActive && call.kind != CallSignal.Kind.RINGING ->
-                HoldMachine.onCallEnded(hold!!, System.currentTimeMillis(), holdCoolingMinutes)
+                run {
+                    val now = System.currentTimeMillis()
+                    val startedAt = holdTimingPrefs.getLong("started_at", 0L)
+                    val recordedEnd = context.getSharedPreferences("phone_call_state", Context.MODE_PRIVATE).getLong("ended_at", 0L)
+                    val endedAt = recordedEnd.takeIf { it >= startedAt && it <= now } ?: now
+                    HoldMachine.onCallEnded(hold!!, endedAt, holdCoolingMinutes)
+                }
             callStateKnown && (hold is HoldState.Cooling || hold is HoldState.Releasable) && callActive ->
                 HoldMachine.onCall(hold!!)
             else -> hold
@@ -432,8 +611,19 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         val newRequest = requestId.ifBlank { java.util.UUID.randomUUID().toString().take(12) }
         holdCoolingMinutes = assessment.holdMinutes.coerceIn(1, 60)
         val initialHold = if (callActive) HoldState.OnCall else HoldMachine.onCallEnded(HoldState.OnCall, System.currentTimeMillis(), holdCoolingMinutes)
+        holdTimingPrefs.edit().putLong("started_at", System.currentTimeMillis()).apply()
         secret = newSecret; requestId = newRequest; hold = initialHold; heldAssessment = assessment
-        if (!demoMode) store.saveHold(payment, newRequest, newSecret, initialHold, holdCoolingMinutes, heldAssessment)
+        if (!demoMode) {
+            store.saveHold(payment, newRequest, newSecret, initialHold, holdCoolingMinutes, heldAssessment)
+            if (riskMessageSignal != null) {
+                app.thehro.data.AutomaticMessageSignalStore.consume(context)
+                automaticMessageSignal = null
+            }
+            if (sharedMessageLinkedToPayment) {
+                sharedMessageLinkedVpa = null
+                sharedMessageArmed = false
+            }
+        }
     }
 
     fun openUpiApp(): Boolean {
@@ -458,6 +648,14 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
                 context.startActivity(chooser)
             }
             store.recordHandoff(payment)
+            if (riskMessageSignal != null) {
+                app.thehro.data.AutomaticMessageSignalStore.consume(context)
+                automaticMessageSignal = null
+            }
+            if (sharedMessageLinkedToPayment) {
+                sharedMessageLinkedVpa = null
+                sharedMessageArmed = false
+            }
             true
         }.getOrElse {
             Toast.makeText(context, "Could not open a UPI app. Check that one is installed.", Toast.LENGTH_LONG).show()
@@ -475,12 +673,14 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         }
         if (!openUpiApp()) return
         hold = HoldState.Released
+        holdTimingPrefs.edit().remove("started_at").apply()
         store.clearHold()
         heldAssessment = null
     }
 
     fun cancelHold() {
         hold = HoldState.Cancelled
+        holdTimingPrefs.edit().remove("started_at").apply()
         if (!demoMode) store.clearHold()
         heldAssessment = null
     }
@@ -534,6 +734,33 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
             if (destination == "message") messageReturnScreen = if (productScreen == "review") "review" else "scan"
             productScreen = destination
         },
+        onOpenGuide = { productScreen = "guide" },
+        messageMonitoringEnabled = messageMonitoringEnabled && !demoMode,
+        messageAlertsEnabled = messageAlertsEnabled && !demoMode,
+        automaticMessageSignal = automaticMessageSignal.takeIf { !demoMode && messageMonitoringEnabled },
+        onSetupMessageMonitoring = requestMessageMonitoring,
+        onSetupMessageAlerts = requestMessageAlerts,
+        onLinkMessageSignal = {
+            if (productScreen == "review" && payment.vpa.isNotBlank()) {
+                app.thehro.data.AutomaticMessageSignalStore.linkToPayment(context, payment.vpa)
+            } else {
+                app.thehro.data.AutomaticMessageSignalStore.linkToNextPayment(context)
+            }
+            automaticMessageSignal = app.thehro.data.AutomaticMessageSignalStore.loadRecent(context, clockNow)
+        },
+        onLinkSharedMessage = {
+            if (messageReturnScreen == "review" && payment.vpa.isNotBlank()) {
+                sharedMessageLinkedVpa = payment.vpa
+                sharedMessageArmed = false
+            } else {
+                sharedMessageLinkedVpa = null
+                sharedMessageArmed = true
+            }
+        },
+        onForgetMessageSignal = {
+            app.thehro.data.AutomaticMessageSignalStore.consume(context)
+            automaticMessageSignal = null
+        },
         messageReturnScreen = messageReturnScreen,
         payment = payment,
         history = paymentHistory,
@@ -553,9 +780,15 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
             }
         },
         message = message,
-        onMessageChange = { message = it; messageChecked = false; gemmaAnalyzedMessage = "" },
+        onMessageChange = {
+            message = it
+            messageChecked = false
+            sharedMessageLinkedVpa = null
+            sharedMessageArmed = false
+            gemmaAnalyzedMessage = ""
+        },
         messageChecked = messageChecked,
-        messageFindings = messageCheck.findings,
+        messageFindings = messageFindings,
         onCheckMessage = {
             messageChecked = true
             gemmaAnalyzedMessage = if (gemmaState.available) message else ""
@@ -613,6 +846,15 @@ private fun FinalistHomeScreen(
     onStartDemo: () -> Unit,
     onExitDemo: () -> Unit,
     onScreenChange: (String) -> Unit,
+    onOpenGuide: () -> Unit,
+    messageMonitoringEnabled: Boolean,
+    messageAlertsEnabled: Boolean,
+    automaticMessageSignal: app.thehro.data.AutomaticMessageSignal?,
+    onSetupMessageMonitoring: () -> Unit,
+    onSetupMessageAlerts: () -> Unit,
+    onLinkMessageSignal: () -> Unit,
+    onLinkSharedMessage: () -> Unit,
+    onForgetMessageSignal: () -> Unit,
     messageReturnScreen: String,
     payment: Payment,
     history: List<PaymentHistory>,
@@ -688,6 +930,15 @@ private fun FinalistHomeScreen(
             }
         }
         when (screen) {
+            "guide" -> {
+                Text("How Thehro works", style = MaterialTheme.typography.headlineSmall, color = ink)
+                Text("A quick guide to the checks and what they can actually see.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
+                GuideStepCard("01 · Start in Thehro", "Scan a payment QR or enter a UPI ID here. Check the recipient and amount before Thehro offers to open an installed UPI app.")
+                GuideStepCard("02 · Add message context", "If enabled, local message checks analyze visible WhatsApp and default SMS notification previews. You can also share a message directly. Hidden previews cannot be checked.")
+                GuideStepCard("03 · Call signal", "Android can report cellular call state after you grant access. Thehro cannot hear the call. WhatsApp calls are not reliably detected; use ‘Add manual call context’ on the review screen.")
+                GuideStepCard("04 · Pause and verify", "A strong combination of warning signals can keep Thehro’s own payment handoff on hold. The cooling period starts after a detected call ends. Thehro cannot stop a payment you start directly in another app.")
+                Button(onClick = { onScreenChange("home") }, modifier = Modifier.fillMaxWidth()) { Text("Got it · back to Home") }
+            }
             "home" -> {
                 Text("Namaste", style = MaterialTheme.typography.headlineSmall, color = Color(0xFF1B2A4A))
                 if (!demoMode) OutlinedButton(onClick = onStartDemo, modifier = Modifier.fillMaxWidth()) { Text("Try the guided demo · simulated, no real payment") }
@@ -711,7 +962,7 @@ private fun FinalistHomeScreen(
                         Text(when {
                             manualCallActive -> "You added this signal. Thehro cannot hear call audio."
                             callRinging -> "Answer normally. An unanswered ring alone does not raise payment risk."
-                            callActive -> "Android reports a call. The call adds context; it is not proof of a scam."
+                            callActive -> "Android reports a cellular call. The call adds context; it is not proof of a scam. Thehro cannot hear the call."
                             callScreeningEnabled -> "No active call. Call status can add context during a payment review."
                             else -> "Allow call-state access to use this signal during payment review."
                         }, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
@@ -719,6 +970,37 @@ private fun FinalistHomeScreen(
                         if (!callScreeningEnabled && !demoMode) TextButton(onClick = onRequestRole, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Set up call detection →") }
                     }
                 }
+                if (!demoMode) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(if (messageMonitoringEnabled) "Local message checks are enabled" else "Optional local message checks", style = MaterialTheme.typography.titleLarge, color = ink)
+                            Text(
+                                if (messageMonitoringEnabled) "Android grants broad notification access. Thehro filters processing to visible WhatsApp and your default SMS notification previews, checks them on this phone, and keeps warning categories locally for 10 minutes. Message text is not saved or uploaded; hidden previews cannot be checked."
+                                else "Android grants broad notification access. If enabled, Thehro’s service filters processing to visible WhatsApp and your default SMS previews; hidden previews cannot be checked.",
+                                style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079)
+                            )
+                            if (automaticMessageSignal != null) {
+                                Text("Recent ${automaticMessageSignal.source} preview: ${automaticMessageSignal.findings.take(2).joinToString("; ")}. This may be unrelated to a payment.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8A5A00))
+                                if (!automaticMessageSignal.linkedVpa.isNullOrBlank()) {
+                                    Text("Linked to ${automaticMessageSignal.linkedVpa} · expires after 10 minutes", style = MaterialTheme.typography.labelLarge, color = Color(0xFF1E7A4F))
+                                } else if (automaticMessageSignal.linkedToNextPayment) {
+                                    Text("Armed for your next payment review · expires after 10 minutes", style = MaterialTheme.typography.labelLarge, color = Color(0xFF1E7A4F))
+                                } else {
+                                    OutlinedButton(onClick = onLinkMessageSignal, modifier = Modifier.fillMaxWidth()) { Text("Use with my next payment review") }
+                                }
+                                TextButton(onClick = onForgetMessageSignal, modifier = Modifier.fillMaxWidth()) { Text("Forget this message signal") }
+                            }
+                            OutlinedButton(onClick = onSetupMessageMonitoring, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (messageMonitoringEnabled) "Manage notification access" else "Set up message alerts")
+                            }
+                            if (messageMonitoringEnabled && !messageAlertsEnabled) {
+                                Text("Android warning notifications are off. Thehro can still retain a local finding for you to review when you open the app.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
+                                OutlinedButton(onClick = onSetupMessageAlerts, modifier = Modifier.fillMaxWidth()) { Text("Enable warning notifications") }
+                            }
+                        }
+                    }
+                }
+                OutlinedButton(onClick = onOpenGuide, modifier = Modifier.fillMaxWidth()) { Text("How Thehro works · quick guide") }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     HomeActionTile("PAYMENT QR", "Shop, bill or person", "Scan QR", onClick = onScan, modifier = Modifier.weight(1f))
                     HomeActionTile("UPI ID", "Enter name@bank", "Enter UPI ID", onClick = { onScreenChange("upi") }, modifier = Modifier.weight(1f))
@@ -754,7 +1036,24 @@ private fun FinalistHomeScreen(
             }
             "message" -> {
                 Text("Check a message", style = MaterialTheme.typography.headlineSmall, color = ink)
-                Text("Paste a message, or in WhatsApp/SMS long-press it and choose Share → Thehro. Thehro checks only the text you share; it cannot verify the sender.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
+                Text("Paste a message, or in WhatsApp/SMS long-press it and choose Share → Thehro. Thehro cannot verify the sender.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
+                if (message.isBlank() && automaticMessageSignal != null) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3D4)), shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Recent ${automaticMessageSignal.source} preview", style = MaterialTheme.typography.titleMedium, color = ink)
+                            Text("${automaticMessageSignal.findings.take(3).joinToString("; ")}. Thehro kept these warning categories, not the message text. This can be unrelated to a payment.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
+                            if (!automaticMessageSignal.linkedVpa.isNullOrBlank()) {
+                                Text("Linked to ${automaticMessageSignal.linkedVpa} · expires after 10 minutes", style = MaterialTheme.typography.labelLarge, color = Color(0xFF1E7A4F))
+                            } else if (automaticMessageSignal.linkedToNextPayment) {
+                                Text("Armed for the next payment review · expires after 10 minutes", style = MaterialTheme.typography.labelLarge, color = Color(0xFF1E7A4F))
+                            } else {
+                                OutlinedButton(onClick = onLinkMessageSignal, modifier = Modifier.fillMaxWidth()) { Text("Use with my next payment review") }
+                            }
+                            TextButton(onClick = onForgetMessageSignal, modifier = Modifier.fillMaxWidth()) { Text("Forget this signal") }
+                        }
+                    }
+                    Text("To inspect exact wording, open the original app and share the message here. Hidden notification previews cannot be checked.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
+                }
                 OutlinedTextField(value = message, onValueChange = onMessageChange, label = { Text("Message text") }, placeholder = { Text("Paste only the message you want checked") }, modifier = Modifier.fillMaxWidth(), minLines = 4)
                 Button(onClick = { if (gemmaAvailable) onAnalyze() else onCheckMessage() }, enabled = message.isNotBlank() && !gemmaBusy, modifier = Modifier.fillMaxWidth()) {
                     Text(if (gemmaBusy) "Checking message…" else if (gemmaAvailable) "Check with on-device Gemma" else "Check message wording")
@@ -766,6 +1065,18 @@ private fun FinalistHomeScreen(
                             if (messageFindings.isEmpty()) Text("That does not establish that the sender or request is safe.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
                             else messageFindings.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, color = ink) }
                             if (messageFindings.isNotEmpty()) Text("Signal, not proof. Verify independently.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
+                            if (!demoMode && messageFindings.isNotEmpty()) {
+                                val linkedToThisPayment = app.thehro.core.AutomaticMessageMonitor.appliesToPayment(sharedMessageLinkedVpa, payment.vpa)
+                                if (linkedToThisPayment) {
+                                    Text("Linked to this UPI ID and included in its payment review.", style = MaterialTheme.typography.labelLarge, color = Color(0xFF1E7A4F))
+                                } else if (sharedMessageArmed) {
+                                    Text("Armed for the next payment review. Thehro will bind it to that UPI ID.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
+                                } else {
+                                    OutlinedButton(onClick = onLinkSharedMessage, modifier = Modifier.fillMaxWidth()) {
+                                        Text(if (messageReturnScreen == "review") "Use with this payment" else "Use with my next payment review")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -793,6 +1104,31 @@ private fun FinalistHomeScreen(
             "review" -> {
                 Text("Review before you pay", style = MaterialTheme.typography.headlineSmall)
                 Text("Check the details before opening UPI. Thehro never receives your money or UPI PIN.", color = Color(0xFF536079), style = MaterialTheme.typography.bodyMedium)
+                if (!demoMode && automaticMessageSignal != null) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3D4)), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Recent ${automaticMessageSignal.source} preview signal", style = MaterialTheme.typography.titleMedium, color = ink)
+                            Text("${automaticMessageSignal.findings.take(2).joinToString("; ")}. This may not relate to this payment.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
+                            val linkedToThisPayment = app.thehro.core.AutomaticMessageMonitor.appliesToPayment(automaticMessageSignal.linkedVpa, payment.vpa)
+                            if (linkedToThisPayment) {
+                                Text("Included in this payment assessment. Check that the message is actually about this recipient.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF8A5A00))
+                                TextButton(onClick = onForgetMessageSignal, modifier = Modifier.fillMaxWidth()) { Text("Remove message context") }
+                            } else {
+                                Text(if (automaticMessageSignal.linkedVpa.isNullOrBlank() && automaticMessageSignal.linkedToNextPayment) "Armed; it is not included until linked to this payee." else if (!automaticMessageSignal.linkedVpa.isNullOrBlank()) "Linked to ${automaticMessageSignal.linkedVpa}; it does not affect this different payee." else "It will not affect this decision until you link it.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
+                                OutlinedButton(onClick = onLinkMessageSignal, modifier = Modifier.fillMaxWidth()) { Text("Link to this payment review") }
+                            }
+                        }
+                    }
+                }
+                if (!demoMode && messageChecked && messageFindings.isNotEmpty()) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3E9F3)), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Shared message context", style = MaterialTheme.typography.titleMedium, color = ink)
+                            Text(if (sharedMessageLinkedToPayment) "This message is linked to the reviewed UPI ID." else if (sharedMessageArmed) "This message is armed, but is not linked to this different payment." else "This checked message does not affect the payment until you link it." , style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
+                            if (!sharedMessageLinkedToPayment) OutlinedButton(onClick = { onScreenChange("message") }, modifier = Modifier.fillMaxWidth()) { Text("Link or review message") }
+                        }
+                    }
+                }
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(20.dp)) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Payment", style = MaterialTheme.typography.titleLarge)
@@ -954,26 +1290,38 @@ private fun WelcomeScreen(onDemo: () -> Unit, onReal: () -> Unit) {
                 Icon(painterResource(R.drawable.ic_thehro_mark), contentDescription = "Thehro logo", tint = Color.Unspecified, modifier = Modifier.size(56.dp))
             }
             Text("A pause before you pay.", style = MaterialTheme.typography.headlineLarge, color = ink)
-            Text("Thehro reviews a UPI payment before opening your UPI app. If warning signs overlap with a call, it can hold its own payment handoff so you have time to check.", style = MaterialTheme.typography.bodyLarge, color = Color(0xFF536079))
+            Text("Start payment review here, check who will receive the money, and pause a risky handoff while you verify it.", style = MaterialTheme.typography.bodyLarge, color = Color(0xFF536079))
+            Text("A simple first run", style = MaterialTheme.typography.titleLarge, color = ink)
+            GuideStepCard("1 · Bring the payment here", "Scan the payment QR or enter a UPI ID. Check the recipient and amount before moving to your UPI app.")
+            GuideStepCard("2 · Add what is happening", "Thehro can use cellular call status and message warning signals. You can share text directly, or optionally enable local checks of visible WhatsApp and default SMS notifications.")
+            GuideStepCard("3 · Pause, then decide", "A strong combination of warning signals can keep Thehro’s own UPI handoff on hold. Verify with someone you trust, wait for a detected call to end, then decide whether to continue.")
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("What Thehro can use", style = MaterialTheme.typography.titleLarge, color = ink)
-                    Text("• A UPI QR or ID you choose to review, plus the amount you enter.")
-                    Text("• Cellular call status where Android permission and device support allow. Thehro cannot hear or record the call.")
-                    Text("• A message you explicitly paste or share from SMS/WhatsApp. Messages are not read in the background.")
-                    Text("• A local wording check. Gemma is optional and only available after a compatible model is imported.")
+                    Text("Optional automatic message checks", style = MaterialTheme.typography.titleLarge, color = ink)
+                    Text("Android grants Notification access broadly. Thehro’s listener filters to visible WhatsApp and your default SMS previews, checks them on this phone, and keeps warning findings—not message text—for up to 10 minutes. Hidden previews cannot be checked. Turn this on only if you are comfortable granting that access.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
+                    Text("If a sideloaded app is blocked on Android 13+, Settings may require App info → More → Allow restricted settings before you can enable access.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
                 }
             }
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3D4)), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("A few honest limits", style = MaterialTheme.typography.titleLarge, color = ink)
-                    Text("Thehro does not stop payments made directly in another app, confirm a transfer succeeded, or detect screen sharing and remote-control apps in real time in this build.", style = MaterialTheme.typography.bodyMedium, color = ink)
+                    Text("Thehro cannot hear calls or stop payments started directly in another app. Cellular calls need Android access; WhatsApp calls may need the manual call signal. Notification checks depend on message previews and may miss hidden content.", style = MaterialTheme.typography.bodyMedium, color = ink)
                 }
             }
             Text("Choose how to begin", style = MaterialTheme.typography.titleLarge, color = ink)
             Button(onClick = onDemo, modifier = Modifier.fillMaxWidth()) { Text("Try the sample scenario · no real payment") }
             OutlinedButton(onClick = onReal, modifier = Modifier.fillMaxWidth()) { Text("Use Thehro with a real payment") }
             Text("Both paths use the same screens. Demo mode uses sample signals, keeps them out of history, and never opens a UPI app. No account or phone-number sign-in is needed for this on-device prototype.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
+        }
+    }
+}
+
+@Composable
+private fun GuideStepCard(title: String, description: String) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = Color(0xFF1B2A4A))
+            Text(description, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
         }
     }
 }

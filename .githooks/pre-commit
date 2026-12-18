@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+
+EXPECTED_NAME='Affan-cybersecuritist'
+EXPECTED_EMAIL='216825110+Affan-cybersecuritist@users.noreply.github.com'
+
+check_ident() {
+    label="$1"
+    ident="$(git var "$label")"
+    name="${ident% <*}"
+    email="${ident#*<}"
+    email="${email%%>*}"
+    if [ "$name" != "$EXPECTED_NAME" ] || [ "$email" != "$EXPECTED_EMAIL" ]; then
+        printf 'Blocked: %s must be %s <%s>; got %s\n' "$label" "$EXPECTED_NAME" "$EXPECTED_EMAIL" "$ident" >&2
+        exit 1
+    fi
+}
+
+check_ident GIT_AUTHOR_IDENT
+check_ident GIT_COMMITTER_IDENT

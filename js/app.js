@@ -226,6 +226,10 @@ const screens = {
         <span class="demo-badge">THEHRO</span>
         <h1>${esc(t(cur, 'pathTitle'))}</h1>
         <p class="lede">${esc(t(cur, 'pathLede'))}</p>
+        <details class="path-help">
+          <summary>${esc(t(cur, 'pathHow'))}</summary>
+          <ol><li>${esc(t(cur, 'pathStep1'))}</li><li>${esc(t(cur, 'pathStep2'))}</li><li>${esc(t(cur, 'pathStep3'))}</li></ol>
+        </details>
         <div class="stack">
           <button class="btn primary" type="button" data-action="enter-demo">${esc(t(cur, 'pathDemo'))}</button>
           <p class="small">${esc(t(cur, 'pathDemoNote'))}</p>

@@ -28,6 +28,11 @@ object MessageHeuristics {
         "\\b(?:safe\\s+account|verification\\s+account|transfer\\s+(?:the\\s+)?money|send\\s+(?:the\\s+)?money|pay\\s+(?:a\\s+)?(?:refund|release|verification)?\\s*fee|approve\\s+(?:the\\s+)?collect\\s+request|scan\\s+(?:this\\s+)?(?:for\\s+)?refund)\\b",
         RegexOption.IGNORE_CASE
     )
+    private val localLanguageUrgency = Regex("अभी तुरंत|तुरंत कार्रवाई|तुरन्त|खाता.{0,12}(?:बंद|ब्लॉक)|कॉल मत काटो|உடனடியாக|உடனே|கணக்கு.{0,14}(?:முடக்க|நிறுத்த)|அழைப்பைத்? துண்டிக்காதீர்கள்", RegexOption.IGNORE_CASE)
+    private val localLanguageAuthority = Regex("डिजिटल अरेस्ट|गिरफ्तारी वारंट|पुलिस केस|सीबीआई अधिकारी|டிஜிட்டல் கைது|கைது வாரண்ட்|காவல்துறை.{0,16}(?:வழக்கு|அதிகாரி)", RegexOption.IGNORE_CASE)
+    private val localLanguageCredentialRequest = Regex("(?:ओटीपी|otp|पिन|पासवर्ड|cvv).{0,32}(?:भेज|बत|साझा|दर्ज|बोल)|(?:भेज|बत|साझा|दर्ज|बोल).{0,32}(?:ओटीपी|otp|पिन|पासवर्ड|cvv)|(?:otp|pin|password).{0,32}(?:அனுப்பு|சொல்லு|பகிர்|உள்ளிட)|(?:அனுப்பு|சொல்லு|பகிர்|உள்ளிட).{0,32}(?:otp|pin|password)", RegexOption.IGNORE_CASE)
+    private val localLanguageRemoteAccess = Regex("स्क्रीन शेयर|स्क्रीन साझा|रिमोट एक्सेस|anydesk|டீம் வியூவர்|திரையைப்? பகிர|தொலைநிலை அணுகல்", RegexOption.IGNORE_CASE)
+    private val localLanguageMoneyMove = Regex("पैसे.{0,16}(?:भेज|ट्रांसफर)|सुरक्षित खाते|वेरिफिकेशन खाते|பணம்.{0,16}(?:அனுப்பு|மாற்று)|பாதுகாப்பான கணக்கு|சரிபார்ப்பு கணக்கு", RegexOption.IGNORE_CASE)
 
     fun analyze(message: String): MessageCheck {
         if (message.isBlank()) return MessageCheck(0.0, emptyList())
@@ -38,6 +43,11 @@ object MessageHeuristics {
             if (credentialRequest.containsMatchIn(withoutProtectiveAdvice)) add("A request for an OTP, PIN, password, or card detail")
             if (remoteAccess.containsMatchIn(withoutProtectiveAdvice)) add("A request for remote access or screen sharing")
             if (moneyMove.containsMatchIn(withoutProtectiveAdvice)) add("A request to move money or pay a fee")
+            if (localLanguageUrgency.containsMatchIn(message) && none { it.startsWith("Urgency") }) add("Urgency or a threat to act quickly")
+            if (localLanguageAuthority.containsMatchIn(message) && none { it.startsWith("A claim") }) add("A claim of police or government authority")
+            if (localLanguageCredentialRequest.containsMatchIn(message) && none { it.startsWith("A request for an OTP") }) add("A request for an OTP, PIN, password, or card detail")
+            if (localLanguageRemoteAccess.containsMatchIn(message) && none { it.startsWith("A request for remote") }) add("A request for remote access or screen sharing")
+            if (localLanguageMoneyMove.containsMatchIn(message) && none { it.startsWith("A request to move") }) add("A request to move money or pay a fee")
         }
         val score = when {
             findings.any { it.startsWith("A request for") || it.startsWith("A request to") } && findings.size >= 2 -> .95

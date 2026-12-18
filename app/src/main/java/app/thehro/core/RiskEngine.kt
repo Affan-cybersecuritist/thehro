@@ -46,13 +46,13 @@ object RiskEngine {
         phone.remoteApp?.let { add("remote", 20, "$it can let another person see or control your screen.") }
         if (phone.messageScore >= .8) {
             val evidence = phone.messageFindings.take(2).joinToString("; ")
-            add("scam-words", 25, if (evidence.isBlank()) "The shared message may use scam pressure tactics." else "The shared message includes: $evidence.")
+            add("scam-words", 25, if (evidence.isBlank()) "Message wording may use scam pressure tactics." else "Message wording includes: $evidence.")
         } else if (phone.messageScore >= .65) {
             val evidence = phone.messageFindings.take(2).joinToString("; ")
-            add("odd-words", 10, if (evidence.isBlank()) "The shared message includes wording to check carefully." else "Check these message signals: $evidence.")
+            add("odd-words", 10, if (evidence.isBlank()) "Message wording includes something to check carefully." else "Check these message signals: $evidence.")
         } else if (phone.messageScore >= .3) {
             val evidence = phone.messageFindings.take(2).joinToString("; ")
-            add("message-caution", 5, if (evidence.isBlank()) "The shared message includes wording worth checking." else "Message wording to check: $evidence.")
+            add("message-caution", 5, if (evidence.isBlank()) "Message wording includes something worth checking." else "Message wording to check: $evidence.")
         }
         // A call is context, never proof of fraud. Count it only when another
         // payment or message signal already warrants caution.

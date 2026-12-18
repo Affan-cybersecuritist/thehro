@@ -13,6 +13,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify commit attribution
+        env:
+          PUSH_BASE: ${{ github.event.before }}
+          PUSH_HEAD: ${{ github.sha }}
+        run: ./scripts/check-git-attribution.sh "$PUSH_BASE" "$PUSH_HEAD"
 
       - uses: actions/setup-node@v4
         with:
@@ -45,11 +53,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v0.1.${{ github.run_number }}"
+          TAG="v0.2.${{ github.run_number }}"
           cp app/build/outputs/apk/release/app-release.apk thehro.apk
           gh release create "$TAG" thehro.apk \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "Thehro beta $TAG" \
             --latest \
-            --notes "Built automatically from commit ${{ github.sha }}. Kotlin Android round-two prototype. Sideloadable ARM64 APK; replace the debug signing key with the private competition key before production distribution. Gemma model is installed separately on the device and is not bundled in this APK."
+            --notes "Built automatically from commit ${{ github.sha }}. Kotlin Android round-two prototype. Sideloadable ARM64 APK. Replace the debug signing key with the private competition key before production distribution. Gemma model is installed separately on the device and is not bundled in this APK."

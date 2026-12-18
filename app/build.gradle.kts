@@ -14,10 +14,10 @@ android {
         applicationId = "app.thehro"
         minSdk = 29
         targetSdk = 36
-        versionCode = 20
-        versionName = "0.2.0"
-        // All current competition phones are ARM64. Do not ship desktop emulator
-        // native libraries in the judge-facing APK.
+        versionCode = 21
+        versionName = "0.2.1"
+        // This judge-facing APK currently supports ARM64 Android phones only.
+        // 32-bit ARM and x86 emulator ABIs are not packaged.
         ndk { abiFilters += "arm64-v8a" }
     }
 

@@ -11,6 +11,14 @@ test('normalizeLang falls back to English for unknown codes', () => {
   assert.equal(normalizeLang(undefined), 'en');
 });
 
+test('the startup quick guide explains all three flows in each supported language', () => {
+  for (const language of ['en', 'hi', 'ta']) {
+    for (const key of ['pathHow', 'pathStep1', 'pathStep2', 'pathStep3']) {
+      assert.ok(t(language, key).length > 12, `${language} ${key} should be translated`);
+    }
+  }
+});
+
 test('home, login, record, hold, and block strings differ across en, hi, and ta', () => {
   for (const key of ['loginTitle', 'recordTitle', 'scanTileTitle', 'blockTitle', 'readyToPay']) {
     const en = t('en', key);
