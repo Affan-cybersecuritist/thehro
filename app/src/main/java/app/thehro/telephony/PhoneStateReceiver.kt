@@ -23,5 +23,6 @@ class PhoneStateReceiver : BroadcastReceiver() {
             TelephonyManager.EXTRA_STATE_IDLE -> edit.putBoolean("active", false).putLong("ended_at", now)
         }
         edit.apply()
+        CallGuard.onPhoneState(context, state)
     }
 }

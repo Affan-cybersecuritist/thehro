@@ -8,6 +8,11 @@ on:
 permissions:
   contents: write
 
+# Two pushes seconds apart used to publish releases at the same time and one failed; run them one by one.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-24.04

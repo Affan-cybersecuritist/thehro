@@ -37,6 +37,8 @@ class LocalStore(context: Context) : SQLiteOpenHelper(context, "thehro-local.db"
         buildList { while (c.moveToNext()) add(PaymentHistory(c.getString(0), c.getDouble(1))) }
     }
 
+    fun clearHistory() { writableDatabase.delete("history", null, null) }
+
     fun recordHandoff(payment: Payment) {
         writableDatabase.insertWithOnConflict("history", null, ContentValues().apply { put("vpa", payment.vpa); put("amount", payment.amount) }, SQLiteDatabase.CONFLICT_REPLACE)
     }

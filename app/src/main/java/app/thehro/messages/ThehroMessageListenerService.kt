@@ -18,9 +18,18 @@ import app.thehro.data.AutomaticMessageSignalStore
 
 class ThehroMessageListenerService : NotificationListenerService() {
     companion object { @Volatile var connected = false }
-    override fun onListenerConnected() { connected = true }
+    private var lastChecked = ""
+    // This service stays bound in the background, so it is where WhatsApp and other internet calls are noticed.
+    private val audioModeListener = android.media.AudioManager.OnModeChangedListener { mode ->
+        app.thehro.telephony.CallGuard.onInternetCall(this, mode == android.media.AudioManager.MODE_IN_COMMUNICATION)
+    }
+    override fun onListenerConnected() {
+        connected = true
+        if (Build.VERSION.SDK_INT >= 31) getSystemService(android.media.AudioManager::class.java).addOnModeChangedListener(mainExecutor, audioModeListener)
+    }
     override fun onListenerDisconnected() {
         connected = false
+        if (Build.VERSION.SDK_INT >= 31) getSystemService(android.media.AudioManager::class.java).removeOnModeChangedListener(audioModeListener)
         requestRebind(android.content.ComponentName(this, ThehroMessageListenerService::class.java))
     }
 
@@ -38,13 +47,19 @@ class ThehroMessageListenerService : NotificationListenerService() {
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))
             ?.toString()?.trim()?.take(4_000).orEmpty()
         if (text.isBlank()) return // No preview means no message content to analyze.
+        if (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT != 0) return
+        if (Regex("^\\d+ new messages?$|^checking for new messages", RegexOption.IGNORE_CASE).containsMatchIn(text)) return
+        // Apps re-post the same notification when it updates; check each message once.
+        val key = sbn.key + text.hashCode()
+        if (key == lastChecked) return
+        lastChecked = key
 
         val check = MessageHeuristics.analyze(text, scamTextModel())
-        // A single vague urgency phrase is too noisy for a background alert.
-        if (check.score < AutomaticMessageMonitor.ALERT_THRESHOLD) return
-
         val source = if (sbn.packageName == AutomaticMessageMonitor.WHATSAPP ||
             sbn.packageName == AutomaticMessageMonitor.WHATSAPP_BUSINESS) "whatsapp" else "sms"
+        app.thehro.data.ActivityLog.message(this, source, check, AutomaticMessageMonitor.ALERT_THRESHOLD)
+        // A single vague urgency phrase is too noisy for a background alert.
+        if (check.score < AutomaticMessageMonitor.ALERT_THRESHOLD) return
         AutomaticMessageSignalStore.save(this, source, check)
         postReviewAlert(if (source == "whatsapp") "WhatsApp message" else "SMS", check.findings.size)
     }

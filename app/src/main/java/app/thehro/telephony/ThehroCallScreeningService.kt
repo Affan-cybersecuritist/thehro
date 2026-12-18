@@ -11,7 +11,7 @@ class ThehroCallScreeningService : CallScreeningService() {
     override fun onScreenCall(callDetails: Call.Details) {
         try {
             val number = callDetails.handle?.takeIf { it.scheme == "tel" }?.schemeSpecificPart
-            val prefs = getSharedPreferences("call_context", MODE_PRIVATE).edit().putLong("observed_at", System.currentTimeMillis())
+            val prefs = getSharedPreferences("call_context", MODE_PRIVATE).edit().putLong("observed_at", System.currentTimeMillis()).remove("contact_name")
                 .putBoolean("international", number != null && (number.startsWith("00") || (number.startsWith("+") && !number.startsWith("+91"))))
             // Store only saved-or-not, never the number or name. Unknown when contacts access is off.
             val saved = number?.let(::isSavedContact)
