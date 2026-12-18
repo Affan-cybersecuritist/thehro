@@ -50,6 +50,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
@@ -846,6 +847,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
             gemmaAnalyzedMessage = if (gemmaState.available) message else ""
             if (gemmaState.available) gemma.analyze(message)
         },
+        internetCall = call.kind == CallSignal.Kind.INTERNET,
         callAnswers = callAnswers,
         onToggleCallAnswer = { id -> callAnswers = if (id in callAnswers) callAnswers - id else callAnswers + id },
         assessment = assessment,
@@ -893,6 +895,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
 
 @Composable
 private fun FinalistHomeScreen(
+    internetCall: Boolean = false,
     callAnswers: Set<String> = emptySet(),
     onToggleCallAnswer: (String) -> Unit = {},
     screen: String,
@@ -991,20 +994,27 @@ private fun FinalistHomeScreen(
                 Text("How Thehro works", style = MaterialTheme.typography.headlineSmall, color = ink)
                 Text("A quick guide to the checks and what they can actually see.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
                 GuideStepCard("01 · Start in Thehro", "Scan a payment QR or enter a UPI ID here. Check the recipient and amount before Thehro offers to open an installed UPI app.")
-                GuideStepCard("02 · Add message context", "If enabled, local message checks analyze visible WhatsApp and default SMS notification previews. You can also share a message directly. Hidden previews cannot be checked.")
-                GuideStepCard("03 · Call signal", "Android can report cellular call state after you grant access. Thehro cannot hear the call. WhatsApp calls are not reliably detected; use ‘Add manual call context’ on the review screen.")
+                GuideStepCard("02 · Messages are checked for you", "Incoming SMS and WhatsApp messages are checked on this phone for scam patterns like fake police or RBI claims, OTP requests and 'send money to this UPI ID'. A scam message counts in every payment for 30 minutes.")
+                GuideStepCard("03 · Call signal", "Thehro notices phone calls and WhatsApp or internet calls, and whether the caller is saved in your contacts. It never hears what is said. During a call it asks you three quick questions about the caller.")
                 GuideStepCard("04 · Pause and verify", "A strong combination of warning signals can keep Thehro’s own payment handoff on hold. The cooling period starts after a detected call ends. Thehro cannot stop a payment you start directly in another app.")
                 Button(onClick = { onScreenChange("home") }, modifier = Modifier.fillMaxWidth()) { Text("Got it · back to Home") }
             }
             "home" -> {
-                Text("Namaste", style = MaterialTheme.typography.headlineSmall, color = Color(0xFF1B2A4A))
-                if (!demoMode) OutlinedButton(onClick = onStartDemo, modifier = Modifier.fillMaxWidth()) { Text("Try the guided demo · simulated, no real payment") }
+                val ctx = LocalContext.current
+                val namePrefs = remember { ctx.getSharedPreferences("thehro_intro", Context.MODE_PRIVATE) }
+                var userName by remember { mutableStateOf(namePrefs.getString("user_name", "").orEmpty()) }
+                var nameDraft by remember { mutableStateOf("") }
+                val hour = remember { java.time.LocalTime.now().hour }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(when { hour < 12 -> "Good morning"; hour < 17 -> "Good afternoon"; else -> "Good evening" }, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF667085))
+                    Text(if (userName.isBlank()) "Namaste" else "Namaste, $userName", style = MaterialTheme.typography.headlineSmall, color = ink)
+                }
                 if (demoMode && assessment.level == app.thehro.core.Level.HOLD) {
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF6D9)), shape = RoundedCornerShape(18.dp)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("The demo is ready", style = MaterialTheme.typography.titleMedium, color = ink)
-                            Text("The sample message, new payee and simulated call are combined by the same risk rules as the review screen.", color = Color(0xFF536079), style = MaterialTheme.typography.bodyMedium)
-                            Button(onClick = { onScreenChange("review") }, modifier = Modifier.fillMaxWidth()) { Text("Open the sample payment review") }
+                            Text("A sample scam message, a new payee and a simulated call go through the same risk rules as a real payment.", color = Color(0xFF536079), style = MaterialTheme.typography.bodyMedium)
+                            Button(onClick = { onScreenChange("review") }, modifier = Modifier.fillMaxWidth()) { Text("Open the sample payment") }
                         }
                     }
                 }
@@ -1013,73 +1023,72 @@ private fun FinalistHomeScreen(
                         Text("Demo complete. No UPI app was opened and no payment was made.", Modifier.padding(14.dp), color = ink)
                     }
                 }
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = when { callActive || callRinging -> Color(0xFFFFF0C7); callScreeningEnabled -> Color(0xFFE1F1E8); else -> Color.White }), shape = RoundedCornerShape(20.dp)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(when { manualCallActive -> "Call context added"; callRinging -> "Phone is ringing"; callActive -> "Call in progress"; callScreeningEnabled -> "Thehro is ready"; else -> "Call detection needs setup" }, style = MaterialTheme.typography.titleLarge, color = Color(0xFF1B2A4A))
-                        Text(when {
-                            manualCallActive -> "You added this signal. Thehro cannot hear call audio."
-                            callRinging -> "Answer normally. An unanswered ring alone does not raise payment risk."
-                            callActive -> "Android reports a cellular call. The call adds context; it is not proof of a scam. Thehro cannot hear the call."
-                            callScreeningEnabled -> "No active call. Call status can add context during a payment review."
-                            else -> "Allow call-state access to use this signal during payment review."
-                        }, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
-                        if (!callScreeningEnabled && !demoMode) TextButton(onClick = onRequestRole, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Set up call detection →") }
+                val allOn = callScreeningEnabled && messageMonitoringEnabled
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = navy), shape = RoundedCornerShape(24.dp)) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.size(44.dp).background(if (callActive) Color(0xFFF2A900) else if (allOn) Color(0xFF2E9E6A) else Color(0xFFF2A900), CircleShape), contentAlignment = Alignment.Center) {
+                                Text(if (callActive) "!" else if (allOn) "✓" else "!", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(when { callActive -> "Call in progress"; allOn -> "You're protected"; else -> "Protection is partly off" }, style = MaterialTheme.typography.titleLarge, color = Color.White)
+                                Text(if (callActive) "Pay only after the call ends. Thehro will hold risky payments." else "Thehro watches calls and messages on this phone and checks every payment you start here.",
+                                    style = MaterialTheme.typography.bodyMedium, color = Color(0xFFC9D3E3))
+                            }
+                        }
+                        HorizontalDivider(color = Color(0x33FFFFFF))
+                        MonitorRow("Calls", when { callActive -> "Live now"; callRinging -> "Ringing"; callScreeningEnabled -> "Watching"; else -> "Off" }, callScreeningEnabled || demoMode, if (demoMode) null else onRequestRole)
+                        MonitorRow("SMS & WhatsApp", if (messageMonitoringEnabled) "Watching" else "Off", messageMonitoringEnabled || demoMode, if (demoMode) null else onSetupMessageMonitoring)
+                        MonitorRow("Trusted person", trustedName.ifBlank { "Not chosen" }, trustedName.isNotBlank(), { onScreenChange("guardian") }, "Choose")
                     }
                 }
-                if (!demoMode) {
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+                if (!demoMode && automaticMessageSignal != null) {
+                    val mins = ((System.currentTimeMillis() - automaticMessageSignal.observedAt) / 60_000).coerceAtLeast(0)
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0C7)), shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Suspicious ${automaticMessageSignal.source} · ${if (mins == 0L) "just now" else "$mins min ago"}", style = MaterialTheme.typography.titleMedium, color = Color(0xFF6B4500))
+                            Text(automaticMessageSignal.findings.take(3).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF6B4500))
+                            Text("Don't pay anyone because of this message. Thehro will count it in any payment for the next 30 minutes.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8A5A00))
+                            TextButton(onClick = onForgetMessageSignal, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("I know this sender, ignore it") }
+                        }
+                    }
+                }
+                Button(onClick = onScan, modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(18.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFFF2A900), contentColor = Color(0xFF20180A))) {
+                    Text("Scan QR to pay safely", style = MaterialTheme.typography.titleMedium)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { onScreenChange("upi") }, modifier = Modifier.weight(1f)) { Text("Pay a UPI ID", maxLines = 1) }
+                    OutlinedButton(onClick = { onScreenChange("message") }, modifier = Modifier.weight(1f)) { Text("Check a message", maxLines = 1) }
+                }
+                if (!demoMode && userName.isBlank()) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(if (messageMonitoringEnabled) "Local message checks are enabled" else "Optional local message checks", style = MaterialTheme.typography.titleLarge, color = ink)
-                            Text(
-                                if (messageMonitoringEnabled) "Android grants broad notification access. Thehro filters processing to visible WhatsApp and your default SMS notification previews, checks them on this phone, and keeps warning categories locally for 10 minutes. Message text is not saved or uploaded; hidden previews cannot be checked."
-                                else "Android grants broad notification access. If enabled, Thehro’s service filters processing to visible WhatsApp and your default SMS previews; hidden previews cannot be checked.",
-                                style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079)
-                            )
-                            if (automaticMessageSignal != null) {
-                                Text("Recent ${automaticMessageSignal.source} preview: ${automaticMessageSignal.findings.take(2).joinToString("; ")}. This may be unrelated to a payment.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8A5A00))
-                                if (!automaticMessageSignal.linkedVpa.isNullOrBlank()) {
-                                    Text("Linked to ${automaticMessageSignal.linkedVpa} · expires after 10 minutes", style = MaterialTheme.typography.labelLarge, color = Color(0xFF1E7A4F))
-                                } else if (automaticMessageSignal.linkedToNextPayment) {
-                                    Text("Armed for your next payment review · expires after 10 minutes", style = MaterialTheme.typography.labelLarge, color = Color(0xFF1E7A4F))
-                                } else {
-                                    OutlinedButton(onClick = onLinkMessageSignal, modifier = Modifier.fillMaxWidth()) { Text("Use with my next payment review") }
-                                }
-                                TextButton(onClick = onForgetMessageSignal, modifier = Modifier.fillMaxWidth()) { Text("Forget this message signal") }
-                            }
-                            OutlinedButton(onClick = onSetupMessageMonitoring, modifier = Modifier.fillMaxWidth()) {
-                                Text(if (messageMonitoringEnabled) "Manage notification access" else "Set up message alerts")
-                            }
-                            if (messageMonitoringEnabled && !messageAlertsEnabled) {
-                                Text("Android warning notifications are off. Thehro can still retain a local finding for you to review when you open the app.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
-                                OutlinedButton(onClick = onSetupMessageAlerts, modifier = Modifier.fillMaxWidth()) { Text("Enable warning notifications") }
+                            Text("What should Thehro call you?", style = MaterialTheme.typography.titleMedium, color = ink)
+                            Text("Warnings speak to you by name, which makes them harder to ignore under pressure.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(value = nameDraft, onValueChange = { nameDraft = it.take(24) }, label = { Text("Your first name") }, singleLine = true, modifier = Modifier.weight(1f))
+                                Button(onClick = { userName = nameDraft.trim(); namePrefs.edit().putString("user_name", userName).apply() }, enabled = nameDraft.isNotBlank()) { Text("Save") }
                             }
                         }
                     }
                 }
-                OutlinedButton(onClick = onOpenGuide, modifier = Modifier.fillMaxWidth()) { Text("How Thehro works · quick guide") }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HomeActionTile("PAYMENT QR", "Shop, bill or person", "Scan QR", onClick = onScan, modifier = Modifier.weight(1f))
-                    HomeActionTile("UPI ID", "Enter name@bank", "Enter UPI ID", onClick = { onScreenChange("upi") }, modifier = Modifier.weight(1f))
-                }
-                OutlinedButton(onClick = { onScreenChange("scan") }, modifier = Modifier.fillMaxWidth()) { Text("Check a message or choose another check") }
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(24.dp)) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Recently opened in UPI", style = MaterialTheme.typography.titleLarge, color = Color(0xFF1B2A4A))
-                        Text("Local review history · not a safety guarantee.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF53627C))
-                        if (history.isEmpty()) {
-                            Text("Your reviewed recipients will appear here.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF53627C))
-                        } else {
+                if (history.isNotEmpty()) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("People you've paid through Thehro", style = MaterialTheme.typography.titleMedium, color = ink)
                             history.take(3).forEach { item ->
                                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Column {
-                                        Text(item.vpa, style = MaterialTheme.typography.titleMedium, color = Color(0xFF1B2A4A))
-                                        Text("Recipient seen before", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF53627C))
-                                    }
-                                    Text("Last Rs ${"%,.0f".format(item.amount)}", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF53627C))
+                                    Text(item.vpa, style = MaterialTheme.typography.bodyLarge, color = ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("₹${"%,.0f".format(item.amount)}", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
                                 }
                             }
                         }
                     }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    if (!demoMode) TextButton(onClick = onStartDemo) { Text("Try the demo") }
+                    TextButton(onClick = onOpenGuide) { Text("How Thehro works") }
                 }
             }
             "scan" -> {
@@ -1218,7 +1227,7 @@ private fun FinalistHomeScreen(
                             Text("This QR has no amount. Enter the amount above to assess the payment.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
                         } else {
                             Text("Signals used for this payment review", style = MaterialTheme.typography.titleMedium, color = Color(0xFF1B2A4A))
-                            assessment.reasons.forEach { reason -> Text("• ${reason.text}", style = MaterialTheme.typography.bodyMedium) }
+                            assessment.reasons.sortedByDescending { it.points }.forEach { reason -> Text("• ${reason.text}", style = MaterialTheme.typography.bodyMedium) }
                             if (assessment.reasons.isEmpty()) Text("No warning signal matched. This does not prove the recipient is safe.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
                         }
                         if (payment.amount > 0 && !externalUpiAppAvailable) {
@@ -1237,8 +1246,9 @@ private fun FinalistHomeScreen(
                         Text(when {
                             manualCallActive -> "You marked this yourself; no call audio is captured."
                             callRinging -> "An unanswered ring is not treated as an active conversation."
-                            callActive -> "Android reports a cellular call; its speech is not shared with Thehro."
-                            callScreeningEnabled -> "Call metadata is available; speech is not shared."
+                            callActive && internetCall -> "A WhatsApp or internet call is live. Thehro sees that a call is on, never what is said."
+                            callActive -> "A phone call is live. Thehro sees that a call is on, never what is said."
+                            callScreeningEnabled -> "No call right now. Thehro will notice if one starts."
                             else -> "Call detection is off. You can add context manually."
                         }, style = MaterialTheme.typography.bodyMedium, color = ink)
                         if (callActive) {
@@ -1256,7 +1266,6 @@ private fun FinalistHomeScreen(
                     }
                 }
                 PaymentRouteCard()
-                Text("Thehro checks for installed remote-control apps such as AnyDesk. Live screen-sharing detection is not connected in this build.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
                 OutlinedButton(onClick = { onScreenChange("message") }, modifier = Modifier.fillMaxWidth()) { Text(if (messageChecked) "Review checked message signals" else "Check a message about this payment") }
             }
             else -> {
@@ -1356,7 +1365,7 @@ private fun WelcomeScreen(onDemo: () -> Unit, onReal: () -> Unit) {
             Text("Start payment review here, check who will receive the money, and pause a risky handoff while you verify it.", style = MaterialTheme.typography.bodyLarge, color = Color(0xFF536079))
             Text("A simple first run", style = MaterialTheme.typography.titleLarge, color = ink)
             GuideStepCard("1 · Bring the payment here", "Scan the payment QR or enter a UPI ID. Check the recipient and amount before moving to your UPI app.")
-            GuideStepCard("2 · Add what is happening", "Paste or share a message when you want it checked. Separately, you may enable local checks of visible WhatsApp and default SMS notification previews. Cellular call status is metadata only; Thehro cannot hear speech. WhatsApp calls need the manual call signal.")
+            GuideStepCard("2 · Add what is happening", "Thehro checks incoming SMS and WhatsApp messages on this phone for scam patterns, and notices phone and WhatsApp calls. It never records or uploads what is said or written.")
             GuideStepCard("3 · Pause, then decide", "A strong combination of warning signals can keep Thehro’s own UPI handoff on hold. Verify with someone you trust, wait for a detected call to end, then decide whether to continue.")
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1401,15 +1410,14 @@ private fun ScanChoiceCard(kicker: String, title: String, action: String, onClic
 }
 
 @Composable
-private fun HomeActionTile(kicker: String, title: String, action: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(kicker, style = MaterialTheme.typography.labelLarge, color = Color(0xFF8A5A00), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(title, style = MaterialTheme.typography.titleMedium, color = Color(0xFF1B2A4A), minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-                Text(action, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-            }
+private fun MonitorRow(label: String, status: String, on: Boolean, onFix: (() -> Unit)?, action: String = "Turn on") {
+    Row(Modifier.fillMaxWidth().then(if (!on && onFix != null) Modifier.clickable(onClick = onFix) else Modifier).padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(10.dp).background(if (on) Color(0xFF4CC38A) else Color(0xFFF2A900), CircleShape))
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = Color.White)
         }
+        Text(if (!on && onFix != null) "$status · $action" else status, style = MaterialTheme.typography.labelLarge, color = if (on) Color(0xFFB8F0D3) else Color(0xFFFFD36B))
     }
 }
 
@@ -1459,7 +1467,12 @@ private fun HoldInterventionScreen(
                 Text(if (demoMode) "DEMO · SIMULATED HOLD" else "PAYMENT ON HOLD", style = MaterialTheme.typography.labelLarge, color = ink)
                 Text(if (callActive) "●  CALL STILL ON" else "●  COOLING OFF", style = MaterialTheme.typography.labelLarge, color = ink)
             }
-            Text("Put the phone down\nfirst.", style = MaterialTheme.typography.headlineLarge, color = ink)
+            val holdName = LocalContext.current.getSharedPreferences("thehro_intro", Context.MODE_PRIVATE).getString("user_name", "").orEmpty()
+            Text(when {
+                callActive -> "${if (holdName.isBlank()) "" else "$holdName, "}put the phone down first."
+                state is HoldState.Releasable -> "The wait is over. Decide calmly."
+                else -> "Breathe. Call someone you trust before you pay."
+            }.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.headlineLarge, color = ink)
             Text("₹${"%,.0f".format(payment.amount)} to ${payment.name} is paused. ${if (demoMode) "This is sample data; no money is involved." else "No money has left your account."}", style = MaterialTheme.typography.titleMedium, color = ink)
 
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -1480,7 +1493,7 @@ private fun HoldInterventionScreen(
                         Text("Why Thehro stopped this", style = MaterialTheme.typography.titleLarge, color = ink)
                         Text("${assessment.score} / 100", style = MaterialTheme.typography.titleMedium, color = ink)
                     }
-                    assessment.reasons.take(4).forEach { reason ->
+                    assessment.reasons.sortedByDescending { it.points }.forEach { reason ->
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("+${reason.points}", style = MaterialTheme.typography.labelLarge, color = ink)
                             Text(reason.text, style = MaterialTheme.typography.bodyMedium, color = ink)

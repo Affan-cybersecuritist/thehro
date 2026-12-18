@@ -81,7 +81,7 @@ object RiskEngine {
             if (phone.call.international) add("call-international", 10, "The call is from an international number.")
             val start = phone.call.startedAt
             if (messageWarning && start != null && phone.messageAt != null && phone.messageAt >= start - 5 * 60_000)
-                add("message-during-call", 15, "A warning message arrived during this call. Scammers often send fake notices while they keep you on the line.")
+                add("message-during-call", 15, "A warning message arrived around the time of this call. Scammers often send fake notices while they keep you on the line.")
             if (phone.call.savedContact == false) add("call-unknown", 10, "The caller's number is not saved in your contacts.")
             val minutes = callMinutes(phone.call, now)
             if (minutes >= 10) add("call-long", 10, "The call has continued for $minutes minutes while you review a flagged payment.")
