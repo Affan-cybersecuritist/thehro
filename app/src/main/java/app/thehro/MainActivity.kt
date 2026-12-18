@@ -5,6 +5,8 @@ import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.provider.Settings
+import android.widget.Toast
 import android.os.Build
 import android.os.Bundle
 import android.telephony.TelephonyCallback
@@ -127,10 +129,24 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() { tts?.shutdown(); store.close(); super.onDestroy() }
 
     private fun requestPermissionsAndRole() {
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.READ_PHONE_STATE), 42)
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.READ_PHONE_STATE), 42)
+            return
+        }
         val roles = getSystemService(Context.ROLE_SERVICE) as RoleManager
-        if (roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && !roles.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
+        when {
+            roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && !roles.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) -> {
+                Toast.makeText(this, "Choose Thehro when Android asks for call protection", Toast.LENGTH_LONG).show()
+                startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
+            }
+            roles.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) -> Toast.makeText(this, "Call protection is connected; try a call now", Toast.LENGTH_SHORT).show()
+            else -> {
+                Toast.makeText(this, "Choose Thehro under Caller ID & spam", Toast.LENGTH_LONG).show()
+                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+            }
+        }
         registerCallObserver()
+        Toast.makeText(this, "Phone call signal is ready", Toast.LENGTH_SHORT).show()
     }
 
     private fun registerCallObserver() {
