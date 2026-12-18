@@ -15,6 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,9 +23,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -207,6 +216,33 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         context.startActivity(Intent(Intent.ACTION_VIEW, Upi.build(payment)))
     }
 
+    fun cancelHold() {
+        hold = HoldState.Cancelled
+        store.clearHold()
+    }
+
+    if (hold is HoldState.OnCall || hold is HoldState.Cooling || hold is HoldState.Releasable) {
+        HoldInterventionScreen(
+            payment = payment,
+            state = hold!!,
+            assessment = assessment,
+            callActive = call.kind != CallSignal.Kind.NONE,
+            remainingMs = ((hold as? HoldState.Cooling)?.endsAt ?: clockNow) - clockNow,
+            trustedCode = trustedCode,
+            enteredCode = enteredCode,
+            onEnteredCode = { enteredCode = it.filter(Char::isDigit).take(6) },
+            onAskTrusted = { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, "Thehro safety check: Rs ${payment.amount} to ${payment.name}. Please speak to me before sharing the release code. Request $requestId")
+            }, "Ask someone I trust")) },
+            onGenerateCode = { trustedCode = ReleaseCode.generate(secret!!, requestId, payment) },
+            onRelease = ::release,
+            onCancel = ::cancelHold,
+            speak = { speak(assessment.reasons.joinToString(" ") { it.text }) }
+        )
+        return
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
@@ -305,6 +341,87 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         }
         TextButton(onClick = { showAdvanced = !showAdvanced }, modifier = Modifier.fillMaxWidth()) {
             Text(if (showAdvanced) "Hide test controls" else "Developer / demo controls")
+        }
+    }
+}
+
+@Composable
+private fun HoldInterventionScreen(
+    payment: Payment,
+    state: HoldState,
+    assessment: app.thehro.core.RiskAssessment,
+    callActive: Boolean,
+    remainingMs: Long,
+    trustedCode: String,
+    enteredCode: String,
+    onEnteredCode: (String) -> Unit,
+    onAskTrusted: () -> Unit,
+    onGenerateCode: () -> Unit,
+    onRelease: () -> Unit,
+    onCancel: () -> Unit,
+    speak: () -> Unit
+) {
+    val amber = Color(0xFFFFB600)
+    val ink = Color(0xFF241B08)
+    val remainingMinutes = (remainingMs.coerceAtLeast(0) / 60_000).toInt()
+    val remainingSeconds = ((remainingMs.coerceAtLeast(0) / 1_000) % 60).toInt()
+    Surface(color = amber, modifier = Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("PAYMENT ON HOLD", style = MaterialTheme.typography.labelLarge, color = ink)
+                Text(if (callActive) "●  CALL STILL ON" else "●  COOLING OFF", style = MaterialTheme.typography.labelLarge, color = ink)
+            }
+            Text("Put the phone down\nfirst.", style = MaterialTheme.typography.headlineLarge, color = ink)
+            Text("Rs ${"%,.0f".format(payment.amount)} to ${payment.name} is paused. No money has left your account.", style = MaterialTheme.typography.titleMedium, color = ink)
+
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(172.dp).border(7.dp, ink.copy(alpha = .75f), CircleShape).background(amber, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (callActive) "CALL" else "%02d:%02d".format(remainingMinutes, remainingSeconds), style = MaterialTheme.typography.headlineSmall, color = ink)
+                        Text(if (callActive) "still active" else "until release", style = MaterialTheme.typography.bodyMedium, color = ink)
+                    }
+                }
+            }
+
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF6D9)), shape = RoundedCornerShape(22.dp)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Why Thehro stopped this", style = MaterialTheme.typography.titleLarge, color = ink)
+                        Text("${assessment.score} / 100", style = MaterialTheme.typography.titleMedium, color = ink)
+                    }
+                    assessment.reasons.take(4).forEach { reason ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("+${reason.points}", style = MaterialTheme.typography.labelLarge, color = ink)
+                            Text(reason.text, style = MaterialTheme.typography.bodyMedium, color = ink)
+                        }
+                    }
+                    OutlinedButton(onClick = speak, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = ink)) { Text("Hear why") }
+                }
+            }
+
+            if (state is HoldState.Releasable) {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF6D9)), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Trusted person approval", style = MaterialTheme.typography.titleLarge, color = ink)
+                        Text("Talk to your trusted person before releasing this payment.", color = ink)
+                        Button(onClick = onAskTrusted, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Color.White)) { Text("Ask someone I trust") }
+                        OutlinedButton(onClick = onGenerateCode, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = ink)) { Text("Trusted person confirms") }
+                        if (trustedCode.isNotBlank()) Text("Demo approval code: $trustedCode", style = MaterialTheme.typography.titleMedium, color = ink)
+                        OutlinedTextField(value = enteredCode, onValueChange = onEnteredCode, label = { Text("Enter approval code") }, modifier = Modifier.fillMaxWidth())
+                        Button(onClick = onRelease, enabled = enteredCode.length == 6 && enteredCode == trustedCode, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Color.White)) { Text("Release to UPI") }
+                    }
+                }
+            } else {
+                Text(if (callActive) "The safety clock starts only after you hang up." else "The cooling period is running. A callback will pause it again.", style = MaterialTheme.typography.titleMedium, color = ink)
+                Button(onClick = onCancel, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Color.White)) { Text("Cancel payment") }
+                OutlinedButton(onClick = onAskTrusted, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = ink)) { Text("Ask someone I trust") }
+            }
         }
     }
 }
