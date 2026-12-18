@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,6 +44,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -495,6 +498,13 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         }
     }
     val gemmaState by gemma.state.collectAsStateWithLifecycle()
+    // Block screenshots and screen sharing (AnyDesk, Meet) of real payment screens; demo stays recordable.
+    val secureNeeded = !demoMode && (productScreen == "review" || hold is HoldState.OnCall || hold is HoldState.Cooling || hold is HoldState.Releasable)
+    DisposableEffect(secureNeeded) {
+        val window = (context as? android.app.Activity)?.window
+        if (secureNeeded) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) else window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { }
+    }
     val call = when {
         manualCallActive -> CallSignal(CallSignal.Kind.MANUAL, manualCallStartedAt)
         demoCall != null -> demoCall!!
@@ -567,7 +577,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     if (!introComplete) {
         WelcomeScreen(
             onDemo = { finishIntro(true) },
-            onReal = { finishIntro(false) }
+            onReal = { finishIntro(false); requestRole() }
         )
         return
     }
@@ -976,11 +986,16 @@ private fun FinalistHomeScreen(
                 }
                 Column {
                     Text("THEHRO", style = MaterialTheme.typography.titleLarge, color = ink, fontWeight = FontWeight.Bold)
-                    Text("PAYMENT SAFETY / LOCAL", style = MaterialTheme.typography.labelSmall, color = Color(0xFF667085))
                 }
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
             Surface(color = if (callActive || callRinging) Color(0xFFFFF3D4) else Color(0xFFE1F1E8), shape = RoundedCornerShape(50.dp)) {
         Text(when { manualCallActive -> "MANUAL"; callRinging -> "RINGING"; callActive -> "CALL ACTIVE"; callScreeningEnabled -> "CALL READY"; else -> "CALL OFF" }, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium, color = if (callActive || callRinging) Color(0xFF8A5A00) else Color(0xFF1E7A4F), maxLines = 1)
+            }
+            Box(Modifier.padding(start = 8.dp).size(44.dp).background(Color.White, CircleShape).clickable { onScreenChange("settings") }
+                .semantics { contentDescription = "Settings" }, contentAlignment = Alignment.Center) {
+                Text("⚙", style = MaterialTheme.typography.titleLarge, color = ink)
+            }
             }
         }
         if (demoMode) {
@@ -1098,6 +1113,46 @@ private fun FinalistHomeScreen(
                     if (!demoMode) TextButton(onClick = onStartDemo) { Text("Try the demo") }
                     TextButton(onClick = onOpenGuide) { Text("How Thehro works") }
                 }
+            }
+            "settings" -> {
+                val ctx = LocalContext.current
+                val prefs = remember { ctx.getSharedPreferences("thehro_intro", Context.MODE_PRIVATE) }
+                var name by remember { mutableStateOf(prefs.getString("user_name", "").orEmpty()) }
+                val batteryFree = ctx.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
+                Text("Settings", style = MaterialTheme.typography.headlineSmall, color = ink)
+                SettingsSection("You") {
+                    OutlinedTextField(value = name, onValueChange = { name = it.take(24); prefs.edit().putString("user_name", name.trim()).apply() },
+                        label = { Text("Your first name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text("Warnings and the hold screen speak to you by name.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
+                }
+                SettingsSection("Protection") {
+                    SettingsRow("Call protection", if (callScreeningEnabled) "On" else "Off", if (callScreeningEnabled) null else onRequestRole)
+                    SettingsRow("SMS & WhatsApp checks", if (messageMonitoringEnabled) "On" else "Off", onSetupMessageMonitoring)
+                    SettingsRow("Keep running in background", if (batteryFree) "On" else "Off",
+                        if (batteryFree) null else { { ctx.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))) } })
+                    SettingsRow("Warning notifications", if (messageAlertsEnabled) "On" else "Off", if (messageAlertsEnabled) null else onSetupMessageAlerts)
+                }
+                SettingsSection("Trusted person") {
+                    SettingsRow(trustedName.ifBlank { "Not chosen yet" }, trustedPhone.ifBlank { "Choose" }) { onScreenChange("guardian") }
+                }
+                SettingsSection("Learn") {
+                    Button(onClick = onStartDemo, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) { Text("See the demo · 1 minute, no real money") }
+                    SettingsRow("Replay the welcome tour", "") {
+                        prefs.edit().putBoolean("complete", false).apply()
+                        (ctx as? android.app.Activity)?.recreate()
+                    }
+                    SettingsRow("How Thehro works", "") { onOpenGuide() }
+                }
+                SettingsSection("Privacy & security") {
+                    listOf(
+                        "Messages and calls are checked on this phone. Nothing is uploaded.",
+                        "Message text is never saved, only the warning signs found.",
+                        "Payment screens are hidden from screenshots and screen-sharing apps like AnyDesk.",
+                        "The trusted-person secret is encrypted with Android's hardware keystore.",
+                        "Thehro never sees your UPI PIN and never holds your money."
+                    ).forEach { Text("✓  $it", style = MaterialTheme.typography.bodyMedium, color = ink) }
+                }
+                Text("Thehro ${runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty()} · made in Chennai", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085), modifier = Modifier.align(Alignment.CenterHorizontally))
             }
             "scan" -> {
                 Text("Choose what to check", style = MaterialTheme.typography.headlineSmall, color = ink)
@@ -1359,39 +1414,63 @@ private fun humanWarning(payment: Payment, assessment: app.thehro.core.RiskAsses
 
 @Composable
 private fun WelcomeScreen(onDemo: () -> Unit, onReal: () -> Unit) {
-    val ink = Color(0xFF1B2A4A)
-    Surface(color = Color(0xFFEEF1F5), modifier = Modifier.fillMaxSize()) {
-        Column(
-            Modifier.fillMaxSize().widthIn(max = 600.dp).verticalScroll(rememberScrollState())
-                .padding(horizontal = 22.dp, vertical = 30.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Box(Modifier.size(58.dp).background(ink, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_thehro_mark), contentDescription = "Thehro logo", tint = Color.Unspecified, modifier = Modifier.size(56.dp))
+    data class Page(val bg: Color, val ink: Color, val art: String, val title: String, val body: String)
+    val pages = listOf(
+        Page(Color(0xFFF2A900), Color(0xFF20180A), "⏸", "Scammers keep you on the call.\nThehro waits it out.", "Risky payments pause while the call is on, and stay paused for 30 minutes after you hang up. If they call back, the clock restarts."),
+        Page(Color(0xFF1B2A4A), Color.White, "📞💬", "Calls, messages and QR codes,\nchecked together.", "A fake \"RBI officer\" message during a call, then a new UPI ID to pay? Thehro connects the dots that a scammer hopes you won't."),
+        Page(Color(0xFFE1F1E8), Color(0xFF12402B), "🤝", "Your people, one tap away.", "Pick someone you trust. When pressure hits, Thehro puts them on speed dial and shows you the truth about the trick being used."),
+        Page(Color.White, Color(0xFF1B2A4A), "🔒", "Private by design.", "Everything is checked on your phone. Thehro never hears your calls, never stores your messages, and never touches your UPI PIN or money.")
+    )
+    val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { pages.size + 1 })
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    var name by remember { mutableStateOf("") }
+    val current = pages.getOrNull(pager.currentPage)
+    Surface(color = current?.bg ?: Color(0xFFEEF1F5), modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("THEHRO", style = MaterialTheme.typography.titleMedium, color = current?.ink ?: Color(0xFF1B2A4A), fontWeight = FontWeight.Bold)
+                if (pager.currentPage < pages.size) TextButton(onClick = { scope.launch { pager.animateScrollToPage(pages.size) } }) { Text("Skip", color = current?.ink ?: Color(0xFF1B2A4A)) }
             }
-            Text("A pause before you pay.", style = MaterialTheme.typography.headlineLarge, color = ink)
-            Text("Start payment review here, check who will receive the money, and pause a risky handoff while you verify it.", style = MaterialTheme.typography.bodyLarge, color = Color(0xFF536079))
-            Text("A simple first run", style = MaterialTheme.typography.titleLarge, color = ink)
-            GuideStepCard("1 · Bring the payment here", "Scan the payment QR or enter a UPI ID. Check the recipient and amount before moving to your UPI app.")
-            GuideStepCard("2 · Add what is happening", "Thehro checks incoming SMS and WhatsApp messages on this phone for scam patterns, and notices phone and WhatsApp calls. It never records or uploads what is said or written.")
-            GuideStepCard("3 · Pause, then decide", "A strong combination of warning signals can keep Thehro’s own UPI handoff on hold. Verify with someone you trust, wait for a detected call to end, then decide whether to continue.")
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Optional automatic message checks", style = MaterialTheme.typography.titleLarge, color = ink)
-                    Text("Android grants Notification access broadly. Thehro’s listener filters to visible WhatsApp and your default SMS previews, checks them on this phone, and keeps warning findings—not message text—for up to 10 minutes. Hidden previews cannot be checked. Turn this on only if you are comfortable granting that access.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
-                    Text("If a sideloaded app is blocked on Android 13+, Settings may require App info → More → Allow restricted settings before you can enable access.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
+            androidx.compose.foundation.pager.HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { index ->
+                val page = pages.getOrNull(index)
+                if (page != null) {
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+                        Box(Modifier.size(132.dp).background(page.ink.copy(alpha = .1f), CircleShape), contentAlignment = Alignment.Center) {
+                            Text(page.art, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 44.sp), color = page.ink)
+                        }
+                        Spacer(Modifier.height(28.dp))
+                        Text(page.title, style = MaterialTheme.typography.headlineLarge, color = page.ink)
+                        Spacer(Modifier.height(14.dp))
+                        Text(page.body, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp), color = page.ink.copy(alpha = .85f))
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
+                        Text("Let's set you up", style = MaterialTheme.typography.headlineLarge, color = Color(0xFF1B2A4A))
+                        Text("Takes under a minute. You can change anything later in Settings.", style = MaterialTheme.typography.bodyLarge, color = Color(0xFF536079))
+                        OutlinedTextField(value = name, onValueChange = { name = it.take(24) }, label = { Text("What should Thehro call you?") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Button(onClick = {
+                            if (name.isNotBlank()) ctx.getSharedPreferences("thehro_intro", Context.MODE_PRIVATE).edit().putString("user_name", name.trim()).apply()
+                            onReal()
+                        }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) { Text("Turn on protection", style = MaterialTheme.typography.titleMedium) }
+                        OutlinedButton(onClick = {
+                            if (name.isNotBlank()) ctx.getSharedPreferences("thehro_intro", Context.MODE_PRIVATE).edit().putString("user_name", name.trim()).apply()
+                            onDemo()
+                        }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(18.dp)) { Text("See a 1-minute demo first") }
+                        Text("No account, no phone number, no sign-up.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
+                    }
                 }
             }
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3D4)), shape = RoundedCornerShape(22.dp)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("A few honest limits", style = MaterialTheme.typography.titleLarge, color = ink)
-                    Text("Thehro cannot hear calls or stop payments started directly in another app. Cellular calls need Android access; WhatsApp calls may need the manual call signal. Notification checks depend on message previews and may miss hidden content.", style = MaterialTheme.typography.bodyMedium, color = ink)
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(pages.size + 1) { i ->
+                        val dot = current?.ink ?: Color(0xFF1B2A4A)
+                        Box(Modifier.height(8.dp).width(if (i == pager.currentPage) 22.dp else 8.dp).background(if (i == pager.currentPage) dot else dot.copy(alpha = .3f), CircleShape))
+                    }
                 }
+                if (pager.currentPage < pages.size) Button(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+                    colors = ButtonDefaults.buttonColors(containerColor = current?.ink ?: Color(0xFF1B2A4A), contentColor = current?.bg ?: Color.White)) { Text("Next") }
             }
-            Text("Choose how to begin", style = MaterialTheme.typography.titleLarge, color = ink)
-            Button(onClick = onDemo, modifier = Modifier.fillMaxWidth()) { Text("Try the sample scenario · no real payment") }
-            OutlinedButton(onClick = onReal, modifier = Modifier.fillMaxWidth()) { Text("Use Thehro with a real payment") }
-            Text("Both paths use the same screens. Demo mode uses sample signals, keeps them out of history, and never opens a UPI app. No account or phone-number sign-in is needed for this on-device prototype.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
         }
     }
 }
@@ -1414,6 +1493,24 @@ private fun ScanChoiceCard(kicker: String, title: String, action: String, onClic
             Text(title, style = MaterialTheme.typography.titleMedium, color = Color(0xFF1B2A4A))
             OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(action) }
         }
+    }
+}
+
+@Composable
+private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+    Text(title.uppercase(), style = MaterialTheme.typography.labelLarge, color = Color(0xFF667085), modifier = Modifier.padding(top = 6.dp))
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+    }
+}
+
+@Composable
+private fun SettingsRow(label: String, value: String, onClick: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = Color(0xFF1B2A4A), modifier = Modifier.weight(1f))
+        Text(if (onClick != null) "$value ›".trim() else value, style = MaterialTheme.typography.labelLarge,
+            color = when (value) { "On" -> Color(0xFF1E7A4F); "Off" -> Color(0xFF8A5A00); else -> Color(0xFF536079) })
     }
 }
 
