@@ -126,20 +126,22 @@ doc.add_paragraph("Prepared for the iQOO Builders Cup Round 2 project review · 
 callout(doc, "Executive assessment", "The project now has a Kotlin Android app and a browser demo built around one connected decision: payment details + user-shared message wording + call context feed a deterministic risk assessment, which can hold Thehro's own UPI handoff. Build and automated checks pass. The most important proof still missing is a real phone run, and the report does not present that as complete.")
 
 table(doc, ["Artifact / check", "Current result"], [
-    ("Android release APK", "Built; 58,617,029 bytes; v2 signature verifies. Signed with the local debug key, not a private competition key."),
-    ("Android unit tests", "19/19 pass, including the message + active call + new payee integration case."),
-    ("Web tests and click-through", "13 unit tests plus the scripted browser journey passed in the current worktree."),
+    ("Android release APK", "A 58,617,029-byte APK exists from the previous source revision. This environment now has Java 26, which the project's Kotlin/Gradle toolchain cannot parse; the updated APK must come from the authorized GitHub release workflow before it is treated as current."),
+    ("Android unit tests", "The previous source revision passed 19/19. Updated Kotlin source has not yet been rebuilt locally; the latest GitHub Actions run is the validation gate."),
+    ("Web tests and click-through", "13 unit tests plus the scripted browser journey passed; Demo and Browser payment paths begin at a no-login chooser."),
     ("Real phone, camera, calls, UPI and TTS", "Not tested in this pass. ADB reported no attached devices and no emulator is available."),
     ("Gemma / Cloud AI", "Import/inference source path exists; no model load is demonstrated and no cloud endpoint is configured."),
 ], [2.05, 4.85])
 
-doc.add_heading("1. What Thehro is", 1)
+doc.add_heading("1. What Thehro is and how the scope was clarified", 1)
 doc.add_paragraph("Thehro is a pre-payment safeguard. It parses a UPI payment instruction, lets the user check the payee and amount, combines available warning signals, and delays opening a UPI app when its rules reach the hold threshold. It does not hold funds, enter a UPI PIN, reverse a transfer, or block payments started independently in another app.")
 doc.add_paragraph("The product idea came from the pressure pattern in digital-arrest, fake-refund and impersonation scams: a caller stays with the victim while they are directed through a payment. Thehro's distinctive action is to keep its own payment handoff in the app during a flagged call and begin a cooling period after the call ends. A call by itself is not treated as proof of fraud.")
+doc.add_paragraph("The project began with a broader wish for a protective assistant that would connect calls, QR codes, SMS, WhatsApp and AI. During implementation, the scope was narrowed to what a normal Android app can genuinely observe and act on: user-started payment review, explicit sharing of message text, cellular call metadata where Android permits it, and a deterministic decision before Thehro opens UPI. This connected flow is the central product; automatic inbox monitoring and call transcription are not claimed.")
+doc.add_paragraph("Several choices follow from that scope: local SQLite is enough for an offline single-device prototype; blockchain is not needed for a local hash-chain record; an AI API is optional rather than required for the hold; and Gemma, if validated, should explain evidence without making payment decisions. The judge demo now reuses the real app screens with sample signals, while the real-use path stays separate and never silently mixes demo data into payment history.")
 
 doc.add_heading("2. The connected user journey", 1)
 for x in [
-    "Start in the Android app. First launch explains what the app can observe and offers two clearly labeled choices: Try the guided demo or Use Thehro.",
+    "Start in Android or web. First launch offers two choices: Demo, or real-use. The same payment screens are used in Demo mode; only the data/actions are simulated.",
     "Real-use path: scan a UPI payment QR with the camera/gallery flow, or enter a UPI ID. Review the payee and enter the amount if the QR omitted it.",
     "The user may explicitly share or paste a suspicious SMS/WhatsApp message. Local keyword rules return evidence phrases; the app does not read either inbox in the background.",
     "Where Android permits, cellular call state is observed as metadata. It does not provide the call transcript. A user can add call context manually, including for a VoIP call the app cannot observe.",
@@ -150,15 +152,15 @@ for x in [
 
 doc.add_heading("3. Judge paths", 1)
 table(doc, ["Path", "What the judge can see", "Boundary"], [
-    ("Guided demo", "Sample refund QR/payee, coercive sample message, simulated call, the Android risk rules producing one combined hold, a skippable demo cooling step, and Priya's six-digit sample code." , "All data stays in the guided screen. It never opens UPI or writes a real hold. Priya's code is generated and checked on the same device; no remote pairing is implied."),
-    ("Real-use screens", "Camera/gallery QR review, UPI ID entry, user-shared message wording, cellular call metadata when permitted, local history, hold persistence, countdown and UPI app handoff." , "Requires a compatible Android phone and permissions. No live hardware validation occurred in this build pass. Thehro cannot stop another app's independent payment."),
-    ("Browser walkthrough", "Responsive web story, simulated signals, payment review, hold/cooldown reset, and helper demonstration." , "Browser cannot observe phone calls or screen sharing. Its call/screen/app scenarios are simulated. A UPI URI may hand off on a phone, but this browser scenario is not equivalent to Android call-state validation."),
+    ("Demo", "Same Home/Review/Hold UI with a sample payee/message, simulated call, real risk rules, accelerated demo wait and Priya's same-device code." , "No login, UPI intent, persisted demo event or real hold. No remote guardian pairing is implied."),
+    ("Real-use Android", "Camera/gallery QR review, UPI ID entry, user-shared message wording, cellular call metadata where permitted, local history, hold persistence, cooldown and UPI handoff." , "Requires a compatible Android phone and permissions. No live hardware validation occurred in this build pass. Thehro cannot stop another app's independent payment."),
+    ("Browser payment flow", "Camera/QR review, risk review and UPI URI handoff where an app is available." , "Browser cannot observe phone calls or screen sharing. Those controls remain simulated in its separate Demo panel."),
 ], [1.25, 3.0, 2.65])
 
 doc.add_heading("4. What was implemented in this work", 1)
 table(doc, ["Area", "Implemented / corrected", "Proof and status"], [
-    ("Android screens", "Kotlin/Compose screens for Home, Scan, UPI ID, Review, Trusted, separate hold, first-run explainer and guided demo. The guided demo is visible from Home after first launch too.", "Debug and release Kotlin compilation passed. No handset screenshot review in this pass."),
-    ("Judge demo isolation", "Sample call/message/payment are local UI state. The demo shows a local Priya code and expressly identifies it as same-device demonstration.", "Source review: demo screen has no UPI intent or LocalStore writes. Needs visual phone walkthrough."),
+    ("Android screens", "Kotlin/Compose screens for Home, Scan, UPI ID, Review, Trusted and separate hold. Demo and real-use share the same UI; Demo adds a persistent simulated-state banner.", "Source updated. Local rebuild is blocked by Java 26 incompatibility; latest CI build must pass. No handset screenshot review in this pass."),
+    ("Judge demo isolation", "Sample signals use local state across the shared Home/Review/Hold flow. The demo has an accelerated wait and Priya's same-device demo code.", "Source review: demo path does not start a UPI intent or write its hold to LocalStore. Needs visual phone walkthrough."),
     ("Risk and hold", "Aligned Android/web rule behavior; call adds context only with independent risk; a first-time payee during a call reaches hold. Hold assessment and cooling minutes persist.", "Kotlin unit tests, web tests and browser click-through pass; exact Android message + call + new payee integration case added."),
     ("QR", "CameraX/ML Kit and image picker parse UPI payment instructions; invalid scan can retry; amount is editable when QR omits it.", "Build and source-level checks only. No physical camera or actual recipient UPI app test."),
     ("Message share", "Android accepts an explicit text share and explains WhatsApp/SMS long-press → Share → Thehro. Local heuristic findings can feed payment risk.", "No inbox permissions or background message monitoring. Share-menu appearance needs handset confirmation."),
@@ -187,12 +189,13 @@ callout(doc, "Key accuracy point", "Do not pitch Thehro as listening to calls, a
 
 doc.add_heading("7. Validation record", 1)
 table(doc, ["Validation", "Recorded outcome", "What it proves"], [
-    ("Android build", "`testDebugUnitTest assembleDebug assembleRelease` succeeded after the onboarding/demo implementation; release APK created.", "Kotlin compiles and release artifact packages. Does not prove device behavior."),
-    ("Android unit tests", "19/19 pass. Tests cover payment thresholds, call-only behavior, new recipient + call, message evidence, their combined hold, hold/reset logic and release-code behavior.", "Deterministic core logic for covered cases."),
+    ("Android build", "Local rerun is blocked before compilation: the installed Java 26.0.1 version string is rejected by the project's Kotlin tooling. The previous APK predates the latest source edits.", "Do not install the old local APK as the updated build. The current push's GitHub Actions build is required to publish the matching APK."),
+    ("Android unit tests", "19/19 passed on the previous source revision. The changed Kotlin screens require the current CI test run.", "Earlier deterministic core coverage; latest source status remains pending CI."),
     ("Browser unit tests", "13/13 pass.", "Browser risk, release-code, classifier and translation expectations."),
-    ("Browser click-through", "23 scripted checks pass, including combined message/QR/call hold, hang-up cooldown, callback reset, helper code, receive-QR block and handoff URI construction.", "Simulated web journey; not a native phone test or actual transfer."),
+    ("Browser click-through", "30 scripted checks pass, including mode choice, Demo isolation, combined message/QR/call hold, cooldown/reset, helper code, receive-QR block and browser handoff construction.", "Simulated web journey; not a native phone test or actual transfer."),
     ("APK signing", "`apksigner verify` passes with v2 signing; release APK is 58,617,029 bytes.", "APK integrity/signature format. The signer is the local debug key."),
     ("ADB devices", "No connected device listed.", "No real incoming/outgoing call, phone camera, share sheet, Honor UI, TTS or GPay/Fampay test was run during this pass."),
+    ("Visual review", "Viewed the browser mode chooser, shared Home/Review/Hold demo flow and simulated banner at desktop width.", "Android Compose UI was not visually reviewed on a device or emulator; compact-device layout still needs phone validation."),
     ("Repository hygiene", "`git diff --check` passes; only Git line-ending notices appeared.", "No whitespace errors in the diff."),
 ], [1.3, 3.0, 2.6])
 
@@ -220,7 +223,7 @@ for x in [
     "Browser demo: index.html, css/, js/.",
     "Automated checks: tests/ and app/src/test/.",
     "Release APK: app/build/outputs/apk/release/app-release.apk.",
-    "Workflow: .github/workflows/release.yml builds and publishes an APK on pushes to main. The user previously authorized this release automation; publishing still requires the final validated commit to be pushed.",
+    "Workflow: .github/workflows/release.yml runs the browser and Android checks, builds the APK and publishes a release on pushes to main. The user authorized this automation; the final pushed revision's run must complete before calling its APK live.",
     "Platform reference: Android MediaRecorder audio sources — https://developer.android.com/reference/android/media/MediaRecorder.AudioSource.",
 ]: bullet(doc, x)
 

@@ -255,7 +255,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     val stored = remember { store.loadHold() }
     val introPrefs = remember { context.getSharedPreferences("thehro_intro", Context.MODE_PRIVATE) }
     var introComplete by remember { mutableStateOf(introPrefs.getBoolean("complete", false)) }
-    var showGuidedDemo by remember { mutableStateOf(false) }
+    var demoMode by remember { mutableStateOf(false) }
     var payment by remember { mutableStateOf(initial ?: stored?.payment ?: Payment("", "", 0.0)) }
     var externalUpiAppAvailable by remember { mutableStateOf(hasExternalUpiApp(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -344,15 +344,51 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         else -> observedCall
     }
     val callActive = call.kind == CallSignal.Kind.UNKNOWN || call.kind == CallSignal.Kind.MANUAL || call.kind == CallSignal.Kind.INTERNET
+    val paymentHistory = if (demoMode) emptyList() else store.history()
     val messageCheck = remember(message) { MessageHeuristics.analyze(message) }
     val gemmaResultForCurrentMessage = gemmaAnalyzedMessage == message && gemmaState.latencyMs != null
     val messageScore = if (messageChecked) messageCheck.score else 0.0
-    val assessment = RiskEngine.assess(payment, PhoneSignals(call = call, messageScore = messageScore, messageFindings = messageCheck.findings), store.history())
+    val assessment = RiskEngine.assess(payment, PhoneSignals(call = call, messageScore = messageScore, messageFindings = messageCheck.findings), paymentHistory)
+
+    fun startDemo() {
+        demoMode = true
+        payment = Payment("sample.refund@upi", "Sample refund desk", 4_999.0)
+        amountInput = "4999"
+        message = "Your bank account is blocked. Install AnyDesk and share your screen now to receive a refund."
+        messageChecked = true
+        gemmaAnalyzedMessage = ""
+        manualCallActive = true
+        manualCallStartedAt = System.currentTimeMillis() - 4 * 60_000L
+        demoCall = null
+        trustedCode = ""
+        enteredCode = ""
+        hold = null
+        heldAssessment = null
+        productScreen = "home"
+    }
+
+    fun exitDemo() {
+        demoMode = false
+        payment = initial ?: Payment("", "", 0.0)
+        amountInput = payment.amount.takeIf { it > 0 }?.let { "%.2f".format(Locale.US, it) } ?: ""
+        message = sharedText ?: ""
+        messageChecked = false
+        manualCallActive = false
+        manualCallStartedAt = null
+        demoCall = null
+        trustedCode = ""
+        enteredCode = ""
+        hold = null
+        heldAssessment = null
+        secret = null
+        requestId = ""
+        productScreen = "home"
+    }
 
     fun finishIntro(startDemo: Boolean) {
         introPrefs.edit().putBoolean("complete", true).apply()
         introComplete = true
-        showGuidedDemo = startDemo
+        if (startDemo) startDemo()
     }
 
     if (!introComplete) {
@@ -362,11 +398,6 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         )
         return
     }
-    if (showGuidedDemo) {
-        GuidedDemoScreen(onExit = { showGuidedDemo = false })
-        return
-    }
-
     LaunchedEffect(Unit) {
         while (true) {
             clockNow = System.currentTimeMillis()
@@ -378,7 +409,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     LaunchedEffect(ticked) {
         if (ticked != null && ticked != hold) {
             hold = ticked
-            if (secret != null) store.saveHold(payment, requestId, secret!!, ticked, holdCoolingMinutes, heldAssessment)
+            if (!demoMode && secret != null) store.saveHold(payment, requestId, secret!!, ticked, holdCoolingMinutes, heldAssessment)
         }
     }
 
@@ -392,7 +423,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         }
         if (next != hold && next != null) {
             hold = next
-            if (secret != null) store.saveHold(payment, requestId, secret!!, next, holdCoolingMinutes, heldAssessment)
+            if (!demoMode && secret != null) store.saveHold(payment, requestId, secret!!, next, holdCoolingMinutes, heldAssessment)
         }
     }
 
@@ -402,10 +433,14 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         holdCoolingMinutes = assessment.holdMinutes.coerceIn(1, 60)
         val initialHold = if (callActive) HoldState.OnCall else HoldMachine.onCallEnded(HoldState.OnCall, System.currentTimeMillis(), holdCoolingMinutes)
         secret = newSecret; requestId = newRequest; hold = initialHold; heldAssessment = assessment
-        store.saveHold(payment, newRequest, newSecret, initialHold, holdCoolingMinutes, heldAssessment)
+        if (!demoMode) store.saveHold(payment, newRequest, newSecret, initialHold, holdCoolingMinutes, heldAssessment)
     }
 
     fun openUpiApp(): Boolean {
+        if (demoMode) {
+            Toast.makeText(context, "This is a simulated demo. No UPI app will open.", Toast.LENGTH_LONG).show()
+            return false
+        }
         val upiIntent = Intent(Intent.ACTION_VIEW, Upi.build(payment))
         val externalApps = context.packageManager.queryIntentActivities(upiIntent, PackageManager.MATCH_DEFAULT_ONLY)
             .filterNot { it.activityInfo.packageName == context.packageName }
@@ -431,6 +466,13 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     }
 
     fun release() {
+        if (demoMode) {
+            hold = HoldState.Released
+            heldAssessment = null
+            trustedCode = ""
+            enteredCode = ""
+            return
+        }
         if (!openUpiApp()) return
         hold = HoldState.Released
         store.clearHold()
@@ -439,11 +481,15 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
 
     fun cancelHold() {
         hold = HoldState.Cancelled
-        store.clearHold()
+        if (!demoMode) store.clearHold()
         heldAssessment = null
     }
 
     fun askTrusted() {
+        if (demoMode) {
+            trustedCode = ReleaseCode.generate(secret ?: "thehro-demo-only".toByteArray(), requestId.ifBlank { "PRIYA-DEMO" }, payment)
+            return
+        }
         val details = "Thehro safety check: Rs ${payment.amount} to ${payment.name}. Please call me to verify this payment before I continue. Request $requestId"
         if (trustedPhone.isNotBlank()) {
             context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(trustedPhone)}")).putExtra("sms_body", details))
@@ -455,6 +501,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     if (hold is HoldState.OnCall || hold is HoldState.Cooling || hold is HoldState.Releasable) {
         HoldInterventionScreen(
             payment = payment,
+            demoMode = demoMode,
             state = hold!!,
             assessment = heldAssessment ?: assessment,
             callActive = callActive,
@@ -466,6 +513,12 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
             onGenerateCode = { trustedCode = ReleaseCode.generate(secret!!, requestId, payment) },
             onRelease = ::release,
             onCancel = ::cancelHold,
+            onSkipDemoWait = {
+                manualCallActive = false
+                manualCallStartedAt = null
+                demoCall = CallSignal(CallSignal.Kind.NONE)
+                hold = HoldState.Releasable
+            },
             speak = { speak(humanWarning(payment, heldAssessment ?: assessment)) }
         )
         return
@@ -473,14 +526,17 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
 
     FinalistHomeScreen(
         screen = productScreen,
-        onStartDemo = { showGuidedDemo = true },
+        demoMode = demoMode,
+        hold = hold,
+        onStartDemo = ::startDemo,
+        onExitDemo = ::exitDemo,
         onScreenChange = { destination ->
             if (destination == "message") messageReturnScreen = if (productScreen == "review") "review" else "scan"
             productScreen = destination
         },
         messageReturnScreen = messageReturnScreen,
         payment = payment,
-        history = store.history(),
+        history = paymentHistory,
         amountInput = amountInput,
         onAmountInput = { value ->
             amountInput = value
@@ -538,7 +594,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
                 manualCallActive = false
                 manualCallStartedAt = null
                 if (hold == HoldState.OnCall && observedCall.kind == CallSignal.Kind.NONE && (demoCall?.kind ?: CallSignal.Kind.NONE) == CallSignal.Kind.NONE) hold = HoldMachine.onCallEnded(hold!!, System.currentTimeMillis(), holdCoolingMinutes)
-                if (secret != null && hold != null) store.saveHold(payment, requestId, secret!!, hold!!, holdCoolingMinutes, heldAssessment)
+                if (!demoMode && secret != null && hold != null) store.saveHold(payment, requestId, secret!!, hold!!, holdCoolingMinutes, heldAssessment)
             } else {
                 manualCallActive = true
                 manualCallStartedAt = System.currentTimeMillis()
@@ -552,7 +608,10 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
 @Composable
 private fun FinalistHomeScreen(
     screen: String,
+    demoMode: Boolean,
+    hold: HoldState?,
     onStartDemo: () -> Unit,
+    onExitDemo: () -> Unit,
     onScreenChange: (String) -> Unit,
     messageReturnScreen: String,
     payment: Payment,
@@ -620,10 +679,32 @@ private fun FinalistHomeScreen(
         Text(when { manualCallActive -> "MANUAL"; callRinging -> "RINGING"; callActive -> "CALL ACTIVE"; callScreeningEnabled -> "CALL READY"; else -> "CALL OFF" }, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium, color = if (callActive || callRinging) Color(0xFF8A5A00) else Color(0xFF1E7A4F), maxLines = 1)
             }
         }
+        if (demoMode) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3D4)), shape = RoundedCornerShape(16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("DEMO · SIMULATED · NO REAL PAYMENT", style = MaterialTheme.typography.labelLarge, color = Color(0xFF8A5A00))
+                    TextButton(onClick = onExitDemo) { Text("Exit") }
+                }
+            }
+        }
         when (screen) {
             "home" -> {
                 Text("Namaste", style = MaterialTheme.typography.headlineSmall, color = Color(0xFF1B2A4A))
-                OutlinedButton(onClick = onStartDemo, modifier = Modifier.fillMaxWidth()) { Text("Try the guided demo · simulated, no real payment") }
+                if (!demoMode) OutlinedButton(onClick = onStartDemo, modifier = Modifier.fillMaxWidth()) { Text("Try the guided demo · simulated, no real payment") }
+                if (demoMode && assessment.level == app.thehro.core.Level.HOLD) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF6D9)), shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("The demo is ready", style = MaterialTheme.typography.titleMedium, color = ink)
+                            Text("The sample message, new payee and simulated call are combined by the same risk rules as the review screen.", color = Color(0xFF536079), style = MaterialTheme.typography.bodyMedium)
+                            Button(onClick = { onScreenChange("review") }, modifier = Modifier.fillMaxWidth()) { Text("Open the sample payment review") }
+                        }
+                    }
+                }
+                if (demoMode && hold == HoldState.Released) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE1F1E8)), shape = RoundedCornerShape(18.dp)) {
+                        Text("Demo complete. No UPI app was opened and no payment was made.", Modifier.padding(14.dp), color = ink)
+                    }
+                }
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = when { callActive || callRinging -> Color(0xFFFFF0C7); callScreeningEnabled -> Color(0xFFE1F1E8); else -> Color.White }), shape = RoundedCornerShape(20.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(when { manualCallActive -> "Call context added"; callRinging -> "Phone is ringing"; callActive -> "Call in progress"; callScreeningEnabled -> "Thehro is ready"; else -> "Call detection needs setup" }, style = MaterialTheme.typography.titleLarge, color = Color(0xFF1B2A4A))
@@ -635,7 +716,7 @@ private fun FinalistHomeScreen(
                             else -> "Allow call-state access to use this signal during payment review."
                         }, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
                         if (callActive && callerName != null) Text("Saved contact · $callerName", style = MaterialTheme.typography.labelLarge, color = Color(0xFF1B2A4A))
-                        if (!callScreeningEnabled) TextButton(onClick = onRequestRole, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Set up call detection →") }
+                        if (!callScreeningEnabled && !demoMode) TextButton(onClick = onRequestRole, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Set up call detection →") }
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -781,13 +862,18 @@ private fun FinalistHomeScreen(
             }
             else -> {
                 Text("Trusted person", style = MaterialTheme.typography.headlineSmall)
-                Text("Choose one person to call you before a held payment continues.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (demoMode) "Priya is the sample trusted person in this simulation." else "Choose one person to call you before a held payment continues.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(24.dp)) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(if (trustedName.isBlank()) "No person selected" else trustedName, style = MaterialTheme.typography.titleLarge, color = Color(0xFF1B2A4A))
-                        Text(if (trustedPhone.isBlank()) "Your choice stays on this phone." else trustedPhone, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF53627C), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Button(onClick = onSelectTrusted, modifier = Modifier.fillMaxWidth()) { Text(if (trustedName.isBlank()) "Choose from contacts" else "Change trusted person") }
-                        OutlinedButton(onClick = onAskTrusted, enabled = trustedPhone.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Send a verification request") }
+                        if (demoMode) {
+                            Text("Priya · Thehro demo", style = MaterialTheme.typography.titleLarge, color = Color(0xFF1B2A4A))
+                            Text("No contacts or phone numbers are used in Demo. A sample code appears on the hold screen.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF53627C))
+                        } else {
+                            Text(if (trustedName.isBlank()) "No person selected" else trustedName, style = MaterialTheme.typography.titleLarge, color = Color(0xFF1B2A4A))
+                            Text(if (trustedPhone.isBlank()) "Your choice stays on this phone." else trustedPhone, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF53627C), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Button(onClick = onSelectTrusted, modifier = Modifier.fillMaxWidth()) { Text(if (trustedName.isBlank()) "Choose from contacts" else "Change trusted person") }
+                            OutlinedButton(onClick = onAskTrusted, enabled = trustedPhone.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Send a verification request") }
+                        }
                     }
                 }
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3E9F2)), shape = RoundedCornerShape(18.dp)) {
@@ -884,82 +970,10 @@ private fun WelcomeScreen(onDemo: () -> Unit, onReal: () -> Unit) {
                     Text("Thehro does not stop payments made directly in another app, confirm a transfer succeeded, or detect screen sharing and remote-control apps in real time in this build.", style = MaterialTheme.typography.bodyMedium, color = ink)
                 }
             }
-            Button(onClick = onDemo, modifier = Modifier.fillMaxWidth()) { Text("Try the guided demo · no real payment") }
-            OutlinedButton(onClick = onReal, modifier = Modifier.fillMaxWidth()) { Text("Use Thehro") }
-            Text("Demo data stays on this screen and never opens a UPI app.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
-        }
-    }
-}
-
-@Composable
-private fun GuidedDemoScreen(onExit: () -> Unit) {
-    val ink = Color(0xFF1B2A4A)
-    val samplePayment = remember { Payment("demo.receiver@upi", "Sample refund desk", 4_999.0) }
-    val sampleMessage = "Your bank account is blocked. Install AnyDesk and share your screen now to receive a refund."
-    val messageSignals = remember { MessageHeuristics.analyze(sampleMessage) }
-    val demoAssessment = remember {
-        RiskEngine.assess(
-            samplePayment,
-            PhoneSignals(CallSignal(CallSignal.Kind.MANUAL, System.currentTimeMillis() - 4 * 60_000L), messageScore = messageSignals.score, messageFindings = messageSignals.findings),
-            emptyList()
-        )
-    }
-    val demoCode = remember { ReleaseCode.generate("thehro-guided-demo-only".toByteArray(), "PRIYA-DEMO", samplePayment) }
-    var stage by remember { mutableStateOf(0) }
-    var codeEntry by remember { mutableStateOf("") }
-    var codeAccepted by remember { mutableStateOf(false) }
-    Surface(color = Color(0xFFEEF1F5), modifier = Modifier.fillMaxSize()) {
-        Column(
-            Modifier.fillMaxSize().widthIn(max = 640.dp).verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("GUIDED DEMO · SIMULATED", style = MaterialTheme.typography.labelLarge, color = Color(0xFF9A5C00))
-                TextButton(onClick = onExit) { Text("Exit demo") }
-            }
-            Text("A payment arrives under pressure", style = MaterialTheme.typography.headlineSmall, color = ink)
-            Text("This walkthrough uses a sample QR payment, sample message and simulated call. It never launches UPI or saves a payment.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
-            when (stage) {
-                0 -> {
-                    DemoCard("01 · THE MOMENT", "A caller says your bank account is blocked and asks you to scan a refund QR while they keep you on the phone.")
-                    Button(onClick = { stage = 1 }, modifier = Modifier.fillMaxWidth()) { Text("See the signals") }
-                }
-                1 -> {
-                    DemoCard("PAYMENT QR", "Payee: ${samplePayment.name}\nUPI ID: ${samplePayment.vpa}\nAmount: ₹${"%,.0f".format(samplePayment.amount)}")
-                    DemoCard("SHARED MESSAGE", sampleMessage)
-                    DemoCard("CALL CONTEXT", "Simulated active call. It adds context; it does not prove the caller is a scammer.")
-                    Button(onClick = { stage = 2 }, modifier = Modifier.fillMaxWidth()) { Text("Review the combined decision") }
-                }
-                2 -> {
-                    DemoCard("THEHRO HOLDS THIS HANDOFF", "${demoAssessment.level} · ${demoAssessment.score}/100\n\n${demoAssessment.reasons.joinToString("\n") { "• ${it.text}" }}")
-                    Text("The demo runs the same deterministic Android risk rules. A real UPI payment would remain in Thehro until released; this simulated one cannot be paid.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
-                    Button(onClick = { stage = 3 }, modifier = Modifier.fillMaxWidth()) { Text("End simulated call · start cooling") }
-                }
-                3 -> {
-                    DemoCard("COOLING PERIOD", "In real use, the default pause is 30 minutes after hang-up (60 minutes for payments of ₹50,000 or more). This demo skips the wait so a judge can see the full flow.")
-                    Button(onClick = { stage = 4 }, modifier = Modifier.fillMaxWidth()) { Text("Skip demo wait · ask Priya") }
-                }
-                else -> {
-                    DemoCard("PRIYA · LOCAL DEMO ONLY", "A six-digit code is generated on this same device to demonstrate the screen. No second phone or secure remote approval is involved.")
-                    Text("Demo code: $demoCode", style = MaterialTheme.typography.titleLarge, color = ink)
-                    OutlinedTextField(value = codeEntry, onValueChange = { codeEntry = it.filter(Char::isDigit).take(6) }, label = { Text("Enter Priya's demo code") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    Button(onClick = { codeAccepted = codeEntry == demoCode }, enabled = codeEntry.length == 6, modifier = Modifier.fillMaxWidth()) { Text("Verify demo code") }
-                    if (codeAccepted) DemoCard("DEMO COMPLETE", "The local code matched. In real use, this build still needs secure second-device pairing before a trusted person could approve remotely.")
-                    OutlinedButton(onClick = { stage = 0; codeEntry = ""; codeAccepted = false }, modifier = Modifier.fillMaxWidth()) { Text("Replay demo") }
-                }
-            }
-            OutlinedButton(onClick = onExit, modifier = Modifier.fillMaxWidth()) { Text("Return to real-use screens") }
-        }
-    }
-}
-
-@Composable
-private fun DemoCard(title: String, body: String) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = Color(0xFF1B2A4A))
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
+            Text("Choose how to begin", style = MaterialTheme.typography.titleLarge, color = ink)
+            Button(onClick = onDemo, modifier = Modifier.fillMaxWidth()) { Text("Try the sample scenario · no real payment") }
+            OutlinedButton(onClick = onReal, modifier = Modifier.fillMaxWidth()) { Text("Use Thehro with a real payment") }
+            Text("Both paths use the same screens. Demo mode uses sample signals, keeps them out of history, and never opens a UPI app. No account or phone-number sign-in is needed for this on-device prototype.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
         }
     }
 }
@@ -1007,6 +1021,7 @@ private fun PaymentRouteStep(number: String, title: String, current: Boolean) {
 private fun HoldInterventionScreen(
     payment: Payment,
     state: HoldState,
+    demoMode: Boolean,
     assessment: app.thehro.core.RiskAssessment,
     callActive: Boolean,
     remainingMs: Long,
@@ -1017,6 +1032,7 @@ private fun HoldInterventionScreen(
     onGenerateCode: () -> Unit,
     onRelease: () -> Unit,
     onCancel: () -> Unit,
+    onSkipDemoWait: () -> Unit,
     speak: () -> Unit
 ) {
     val amber = Color(0xFFF2A900)
@@ -1029,11 +1045,11 @@ private fun HoldInterventionScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("PAYMENT ON HOLD", style = MaterialTheme.typography.labelLarge, color = ink)
+                Text(if (demoMode) "DEMO · SIMULATED HOLD" else "PAYMENT ON HOLD", style = MaterialTheme.typography.labelLarge, color = ink)
                 Text(if (callActive) "●  CALL STILL ON" else "●  COOLING OFF", style = MaterialTheme.typography.labelLarge, color = ink)
             }
             Text("Put the phone down\nfirst.", style = MaterialTheme.typography.headlineLarge, color = ink)
-            Text("Rs ${"%,.0f".format(payment.amount)} to ${payment.name} is paused. No money has left your account.", style = MaterialTheme.typography.titleMedium, color = ink)
+            Text("₹${"%,.0f".format(payment.amount)} to ${payment.name} is paused. ${if (demoMode) "This is sample data; no money is involved." else "No money has left your account."}", style = MaterialTheme.typography.titleMedium, color = ink)
 
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(
@@ -1060,25 +1076,28 @@ private fun HoldInterventionScreen(
                         }
                     }
                     OutlinedButton(onClick = speak, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = ink)) { Text("Hear why") }
+                    if (demoMode && state !is HoldState.Releasable) {
+                        Button(onClick = onSkipDemoWait, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Color.White)) { Text("Skip the demo wait · continue to Priya") }
+                    }
                 }
             }
 
             if (state is HoldState.Releasable) {
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF6D9)), shape = RoundedCornerShape(22.dp)) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Trusted person approval", style = MaterialTheme.typography.titleLarge, color = ink)
+                        Text(if (demoMode) "Priya · demo approval" else "Trusted person approval", style = MaterialTheme.typography.titleLarge, color = ink)
                         Text("Talk to your trusted person before releasing this payment.", color = ink)
                         Button(onClick = onAskTrusted, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Color.White)) { Text("Ask someone I trust") }
                         OutlinedButton(onClick = onGenerateCode, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = ink)) { Text("Trusted person confirms") }
-                        if (trustedCode.isNotBlank()) Text("Demo approval code: $trustedCode", style = MaterialTheme.typography.titleMedium, color = ink)
+                        if (trustedCode.isNotBlank()) Text(if (demoMode) "Same-device demo code: $trustedCode" else "Approval code: $trustedCode", style = MaterialTheme.typography.titleMedium, color = ink)
                         OutlinedTextField(value = enteredCode, onValueChange = onEnteredCode, label = { Text("Enter approval code") }, modifier = Modifier.fillMaxWidth())
-                        Button(onClick = onRelease, enabled = enteredCode.length == 6 && enteredCode == trustedCode, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Color.White)) { Text("Release to UPI") }
+                        Button(onClick = onRelease, enabled = enteredCode.length == 6 && enteredCode == trustedCode, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Color.White)) { Text(if (demoMode) "Finish demo" else "Release to UPI") }
                     }
                 }
             } else {
                 Text(if (callActive) "The safety clock starts only after you hang up." else "The cooling period is running. A callback will pause it again.", style = MaterialTheme.typography.titleMedium, color = ink)
                 Button(onClick = onCancel, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Color.White)) { Text("Cancel payment") }
-                OutlinedButton(onClick = onAskTrusted, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = ink)) { Text("Ask someone I trust") }
+                OutlinedButton(onClick = onAskTrusted, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = ink)) { Text(if (demoMode) "Show Priya's local demo code" else "Ask someone I trust") }
             }
         }
     }

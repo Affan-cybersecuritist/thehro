@@ -23,15 +23,28 @@ const submit = (s) => $(s).dispatchEvent(new w.Event('submit', { bubbles: true, 
 const text = () => $('#phone').textContent.replace(/\s+/g, ' ');
 const expect = (cond, msg) => { if (!cond) { console.log('FAIL:', msg, '\n', text().slice(0, 400)); process.exit(1); } console.log('ok -', msg); };
 
-// 0. Demo sign-in with the test number and code
-expect(/Sign in with your mobile number/.test(text()), 'sign-in screen comes first');
-$('#login-phone').value = '91234 56789'; submit('#login-form');
-expect(!$('#login-error').hidden, 'a number other than the test number is refused');
-$('#login-phone').value = '98765 43210'; submit('#login-form');
-$('#otp').value = '111111'; submit('#otp-form');
-expect(!$('#otp-error').hidden, 'a wrong code is refused');
-$('#otp').value = '123456'; submit('#otp-form');
-expect(/Namaste/.test(text()), 'signed in with the test number');
+// 0. Choose a mode directly; no fake login or OTP is presented.
+expect(/Start the guided demo/.test(text()) && /Use the browser payment flow/.test(text()), 'mode chooser is the first screen');
+const savedBeforeDemo = localStorage.getItem('thehro-v1');
+click('[data-action="enter-demo"]');
+expect(/Namaste/.test(text()) && /DEMO · SIMULATED/.test(text()), 'guided demo opens the same app screens without login');
+expect(!/ravikirana@okaxis/i.test(text()), 'demo does not reveal saved recipient history');
+click('[data-action="scan"]'); click('[data-action="sample"][data-i="1"]');
+click('[data-action="intent"][data-intent="pay"]'); submit('#amount-form');
+expect($('.screen.hold') && /DEMO · SIMULATED/.test(text()), 'sample payment uses the same hold screen and is clearly simulated');
+click('[data-action="ask-helper"]');
+expect(/DEMO · SIMULATED/.test(text()) && /not remote approval/.test(text()), 'Ask Priya in demo stays local to the browser');
+$('#spoke').click(); $('#show-code').click();
+await sleep(200);
+const demoCode = $('#code-slot .release-code').textContent.replace(/\s/g, '');
+click('[data-action="open-hold"]'); $('#code').value = demoCode; submit('#code-form'); await sleep(200);
+expect(/Demo complete/.test(text()) && !$('a.btn.go'), 'Priya demo release never offers a real UPI handoff');
+expect(localStorage.getItem('thehro-v1') === savedBeforeDemo, 'demo data does not change saved browser state');
+click('[data-action="exit-demo"]');
+expect(/Start the guided demo/.test(text()), 'exit demo returns to the mode chooser');
+expect(localStorage.getItem('thehro-v1') === savedBeforeDemo, 'exit demo restores the prior browser state');
+click('[data-action="enter-browser"]');
+expect(/BROWSER PAYMENT FLOW/.test(text()), 'browser payment path states cellular-call limitation');
 
 // 1. Digital arrest story: WhatsApp call 52 min, scam message, RBI QR for 48,000
 click('[data-preset="arrest"]');

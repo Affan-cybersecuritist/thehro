@@ -35,6 +35,7 @@ const PRESETS = {
 function freshState() {
   return {
     user: { name: 'Kamala', lang: 'en' },
+    mode: null,
     helper: { name: 'Priya', relation: 'daughter', secret: newSecret() },
     history: [
       { vpa: 'ravikirana@okaxis', name: 'Ravi Kirana Store', amount: 600 },
@@ -57,6 +58,7 @@ function freshState() {
 }
 
 let state = load();
+let previousStateBeforeDemo = null;
 let camera = null;
 let lastPhase = null;
 
@@ -65,12 +67,16 @@ function load() {
     const saved = JSON.parse(localStorage.getItem(STORE));
     if (saved && saved.user) {
       saved.user.lang = normalizeLang(saved.user.lang);
+      if (saved.mode == null && saved.signedIn) saved.mode = 'browser';
       return saved;
     }
   } catch { /* first visit */ }
   return freshState();
 }
-function save() { localStorage.setItem(STORE, JSON.stringify(state)); }
+function save() {
+  if (state.mode === 'demo') return;
+  localStorage.setItem(STORE, JSON.stringify(state));
+}
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -185,7 +191,10 @@ const NAV = { home: 'home', scan: 'scan', intent: 'scan', manual: 'manual', amou
 
 function setCaption(key) {
   const el = $('#caption');
-  if (el) el.textContent = CAPTIONS[key] || CAPTIONS[key.split(':')[0]] || '';
+  if (!el) return;
+  if (state.mode === 'demo' && key === 'home') { el.textContent = 'This is a simulated story. Pick a sample payment to see the same review and hold flow; Demo never opens UPI.'; return; }
+  if (state.mode === 'demo' && key === 'helper') { el.textContent = "Priya's helper screen is simulated in this browser. No message is sent to another phone."; return; }
+  el.textContent = CAPTIONS[key] || CAPTIONS[key.split(':')[0]] || '';
 }
 
 // Top bar title, language buttons, sidebar/bottom-nav labels, and active menu follow the screen and language.
@@ -201,14 +210,10 @@ function updateChrome(screen) {
   if (app) app.dataset.screen = screen;
 }
 
-// Demo sign-in. No SMS is sent and no account is made: only this test number and code work.
-// A real build would use a phone-auth service (for example Firebase Phone Auth, which also has test numbers).
-const DEMO_PHONE = '9876543210';
-const DEMO_CODE = '123456';
 let recordCheck = null;
 
 async function logEvent(event, src, note) {
-  if (!src) return;
+  if (!src || state.mode === 'demo') return;
   state.ledger = await append(state.ledger || [], { event, vpa: src.vpa, amount: src.amount, note });
   save();
 }
@@ -216,26 +221,18 @@ async function logEvent(event, src, note) {
 const screens = {
   login() {
     const cur = lang();
-    const l = state.login || { step: 'number', phone: '' };
-    const number = `<form class="stack" id="login-form">
-          <div class="field"><label for="login-phone">${esc(t(cur, 'mobileNumber'))}</label><input id="login-phone" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="98765 43210" value="${esc(l.phone)}" required></div>
-          <p class="error" id="login-error" hidden>${esc(t(cur, 'loginError'))}</p>
-          <button class="btn primary" type="submit">${esc(t(cur, 'sendCode'))}</button>
-          <button class="btn quiet" type="button" data-action="fill-test">${esc(t(cur, 'fillTestNumber'))}</button>
-        </form>`;
-    const code = `<form class="stack" id="otp-form">
-          <p>${t(cur, 'otpSent', esc(l.phone.replace(/(\d{5})(\d{5})/, '$1 $2')))}</p>
-          <div class="field"><label for="otp">${esc(t(cur, 'otpLabel'))}</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" required></div>
-          <p class="error" id="otp-error" hidden>${esc(t(cur, 'otpError'))}</p>
-          <button class="btn primary" type="submit">${esc(t(cur, 'verifyContinue'))}</button>
-          <button class="btn quiet" type="button" data-action="login-back">${esc(t(cur, 'changeNumber'))}</button>
-        </form>`;
     return `<section class="screen sheet">
       <div class="sheet-card">
-        <span class="demo-badge">${esc(t(cur, 'demoMode'))}</span>
-        <h1>${esc(t(cur, 'loginTitle'))}</h1>
-        <p class="lede">${esc(t(cur, 'loginLede'))}</p>
-        ${l.step === 'code' ? code : number}
+        <span class="demo-badge">THEHRO</span>
+        <h1>${esc(t(cur, 'pathTitle'))}</h1>
+        <p class="lede">${esc(t(cur, 'pathLede'))}</p>
+        <div class="stack">
+          <button class="btn primary" type="button" data-action="enter-demo">${esc(t(cur, 'pathDemo'))}</button>
+          <p class="small">${esc(t(cur, 'pathDemoNote'))}</p>
+          <button class="btn" type="button" data-action="enter-browser">${esc(t(cur, 'pathBrowser'))}</button>
+          <p class="small">${esc(t(cur, 'pathBrowserNote'))}</p>
+          <a class="btn quiet" href="https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk">${esc(t(cur, 'pathAndroid'))}</a>
+        </div>
       </div>
     </section>`;
   },
@@ -406,7 +403,7 @@ const screens = {
         <div class="hold-hero">
           <div class="hold-top">${back('home', t(l, 'home'))}<span class="hold-badge"><i></i>${esc(badge)}</span></div>
           <p class="hold-title" lang="${LANGS[l].tag}">${esc(title)}</p>
-          <p class="hold-sub">${ready ? esc(t(l, 'holdReadySub')) : esc(t(l, 'holdSub', showINR(hd.amount), hd.name))}</p>
+          <p class="hold-sub">${state.mode === 'demo' ? 'Sample payment only. No money moves in Demo mode.' : ready ? esc(t(l, 'holdReadySub')) : esc(t(l, 'holdSub', showINR(hd.amount), hd.name))}</p>
           <div class="timer" aria-live="off">
             <svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-track" cx="60" cy="60" r="52"/><circle class="ring-bar" id="ring-bar" cx="60" cy="60" r="52" style="stroke-dashoffset:${ringOffset(st)}"/></svg>
             <div class="timer-inner"><span class="digits" id="clock-digits">${clockDigits(st)}</span><span class="timer-unit">${esc(st.phase === 'waiting-call' ? t(l, 'timerUnitCall') : ready ? t(l, 'timerUnitDone') : t(l, 'timerUnitLeft'))}</span></div>
@@ -463,6 +460,13 @@ const screens = {
       : p.via === 'timer' ? t(l, 'viaTimer')
       : p.via === 'check' ? t(l, 'viaCheck')
       : t(l, 'viaClear');
+    if (state.mode === 'demo') return `<section class="screen sheet done">
+      <div class="sheet-card"><div class="mark">${icons.tick}</div>
+        <h1>Demo complete</h1><p class="amount-big">${showINR(p.amount)}</p>
+        <p class="payee">${esc(p.name)} · ${esc(p.vpa)}</p>
+        <p class="lede">${esc(viaText)} This sample never opened UPI and no payment was made.</p>
+        <div class="stack"><button class="btn primary" data-action="demo-restart">Replay the demo</button><button class="btn quiet" data-action="exit-demo">Choose another path</button></div>
+      </div></section>`;
     return `<section class="screen sheet">
       <div class="sheet-card">
         ${back()}
@@ -570,7 +574,7 @@ async function renderHelper(req, secret, elderName, demo) {
   const callKind = req.callKind === 'internet' ? t(l, 'callKindInternet') : t(l, 'callKindUnknown');
   const whose = demo ? state.helper.name : t(l, 'helperYour');
   const pairedText = ok ? t(l, 'helperPairedSuffix', esc(elderName)) : t(l, 'helperNotPairedSuffix');
-  phone.innerHTML = `<section class="screen helper">
+  phone.innerHTML = `${state.mode === 'demo' ? '<div class="mode-banner simulated"><b>DEMO · SIMULATED</b><span>Priya is a same-browser demonstration; this is not remote approval.</span></div>' : ''}<section class="screen helper">
     <div class="helper-banner">${demo ? `<button class="back" data-action="open-hold">${icons.chevron}${esc(t(l, 'helperBack', elderName))}</button>` : ''}<span>${esc(t(l, 'helperViewing', whose, pairedText))}</span></div>
     <div class="helper-grid">
       <div class="card">
@@ -622,7 +626,12 @@ function render() {
   if (!state.signedIn) state.screen = 'login';
   const phone = $('#phone');
   phone.lang = LANGS[lang()].tag;
-  phone.innerHTML = screens[state.screen]();
+  const modeBanner = state.mode === 'demo'
+    ? `<div class="mode-banner simulated"><b>DEMO · SIMULATED</b><span>No UPI app opens; demo events stay out of saved history.</span><button type="button" data-action="exit-demo">Exit</button></div>`
+    : state.mode === 'browser'
+      ? `<div class="mode-banner"><b>BROWSER PAYMENT FLOW</b><span>QR review and UPI handoff work here; cellular call sensing requires Android.</span><a href="https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk">Android app</a></div>`
+      : '';
+  phone.innerHTML = modeBanner + screens[state.screen]();
   updateChrome(state.screen);
   lastPhase = state.hold ? holdStatus(state.hold, state.phone, Date.now(), state.speed).phase : null;
   setCaption(state.screen === 'hold' && lastPhase ? `hold:${lastPhase}` : state.screen);
@@ -696,6 +705,7 @@ function helperRequest() {
 
 async function askHelper() {
   const req = helperRequest();
+  if (state.mode === 'demo') return renderHelper(req, state.helper.secret, state.user.name, true);
   const url = `${baseUrl()}#help=${encodePayload({ ...req, by: state.user.name })}`;
   const text = `${state.user.name}'s Thehro stopped a payment of ${formatINR(req.amount)} to ${req.vpa}${req.callMins ? ` during a ${req.callMins}-minute call` : ''}. Please call ${state.user.name} before you do anything.`;
   if (navigator.share) {
@@ -726,6 +736,28 @@ document.addEventListener('click', (e) => {
   const a = el.dataset.action;
   if (a !== 'opened-upi') e.preventDefault();
   switch (a) {
+    case 'enter-demo': {
+      previousStateBeforeDemo = JSON.parse(JSON.stringify(state));
+      state.mode = 'demo'; state.signedIn = true; state.user.name = 'Kamala';
+      state.history = []; state.ledger = []; state.helper.secret = newSecret(); state.hold = null; state.draft = null; state.released = null;
+      state.phone = { call: { kind: 'none', startedAt: null }, screenRecorded: false, remoteApp: null, message: '', messageScore: 0, messageTop: [] };
+      state.speed = 60;
+      go('home'); setPanel(true); document.querySelector('[data-preset="arrest"]')?.click(); return;
+    }
+    case 'enter-browser': {
+      state.mode = 'browser'; state.signedIn = true; state.user.name = 'You';
+      state.phone = { call: { kind: 'none', startedAt: null }, screenRecorded: false, remoteApp: null, message: '', messageScore: 0, messageTop: [] };
+      state.hold = null; state.draft = null; state.released = null; return go('home');
+    }
+    case 'exit-demo': {
+      state = previousStateBeforeDemo || freshState();
+      previousStateBeforeDemo = null; return render();
+    }
+    case 'demo-restart': {
+      state.hold = null; state.draft = null; state.released = null; state.phone.message = '';
+      state.phone.call = { kind: 'none', startedAt: null }; state.phone.messageScore = 0; state.phone.messageTop = [];
+      state.screen = 'home'; render(); setPanel(true); return;
+    }
     case 'home': return go('home');
     case 'scan': return go('scan');
     case 'manual': return go('manual');
@@ -766,8 +798,6 @@ document.addEventListener('click', (e) => {
       verify(copy).then((v) => { recordCheck = { ok: v.ok, kind: 'tamper', was: showINR(was), now: showINR(copy[0].amount), badAt: v.badAt + 1 }; render(); });
       return;
     }
-    case 'fill-test': { const i = $('#login-phone'); if (i) i.value = '98765 43210'; return; }
-    case 'login-back': state.login = { step: 'number', phone: '' }; return render();
     case 'native-setup': NATIVE?.setup(); return;
     case 'live-signals': state.manual = false; readNative(true); syncPanel(); return;
     case 'paid-yes': {
@@ -782,19 +812,6 @@ document.addEventListener('click', (e) => {
 document.addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
-  if (f.id === 'login-form') {
-    const phone = $('#login-phone').value.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
-    if (phone !== DEMO_PHONE) { $('#login-error').hidden = false; return; }
-    state.login = { step: 'code', phone };
-    return render();
-  }
-  if (f.id === 'otp-form') {
-    if ($('#otp').value.trim() !== DEMO_CODE) { $('#otp-error').hidden = false; return; }
-    state.signedIn = true;
-    state.user.phone = state.login.phone;
-    state.login = { step: 'number', phone: '' };
-    return go('home');
-  }
   if (f.id === 'manual-form') {
     const vpa = f.elements.namedItem('vpa').value.trim().toLowerCase();
     if (!isVpa(vpa)) { $('#manual-error').hidden = false; return; }

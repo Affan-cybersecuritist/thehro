@@ -62,7 +62,7 @@ When the hold clears, Thehro opens your usual UPI app with the payee and amount 
 | Hand-off to your UPI app | Real `upi://pay` link | Real intent |
 | Cellular call context | **Simulated** in the Demo panel; a browser cannot read phone calls | Call state can be observed with permission on supported Android devices; no call speech is captured or classified |
 | Screen sharing and remote-control apps | **Simulated** in the Demo panel | UI placeholders only; live Android signals are not connected |
-| Guided demo | Simulated browser scenario; can demonstrate a second-screen helper | Sample story uses Android risk rules, a simulated call and Priya's same-device demo code; no UPI intent or real payment |
+| Guided demo | Simulated browser scenario; can demonstrate a second-screen helper | Uses the same Android Home/Review/Hold screens with sample signals and Priya's same-device demo code; no UPI intent or real payment |
 | Trusted person on a second phone | Web demo can share a review link and simulate the other screen | Request can be drafted; second-device pairing and remote approval are not implemented |
 
 ## Architecture
@@ -128,7 +128,7 @@ docs/                      one-pager, native plan, web app notes, screenshots
 
 Full write-up: [docs/one-pager.md](docs/one-pager.md)
 
-## Demo sign-in and tamper-proof record
+## Start screen and tamper-proof record
 
-- **Web demo sign-in:** use the test number 98765 43210 and code 123456. No SMS is sent and no account is made. The Kotlin Android app does not implement account login.
+- **Mode choice:** both web and Android start with separate Demo and real-use choices. Demo goes straight in without login and never launches UPI. The browser payment path can scan/review and hand off a UPI link, but it cannot observe cellular calls; use the Android app for that signal. The prototype uses local data and has no account backend, so it does not request or send OTPs.
 - **Tamper-proof record:** every block, hold, release and cancel is written to a local log where each entry carries the SHA-256 of the one before it. If anyone edits an old entry, "Check the record" shows exactly where the chain breaks. It is a plain hash chain, not a blockchain, coin or token.

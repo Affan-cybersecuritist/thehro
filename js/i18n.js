@@ -20,7 +20,7 @@ const STRINGS = {
     brandTag: 'UPI payment pause',
 
     titles: {
-      login: 'Sign in',
+      login: 'Get started',
       record: 'Tamper-proof record',
       home: 'Home',
       scan: 'Scan a QR',
@@ -38,6 +38,13 @@ const STRINGS = {
     },
 
     demoMode: 'Demo mode',
+    pathTitle: 'Choose how to try Thehro',
+    pathLede: 'Try the guided simulation, or use the browser payment flow. No account or phone number is needed for this prototype.',
+    pathDemo: 'Start the guided demo',
+    pathDemoNote: 'Sample call, message and payment signals. Uses the same screens and risk rules, never opens UPI, and keeps demo data out of saved history.',
+    pathBrowser: 'Use the browser payment flow',
+    pathBrowserNote: 'This device can scan and review a QR and open a UPI link. It cannot observe cellular calls; use the Android app for that.',
+    pathAndroid: 'Get the Android app for live call context',
     loginTitle: 'Sign in with your mobile number',
     loginLede: 'No SMS is sent and no account is made. Use the test number 98765 43210 and the code 123456.',
     mobileNumber: 'Mobile number',
@@ -262,7 +269,7 @@ const STRINGS = {
     brandTag: 'UPI स्कैम-कॉल सुरक्षा',
 
     titles: {
-      login: 'साइन इन',
+      login: 'शुरू करें',
       record: 'सुरक्षित रिकॉर्ड',
       home: 'होम',
       scan: 'QR स्कैन करें',
@@ -280,6 +287,13 @@ const STRINGS = {
     },
 
     demoMode: 'डेमो मोड',
+    pathTitle: 'ठहरो को आज़माने का तरीका चुनें',
+    pathLede: 'गाइडेड सिमुलेशन देखें या ब्राउज़र में भुगतान प्रवाह आज़माएँ। इस प्रोटोटाइप के लिए खाते या फ़ोन नंबर की ज़रूरत नहीं है।',
+    pathDemo: 'गाइडेड डेमो शुरू करें',
+    pathDemoNote: 'कॉल, संदेश और भुगतान के नमूना संकेत। वही स्क्रीन और जोखिम नियम; UPI नहीं खुलेगा और डेमो इतिहास में सेव नहीं होगा।',
+    pathBrowser: 'ब्राउज़र भुगतान प्रवाह आज़माएँ',
+    pathBrowserNote: 'यह डिवाइस QR स्कैन और UPI लिंक खोल सकता है, पर मोबाइल कॉल नहीं देख सकता। कॉल संदर्भ के लिए Android ऐप इस्तेमाल करें।',
+    pathAndroid: 'लाइव कॉल संदर्भ के लिए Android ऐप लें',
     loginTitle: 'अपने मोबाइल नंबर से साइन इन करें',
     loginLede: 'कोई SMS नहीं भेजा जाता और कोई खाता नहीं बनता। टेस्ट नंबर 98765 43210 और कोड 123456 का उपयोग करें।',
     mobileNumber: 'मोबाइल नंबर',
@@ -504,7 +518,7 @@ const STRINGS = {
     brandTag: 'UPI மோசடி அழைப்பு பாதுகாப்பு',
 
     titles: {
-      login: 'உள்நுழைக',
+      login: 'தொடங்குங்கள்',
       record: 'பாதுகாப்பான பதிவு',
       home: 'முகப்பு',
       scan: 'QR ஸ்கேன் செய்',
@@ -522,6 +536,13 @@ const STRINGS = {
     },
 
     demoMode: 'டெமோ முறை',
+    pathTitle: 'Thehro-வை எப்படிப் பயன்படுத்துவது?',
+    pathLede: 'வழிகாட்டப்பட்ட மாதிரியைப் பாருங்கள் அல்லது உலாவியில் கட்டணப் பாதையை முயற்சிக்கவும். இந்த முன்மாதிரிக்கு கணக்கு அல்லது தொலைபேசி எண் தேவையில்லை.',
+    pathDemo: 'வழிகாட்டப்பட்ட டெமோவைத் தொடங்கு',
+    pathDemoNote: 'மாதிரி அழைப்பு, செய்தி, கட்டணச் சிக்னல்கள். அதே திரைகளும் ஆபத்து விதிகளும்; UPI திறக்காது, டெமோ வரலாறும் சேமிக்காது.',
+    pathBrowser: 'உலாவிக் கட்டணப் பாதையைப் பயன்படுத்து',
+    pathBrowserNote: 'இந்தச் சாதனத்தில் QR-ஐச் சரிபார்த்து UPI இணைப்பைத் திறக்கலாம். செல்லிடப்பேசி அழைப்புகளைப் பார்க்க முடியாது; அதற்கு Android செயலியைப் பயன்படுத்தவும்.',
+    pathAndroid: 'அழைப்பு நிலைக்கான Android செயலியைப் பெறுங்கள்',
     loginTitle: 'உங்கள் மொபைல் எண்ணுடன் உள்நுழையவும்',
     loginLede: 'SMS அனுப்பப்படாது, கணக்கும் உருவாக்கப்படாது. சோதனை எண் 98765 43210 மற்றும் குறியீடு 123456-ஐப் பயன்படுத்தவும்.',
     mobileNumber: 'மொபைல் எண்',
