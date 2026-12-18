@@ -405,32 +405,35 @@ private fun FinalistHomeScreen(
     onSpeak: () -> Unit
 ) {
     var showTesting by remember { mutableStateOf(false) }
-    val surface = MaterialTheme.colorScheme.surface
+    val surface = Color(0xFFFFFFFF)
+    val ink = Color(0xFF132238)
+    val navy = Color(0xFF14243A)
+    Surface(color = Color(0xFFF4F6F8), modifier = Modifier.fillMaxSize()) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(38.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                    Text("T", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                Box(Modifier.size(42.dp).background(navy, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                    Text("T", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
                 Column {
-                    Text("THEHRO", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                    Text("PAYMENT SAFETY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("THEHRO", style = MaterialTheme.typography.titleLarge, color = ink, fontWeight = FontWeight.Bold)
+                    Text("PAYMENT SAFETY / LOCAL", style = MaterialTheme.typography.labelSmall, color = Color(0xFF667085))
                 }
             }
-            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(50.dp)) {
-                Text("●  LOCAL", modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Surface(color = Color(0xFFE0F4E8), shape = RoundedCornerShape(50.dp)) {
+                Text("●  ACTIVE", modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp), style = MaterialTheme.typography.labelLarge, color = Color(0xFF17663D))
             }
         }
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+        Surface(color = navy, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("Home" to "home", "Review" to "review", "Trusted" to "guardian").forEach { (label, value) ->
                     val selected = screen == value
-                    Surface(color = if (selected) Color.White else Color.Transparent, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                    Surface(color = if (selected) Color(0xFF2E435E) else Color.Transparent, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
                         TextButton(onClick = { onScreenChange(value) }, modifier = Modifier.fillMaxWidth()) {
-                            Text(label, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(label, color = if (selected) Color.White else Color(0xFFB9C6D6))
                         }
                     }
                 }
@@ -522,6 +525,7 @@ private fun FinalistHomeScreen(
                 }
             }
         }
+    }
     }
 }
 
