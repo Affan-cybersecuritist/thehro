@@ -261,7 +261,14 @@ class MainActivity : ComponentActivity() {
             (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
         messageMonitoringEnabled.value = manager.isNotificationListenerAccessGranted(
             ComponentName(this, app.thehro.messages.ThehroMessageListenerService::class.java))
-        if (!messageMonitoringEnabled.value) getSharedPreferences("thehro_message_signal", MODE_PRIVATE).edit().clear().apply()
+        // Android drops the listener after app updates and on some OEMs (Honor); ask it to reconnect every time.
+        if (messageMonitoringEnabled.value && !app.thehro.messages.ThehroMessageListenerService.connected) {
+            val listener = ComponentName(this, app.thehro.messages.ThehroMessageListenerService::class.java)
+            // Toggling the component forces Android to bind it again; requestRebind alone is ignored on some builds.
+            packageManager.setComponentEnabledSetting(listener, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+            packageManager.setComponentEnabledSetting(listener, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+            android.service.notification.NotificationListenerService.requestRebind(listener)
+        }
     }
 
     override fun onDestroy() {
@@ -398,7 +405,8 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     val holdTimingPrefs = remember { context.getSharedPreferences("thehro_call_hold", Context.MODE_PRIVATE) }
     var introComplete by remember { mutableStateOf(introPrefs.getBoolean("complete", false)) }
     var demoMode by remember { mutableStateOf(false) }
-    var payment by remember { mutableStateOf(initial ?: stored?.payment ?: Payment("", "", 0.0)) }
+    val storedHoldActive = stored?.state.let { it is HoldState.OnCall || it is HoldState.Cooling || it is HoldState.Releasable }
+    var payment by remember { mutableStateOf((if (storedHoldActive) stored?.payment else initial) ?: stored?.payment ?: Payment("", "", 0.0)) }
     var externalUpiAppAvailable by remember { mutableStateOf(hasExternalUpiApp(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -573,7 +581,11 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         }
     }
     LaunchedEffect(initial) {
-        if (initial != null) {
+        val holdActive = hold is HoldState.OnCall || hold is HoldState.Cooling || hold is HoldState.Releasable
+        // Never let a new payment link overwrite the payment that is on hold.
+        if (initial != null && holdActive && initial != payment) {
+            Toast.makeText(context, "A payment is already on hold. Cancel or finish it before starting another.", Toast.LENGTH_LONG).show()
+        } else if (initial != null) {
             payment = initial
             amountInput = initial.amount.takeIf { it > 0 }?.let { "%.2f".format(Locale.US, it) } ?: ""
             message = ""
@@ -1151,17 +1163,12 @@ private fun FinalistHomeScreen(
                 if (!demoMode && automaticMessageSignal != null) {
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3D4)), shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Recent ${automaticMessageSignal.source} preview signal", style = MaterialTheme.typography.titleMedium, color = ink)
-                            Text("${automaticMessageSignal.findings.take(2).joinToString("; ")}. This may not relate to this payment.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
-                            val linkedToThisPayment = app.thehro.core.AutomaticMessageMonitor.appliesToPayment(automaticMessageSignal.linkedVpa, payment.vpa)
-                            if (linkedToThisPayment) {
-                                Text("Included in this payment assessment. Check that the message is actually about this recipient.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF8A5A00))
-                                TextButton(onClick = onForgetMessageSignal, modifier = Modifier.fillMaxWidth()) { Text("Remove message context") }
-                            } else {
-                                Text(if (automaticMessageSignal.linkedVpa.isNullOrBlank() && automaticMessageSignal.linkedToNextPayment) "Armed; it is not included until linked to this payee." else if (!automaticMessageSignal.linkedVpa.isNullOrBlank()) "Linked to ${automaticMessageSignal.linkedVpa}; it does not affect this different payee." else "It will not affect this decision until you link it.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
-                                OutlinedButton(onClick = onLinkMessageSignal, modifier = Modifier.fillMaxWidth()) { Text("Link to this payment review") }
-                                TextButton(onClick = onForgetMessageSignal, modifier = Modifier.fillMaxWidth()) { Text("Forget this message signal") }
-                            }
+                            val mins = ((System.currentTimeMillis() - automaticMessageSignal.observedAt) / 60_000).coerceAtLeast(0)
+                            Text("Suspicious ${automaticMessageSignal.source} ${if (mins == 0L) "just now" else "$mins min ago"}", style = MaterialTheme.typography.titleMedium, color = ink)
+                            Text("${automaticMessageSignal.findings.take(3).joinToString("; ")}.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
+                            Text(if (automaticMessageSignal.vpas.any { it.equals(payment.vpa, true) }) "This message named this exact UPI ID." else "Thehro counts this message in every payment review for 30 minutes after it arrives.",
+                                style = MaterialTheme.typography.bodyMedium, color = Color(0xFF8A5A00))
+                            TextButton(onClick = onForgetMessageSignal, modifier = Modifier.fillMaxWidth()) { Text("This message is not related, ignore it") }
                         }
                     }
                 }

@@ -17,6 +17,13 @@ import app.thehro.core.MessageHeuristics
 import app.thehro.data.AutomaticMessageSignalStore
 
 class ThehroMessageListenerService : NotificationListenerService() {
+    companion object { @Volatile var connected = false }
+    override fun onListenerConnected() { connected = true }
+    override fun onListenerDisconnected() {
+        connected = false
+        requestRebind(android.content.ComponentName(this, ThehroMessageListenerService::class.java))
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (getSharedPreferences("thehro_mode", Context.MODE_PRIVATE).getBoolean("demo_active", false)) return
         val defaultSms = runCatching { Telephony.Sms.getDefaultSmsPackage(this) }.getOrNull()

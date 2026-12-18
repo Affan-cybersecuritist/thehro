@@ -55,5 +55,8 @@ class AutomaticMessageMonitorTest {
     @Test fun upiIdsInMessagesAreExtractedButEmailsAreNot() {
         val check = MessageHeuristics.analyze("Send the money to Safe.Acct@okicici now, mail proof to help@gmail.com")
         assertEquals(listOf("safe.acct@okicici"), check.vpas)
+        val real = MessageHeuristics.analyze("Your account will be blocked today. This is RBI officer. Send me the money to safe.acct@okicici immediately to verify.")
+        assertTrue(real.findings.any { it.startsWith("A request to move money") })
+        assertTrue(real.score >= .95)
     }
 }

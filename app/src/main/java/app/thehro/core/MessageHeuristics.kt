@@ -25,7 +25,7 @@ object MessageHeuristics {
         RegexOption.IGNORE_CASE
     )
     private val moneyMove = Regex(
-        "\\b(?:safe\\s+account|verification\\s+account|transfer\\s+(?:the\\s+)?money|send\\s+(?:the\\s+)?money|pay\\s+(?:a\\s+)?(?:refund|release|verification)?\\s*fee|approve\\s+(?:the\\s+)?collect\\s+request|scan\\s+(?:this\\s+)?(?:for\\s+)?refund)\\b",
+        "\\b(?:safe\\s+account|verification\\s+account|(?:transfer|send)\\s+(?:me\\s+|us\\s+)?(?:the\\s+|your\\s+)?money|pay\\s+(?:a\\s+)?(?:refund|release|verification)?\\s*fee|approve\\s+(?:the\\s+)?collect\\s+request|scan\\s+(?:this\\s+)?(?:for\\s+)?refund)\\b",
         RegexOption.IGNORE_CASE
     )
     private val localLanguageUrgency = Regex("अभी तुरंत|तुरंत कार्रवाई|तुरन्त|खाता.{0,12}(?:बंद|ब्लॉक)|कॉल मत काटो|உடனடியாக|உடனே|கணக்கு.{0,14}(?:முடக்க|நிறுத்த)|அழைப்பைத்? துண்டிக்காதீர்கள்", RegexOption.IGNORE_CASE)
