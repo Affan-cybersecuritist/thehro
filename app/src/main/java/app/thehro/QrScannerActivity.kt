@@ -48,7 +48,9 @@ class QrScannerActivity : ComponentActivity() {
                             setResult(Activity.RESULT_OK, intent.apply { data = android.net.Uri.parse(raw); putExtra("from_image", true) })
                             finish()
                         } else {
-                            scanStatusView?.text = getString(R.string.qr_none_in_image)
+                            // Same plain warning as the camera: a website QR is how fake payment pages are reached.
+                            val web = codes.any { it.rawValue?.startsWith("http", ignoreCase = true) == true }
+                            scanStatusView?.text = getString(if (web) R.string.qr_web_link else R.string.qr_none_in_image)
                             rebindCamera?.invoke()
                         }
                     }
