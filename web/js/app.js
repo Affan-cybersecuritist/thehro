@@ -193,7 +193,7 @@ const CAPTIONS = {
   pair: "Pairing Priya's phone, so she can make release codes for Kamala's held payments.",
   helper: "Priya's phone. She sees the held payment and can make a 6-digit release code that only works for this payment.",
 };
-const NAV = { home: 'home', scan: 'scan', intent: 'scan', manual: 'scan', amount: 'scan', check: 'scan', record: 'record', settings: 'settings', pair: 'settings', helper: 'settings', link: 'settings', intro: 'home' };
+const NAV = { home: 'home', scan: 'scan', intent: 'scan', manual: 'scan', amount: 'scan', check: 'scan', record: 'record', settings: 'settings', pair: 'settings', helper: 'settings', link: 'settings' };
 const APK = 'https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk';
 let resetArmed = false;
 
@@ -232,6 +232,7 @@ function setCaption(key) {
   const el = $('#caption');
   if (!el) return;
   if (state.mode === 'demo' && key === 'home') { el.textContent = 'This is a simulated story. Pick a sample payment to see the same review and hold flow; Demo never opens UPI.'; return; }
+  if (state.mode === 'demo' && key === 'pay') { el.textContent = 'Demo complete. In real use Thehro would now hand the payment to your own UPI app; here nothing opens and no money moves.'; return; }
   if (state.mode === 'demo' && key === 'helper') { el.textContent = "Priya's helper screen is simulated in this browser. No message is sent to another phone."; return; }
   el.textContent = CAPTIONS[key] || CAPTIONS[key.split(':')[0]] || '';
 }
@@ -260,39 +261,27 @@ async function logEvent(event, src, note) {
 const screens = {
   login() {
     const cur = lang();
-    return `<section class="screen sheet">
-      <div class="sheet-card">
-        <span class="demo-badge">THEHRO</span>
-        <h1>${esc(t(cur, 'pathTitle'))}</h1>
-        <p class="lede">${esc(t(cur, 'pathLede'))}</p>
-        <details class="path-help">
-          <summary>${esc(t(cur, 'pathHow'))}</summary>
-          <ol><li>${esc(t(cur, 'pathStep1'))}</li><li>${esc(t(cur, 'pathStep2'))}</li><li>${esc(t(cur, 'pathStep3'))}</li></ol>
-        </details>
-        <div class="stack">
-          <button class="btn primary" type="button" data-action="sign-in-phone">${esc(t(cur, 'pathPhone'))}</button>
-          <p class="small">${esc(t(cur, 'pathPhoneNote'))}</p>
-          <button class="btn" type="button" data-action="enter-demo">${esc(t(cur, 'pathDemo'))}</button>
-          <p class="small">${esc(t(cur, 'pathDemoNote'))}</p>
-          <button class="btn quiet" type="button" data-action="enter-browser">${esc(t(cur, 'pathBrowser'))}</button>
-          <p class="small">${esc(t(cur, 'pathBrowserNote'))}</p>
-          <a class="btn quiet" href="https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk">${esc(t(cur, 'pathAndroid'))}</a>
+    const beat = (cls, icon, key) => `<li class="${cls}"><span>${icon}</span><b>${esc(t(cur, key))}</b></li>`;
+    return `<section class="screen sheet welcome">
+      <div class="sheet-card welcome-card">
+        <div class="hero">
+          <img src="icons/icon.svg" alt="" width="52" height="52">
+          <h1>${esc(t(cur, 'pathTitle'))}</h1>
+          <p>${esc(t(cur, 'pathLede'))}</p>
+          <ol class="hero-flow">${beat('f-call', icons.phone, 'heroStep1')}${beat('f-hold', icons.pause, 'heroStep2')}${beat('f-key', icons.key, 'heroStep3')}</ol>
         </div>
-      </div>
-    </section>`;
-  },
-
-  // The demo's 20-second story before the live scenario.
-  intro() {
-    const l = lang();
-    const beats = [['📞', 'introCall'], ['🧩', 'introJoin'], ['⏸', 'introHold'], ['🔑', 'introKey']];
-    return `<section class="screen sheet">
-      <div class="sheet-card intro-card">
-        <span class="demo-badge">${esc(t(l, 'introBadge'))}</span>
-        <h1>${esc(t(l, 'introTitle'))}</h1>
-        <ol class="intro-beats">${beats.map(([icon, key], i) => `<li style="--i:${i}"><span aria-hidden="true">${icon}</span><p>${esc(t(l, key))}</p></li>`).join('')}</ol>
-        <button class="btn primary" type="button" data-action="intro-start">${esc(t(l, 'introGo'))}</button>
-        <button class="btn quiet" type="button" data-action="sign-out">${esc(t(l, 'linkBack'))}</button>
+        <button class="btn primary big-cta" type="button" data-action="enter-demo"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>${esc(t(cur, 'pathDemo'))}<small>${esc(t(cur, 'pathDemoNote'))}</small></span></button>
+        <div class="alt-paths">
+          <button class="btn quiet" type="button" data-action="sign-in-phone">${esc(t(cur, 'pathPhone'))}</button>
+          <button class="btn quiet" type="button" data-action="enter-browser">${esc(t(cur, 'pathBrowser'))}</button>
+        </div>
+        <div class="welcome-foot">
+          <details class="path-help">
+            <summary>${esc(t(cur, 'pathHow'))}</summary>
+            <ol><li>${esc(t(cur, 'pathStep1'))}</li><li>${esc(t(cur, 'pathStep2'))}</li><li>${esc(t(cur, 'pathStep3'))}</li></ol>
+          </details>
+          <a class="link" href="${APK}">${esc(t(cur, 'pathAndroid'))} ↓</a>
+        </div>
       </div>
     </section>`;
   },
@@ -755,6 +744,7 @@ async function renderHelper(req, secret, elderName, demo) {
   $('#tell-cancel').addEventListener('click', () => {
     $('#tell-cancel').textContent = t(l, 'helperTellCancel', elderName);
   });
+  paintTour(false);
 }
 
 /* ---------- Alerts for the trusted person ---------- */
@@ -811,6 +801,7 @@ const calmPhone = () => ({ call: { kind: 'none', startedAt: null }, screenRecord
 
 // Signing out returns to the welcome screen. From here (not from the phone), the phone is told so it forgets this browser too.
 function signOut(tellPhone) {
+  endTour();
   // Leaving the demo goes back to where the person was: still signed in to their phone, or the welcome screen.
   if (state.mode === 'demo') {
     state = previousStateBeforeDemo || load(); previousStateBeforeDemo = null;
@@ -951,6 +942,7 @@ function render() {
   if (state.screen === 'scan') startCamera();
   if (state.screen === 'check') startPayAnywayCountdown();
   save();
+  paintTour(false);
 }
 
 function go(screen) { activeHelper = null; state.screen = screen; render(); window.scrollTo(0, 0); $('#phone').scrollTop = 0; }
@@ -1057,20 +1049,15 @@ document.addEventListener('click', (e) => {
       state.history = []; state.ledger = []; state.helper.secret = newSecret(); state.hold = null; state.draft = null; state.released = null;
       state.phone = { call: { kind: 'none', startedAt: null }, screenRecorded: false, remoteApp: null, message: '', messageScore: 0, messageTop: [] };
       state.speed = 60;
-      return go('intro');
+      return applyPreset('arrest');
     }
-    case 'intro-start': go('home'); setPanel(true); document.querySelector('[data-preset="arrest"]')?.click(); return;
     case 'enter-browser': {
       state.mode = 'browser'; state.signedIn = true; if (!state.user.name || state.user.name === 'Kamala') state.user.name = 'You';
       state.phone = calmPhone();
       state.hold = null; state.draft = null; state.released = null; return go('home');
     }
     case 'exit-demo': return signOut(false);
-    case 'demo-restart': {
-      state.hold = null; state.draft = null; state.released = null; state.phone.message = '';
-      state.phone.call = { kind: 'none', startedAt: null }; state.phone.messageScore = 0; state.phone.messageTop = [];
-      state.screen = 'home'; render(); setPanel(true); return;
-    }
+    case 'demo-restart': return applyPreset(state.story || 'arrest');
     case 'home': return go('home');
     case 'scan': return go('scan');
     case 'manual': return go('manual');
@@ -1233,6 +1220,7 @@ function setMessage(text) {
 function syncPanel() {
   const ph = state.phone;
   document.querySelectorAll('input[name="call"]').forEach((r) => { r.checked = r.value === ph.call.kind; });
+  document.querySelectorAll('[data-preset]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.preset === state.story)));
   document.querySelectorAll('input[name="speed"]').forEach((r) => { r.checked = Number(r.value) === state.speed; });
   $('#screen-rec').checked = ph.screenRecorded;
   $('#remote-app').checked = Boolean(ph.remoteApp);
@@ -1255,14 +1243,18 @@ function updateCallLabel() {
   $('#situation-summary').textContent = ph.call.kind === 'none' ? t(lang(), 'demoNoCall') : `${t(lang(), 'demoCall')[ph.call.kind]} · ${mmss(Date.now() - ph.call.startedAt)}`;
 }
 
+// A story starts from nothing: its own call, message and payee, no payment, hold or past payees.
 function applyPreset(name) {
   const p = PRESETS[name];
+  globalThis.speechSynthesis?.cancel();
+  Object.assign(state, { story: name, hold: null, draft: null, result: null, released: null, codeTries: 0 });
+  if (state.mode === 'demo') { state.history = []; state.ledger = []; }
   state.phone.screenRecorded = p.screenRecorded;
   state.phone.remoteApp = p.remoteApp;
   setCall(p.call.kind, p.call.minsAgo || 0);
   setMessage(p.message);
-  state.hold = null;
   go('home');
+  if (state.mode === 'demo') startTour(name);
 }
 
 function wirePanel() {
@@ -1285,7 +1277,10 @@ function wirePanel() {
   $('#remote-app').addEventListener('change', (e) => { state.phone.remoteApp = e.target.checked ? 'AnyDesk' : null; refreshWatch(); save(); });
   let t;
   $('#message').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => setMessage(e.target.value), 200); });
-  $('#reset').addEventListener('click', () => { localStorage.removeItem(STORE); state = freshState(); syncPanel(); go('home'); });
+  $('#reset').addEventListener('click', () => {
+    if (state.mode === 'demo') return applyPreset(state.story || 'arrest');
+    localStorage.removeItem(STORE); state = freshState(); syncPanel(); go('home');
+  });
   $('#situation-toggle').addEventListener('click', () => setPanel(true));
   $('#situation-close').addEventListener('click', () => setPanel(false));
   $('#scrim').addEventListener('click', () => setPanel(false));
@@ -1300,6 +1295,214 @@ function setPanel(open) {
   $('#app').classList.toggle('demo-open', open);
   $('#situation-toggle').setAttribute('aria-expanded', String(open));
 }
+
+/* ---------- Guided tour: one story, step by step, pointing at the real control ---------- */
+// Each step names the screen it needs (`at`), whether the story's call is on, the element to light up,
+// and whether tapping that element moves on (`tap`: ms to let the app react first). Text is tourStories[story][i].
+const STORY_PAYEE = {
+  arrest: { qr: 1 },
+  olx: { qr: 2 },
+  plumber: { vpa: 'selvam.plumber@oksbi', name: 'selvam.plumber@oksbi', amount: 800 },
+  quiet: { qr: 0, amount: 600 },
+};
+const CHIPS = { at: null, panel: 1, el: '.chips' };
+const TOURS = {
+  arrest: [
+    { at: 'home', call: 1 },
+    { at: 'home', call: 1, el: '#watch' },
+    { at: 'home', call: 1, panel: 1, el: '#msg-box' },
+    { at: 'home', call: 1, el: '.qa[data-action="scan"]', tap: 400 },
+    { at: 'scan', call: 1, el: '[data-action="sample"][data-i="1"]', tap: 400 },
+    { at: 'intent', call: 1, el: '[data-intent="pay"]', tap: 400 },
+    { at: 'amount', call: 1, el: '#amount-form .btn', tap: 400 },
+    { at: 'hold', call: 1, el: '.timer' },
+    { at: 'hold', call: 1, el: '.hold-side .card' },
+    { at: 'hold', call: 1, panel: 1, el: '#call-kind label', tap: 900 },
+    { at: 'hold', call: 0, el: '.timer' },
+    { at: 'hold', call: 0, el: '[data-action="helper-demo"]', tap: 400 },
+    { at: 'helper', call: 0, el: '#show-code', tap: 2600 },
+    { at: 'code', call: 0, el: '#code-form .btn', tap: 600 },
+    { ...CHIPS, at: 'pay' },
+  ],
+  olx: [
+    { at: 'home' },
+    { at: 'home', panel: 1, el: '#msg-box' },
+    { at: 'home', el: '.qa[data-action="scan"]', tap: 400 },
+    { at: 'scan', el: '[data-action="sample"][data-i="2"]', tap: 400 },
+    { at: 'intent', el: '[data-intent="receive"]', tap: 400 },
+    { at: 'block', el: '.block-card h1' },
+    { at: 'block', el: '.block-card [data-action="cancel"]', tap: 400 },
+    { at: 'cancelled', el: '.helpline' },
+    { ...CHIPS, at: 'cancelled' },
+  ],
+  plumber: [
+    { at: 'home', call: 1 },
+    { at: 'home', call: 1, el: '#watch' },
+    { at: 'home', call: 1, el: '.sa[data-action="manual"]', tap: 400 },
+    { at: 'manual', call: 1, el: '#manual-form .btn', tap: 400 },
+    { at: 'amount', call: 1, el: '#amount-form .btn', tap: 400 },
+    { at: 'hold', call: 1, el: '.hold-side .card' },
+    { at: 'hold', call: 1, panel: 1, el: '#call-kind label', tap: 900 },
+    { at: 'hold', call: 0, el: '.timer' },
+    { ...CHIPS, at: 'hold', call: 0 },
+  ],
+  quiet: [
+    { at: 'home' },
+    { at: 'home', el: '#watch' },
+    { at: 'home', el: '.qa[data-action="scan"]', tap: 400 },
+    { at: 'scan', el: '[data-action="sample"][data-i="0"]', tap: 400 },
+    { at: 'intent', el: '[data-intent="pay"]', tap: 400 },
+    { at: 'amount', el: '#amount-form .btn', tap: 400 },
+    { at: 'check', el: '.reasons-box' },
+    { at: 'check', el: '#pay-anyway', tap: 400 },
+    { ...CHIPS, at: 'pay' },
+  ],
+};
+let tour = null;
+let tourTimer = null;
+
+function storyPayee(story, intent = 'pay') {
+  const p = STORY_PAYEE[story];
+  const qr = p.qr != null ? parseUpi(SAMPLES[p.qr].link) : p;
+  return { vpa: qr.vpa, name: qr.name || qr.vpa, amount: qr.amount || p.amount || null, intent };
+}
+
+// Brings the app to the screen a step needs, from wherever it is, so Next and Back always work.
+function tourStage(step, story) {
+  const at = step.at;
+  const PRE = ['home', 'scan', 'manual', 'intent', 'amount'];
+  const stale = state.hold || state.draft;
+  if (PRE.includes(at)) Object.assign(state, { hold: null, released: null, result: null });
+  if (at === 'home' && (state.screen !== 'home' || activeHelper || stale)) { state.draft = null; go('home'); }
+  if (at === 'scan' && state.screen !== 'scan') go('scan');
+  if (at === 'manual' && state.screen !== 'manual') go('manual');
+  if (at === 'intent' && state.screen !== 'intent') { state.draft = storyPayee(story, null); go('intent'); }
+  if (at === 'amount' && state.screen !== 'amount') { state.draft = storyPayee(story); go('amount'); }
+  if (at === 'check' && state.screen !== 'check') { state.draft = storyPayee(story); runCheck(); }
+  if (at === 'block' && state.screen !== 'block') { state.draft = storyPayee(story, 'receive'); runCheck(); }
+  if (at === 'cancelled' && state.screen !== 'cancelled') { state.hold = null; state.draft = null; go('cancelled'); }
+  if (['hold', 'helper', 'code'].includes(at)) {
+    if (!state.hold) { state.draft = storyPayee(story); runCheck(); }
+    if (at !== 'helper' && (state.screen !== 'hold' || activeHelper)) go('hold');
+  }
+  if (at === 'pay' && state.screen !== 'pay') {
+    if (state.screen === 'check') release('check');
+    else { if (!state.hold) { state.draft = storyPayee(story); runCheck(); } release('helper'); }
+  }
+  // Typed fields the person would fill in: fill them if they are still empty.
+  const p = storyPayee(story);
+  if (at === 'manual' && $('#vpa') && !$('#vpa').value) $('#vpa').value = p.vpa;
+  if (at === 'amount' && $('#amt') && !$('#amt').value && p.amount) $('#amt').value = p.amount;
+  if (at === 'helper') {
+    if (!activeHelper) renderHelper(helperRequest(), state.helper.secret, state.user.name, true);
+    const spoke = $('#spoke');
+    if (spoke && !spoke.checked) { spoke.checked = true; spoke.dispatchEvent(new Event('change')); }
+  }
+  if (at === 'code' && $('#code') && !$('#code').value) {
+    releaseCode(state.helper.secret, helperRequest()).then((c) => { if ($('#code') && !$('#code').value) $('#code').value = c; });
+  }
+}
+
+function startTour(story) {
+  tour = { story, i: 0, busy: false };
+  showStep();
+}
+function endTour() {
+  tour = null;
+  clearInterval(tourTimer);
+  $('#tour')?.remove();
+}
+
+function showStep() {
+  if (!tour) return;
+  const step = TOURS[tour.story][tour.i];
+  const p = PRESETS[tour.story];
+  if (step.call === 1 && state.phone.call.kind === 'none') setCall(p.call.kind, p.call.minsAgo || 0);
+  if (step.call === 0 && state.phone.call.kind !== 'none') setCall('none');
+  tourStage(step, tour.story);
+  setPanel(Boolean(step.panel) || wide());
+  paintTour(true);
+  clearInterval(tourTimer);
+  tourTimer = setInterval(() => placeTour(false), 250);
+}
+
+function tourMove(by) {
+  if (!tour) return;
+  const n = TOURS[tour.story].length;
+  if (tour.i + by >= n) return endTour();
+  tour.i = Math.max(0, tour.i + by);
+  tour.busy = false;
+  showStep();
+}
+
+// Draws the coach mark in the current language; called on each step, render and language change.
+function paintTour(scroll) {
+  if (!tour) return;
+  const l = lang();
+  const steps = TOURS[tour.story];
+  const step = steps[tour.i];
+  const last = tour.i === steps.length - 1;
+  let box = $('#tour');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'tour';
+    box.className = 'tour';
+    document.body.append(box);
+  }
+  box.innerHTML = `<div class="tour-dim"></div><div class="tour-hole"></div>
+    <div class="tour-tip" role="dialog" aria-label="${esc(t(l, 'pathDemo'))}">
+      <div class="tour-dots" aria-hidden="true">${steps.map((_, i) => `<i class="${i === tour.i ? 'on' : i < tour.i ? 'done' : ''}"></i>`).join('')}</div>
+      <p class="tour-text" aria-live="polite">${esc(t(l, 'tourStories')[tour.story][tour.i])}</p>
+      ${step.tap ? `<p class="tour-tap">👆 ${esc(t(l, 'tourTap'))}</p>` : ''}
+      <div class="tour-btns">
+        ${last ? '' : `<button type="button" class="tour-skip" data-tour="skip">${esc(t(l, 'tourSkip'))}</button>`}
+        <span>${tour.i + 1} / ${steps.length}</span>
+        ${tour.i ? `<button type="button" class="tour-back" data-tour="back">${esc(t(l, 'tourBack'))}</button>` : ''}
+        <button type="button" class="tour-next" data-tour="next">${esc(t(l, last ? 'tourDone' : 'tourNext'))}</button>
+      </div>
+    </div>`;
+  placeTour(scroll);
+}
+
+function placeTour(scroll) {
+  const box = $('#tour');
+  if (!tour || !box) return;
+  const step = TOURS[tour.story][tour.i];
+  const el = step.el ? $(step.el) : null;
+  const tip = box.querySelector('.tour-tip');
+  const hole = box.querySelector('.tour-hole');
+  const dim = box.querySelector('.tour-dim');
+  const W = window.innerWidth, H = window.innerHeight;
+  const w = Math.min(380, W - 24);
+  tip.style.width = `${w}px`;
+  box.classList.toggle('centered', !el);
+  if (!el) { dim.style.clipPath = ''; tip.style.left = `${(W - w) / 2}px`; tip.style.top = `${Math.max(12, (H - tip.offsetHeight) / 2)}px`; return; }
+  if (scroll) el.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  const r = el.getBoundingClientRect();
+  const pad = 6;
+  const [x1, y1, x2, y2] = [r.left - pad, r.top - pad, r.right + pad, r.bottom + pad];
+  Object.assign(hole.style, { left: `${x1}px`, top: `${y1}px`, width: `${x2 - x1}px`, height: `${y2 - y1}px` });
+  dim.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${x1}px ${y1}px, ${x2}px ${y1}px, ${x2}px ${y2}px, ${x1}px ${y2}px, ${x1}px ${y1}px)`;
+  const th = tip.offsetHeight;
+  let top = r.bottom + 14;
+  if (top + th > H - 12) top = r.top - th - 14;
+  if (top < 12) top = H - th - 12; // no room above or below: dock it to the bottom edge
+  tip.style.top = `${top}px`;
+  tip.style.left = `${Math.min(Math.max(12, r.left + r.width / 2 - w / 2), W - w - 12)}px`;
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tour]');
+  if (b) { e.preventDefault(); return b.dataset.tour === 'skip' ? endTour() : tourMove(b.dataset.tour === 'back' ? -1 : 1); }
+  // Tapping the lit-up control does what it always does, then the tour moves on.
+  const step = tour && TOURS[tour.story][tour.i];
+  const el = step?.tap && $(step.el);
+  if (!el || tour.busy || !el.contains(e.target)) return;
+  tour.busy = true;
+  const at = tour.i;
+  setTimeout(() => { if (tour && tour.i === at) tourMove(1); }, step.tap);
+}, true);
+globalThis.addEventListener?.('resize', () => placeTour(false));
 
 /* ---------- Inside the Android app: the phone's real signals ---------- */
 

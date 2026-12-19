@@ -24,12 +24,20 @@ const text = () => $('#phone').textContent.replace(/\s+/g, ' ');
 const expect = (cond, msg) => { if (!cond) { console.log('FAIL:', msg, '\n', text().slice(0, 400)); process.exit(1); } console.log('ok -', msg); };
 
 // 0. Choose a mode directly; no fake login or OTP is presented.
-expect(/Start the guided demo/.test(text()) && /Use the browser payment flow/.test(text()), 'mode chooser is the first screen');
+expect(/Start the guided demo/.test(text()) && /Pay from this browser/.test(text()), 'mode chooser is the first screen');
 expect($('.path-help') && /Scan a payment QR/.test($('.path-help').textContent) && /browser cannot see calls or messages/.test($('.path-help').textContent), 'startup quick guide explains the browser and Android boundaries');
 const savedBeforeDemo = localStorage.getItem('thehro-v1');
 click('[data-action="enter-demo"]');
-expect(/Watch it happen/.test(text()), 'guided demo starts with the short story');
-click('[data-action="intro-start"]');
+expect($('#tour') && /Meet Kamala/.test($('#tour').textContent) && $('#tour.centered'), 'guided demo opens straight into the story tour');
+click('[data-tour="next"]');
+expect(/Thehro sees the call/.test($('#tour').textContent) && $('#watch.warn'), 'tour step 2 lights up the call card, with the WhatsApp call on');
+click('[data-tour="next"]');
+expect($('#situation').classList.contains('open') && /He sent her this message/.test($('#tour').textContent), 'tour opens the demo panel for the scam message');
+click('[data-tour="back"]'); click('[data-tour="skip"]');
+expect(!$('#tour'), 'Skip ends the tour');
+click('[data-preset="olx"]');
+expect(/selling a sofa/.test($('#tour').textContent) && $('input[name="call"]:checked').value === 'none' && /OLX/.test($('#message').value) && $('[data-preset="olx"]').getAttribute('aria-pressed') === 'true' && $('[data-preset="arrest"]').getAttribute('aria-pressed') === 'false', 'picking another story resets the call, message and tour to that story');
+click('[data-preset="arrest"]'); click('[data-tour="skip"]');
 expect(/Namaste/.test(text()) && /DEMO · SIMULATED/.test(text()), 'guided demo opens the same app screens without login');
 expect(!/ravikirana@okaxis/i.test(text()), 'demo does not reveal saved recipient history');
 click('[data-action="scan"]'); click('[data-action="sample"][data-i="1"]');
