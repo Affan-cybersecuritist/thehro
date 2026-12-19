@@ -133,7 +133,7 @@ object MessageInbox {
         update(context, id) { it.copy(score = raised.score, findings = raised.findings) }
         if (check.score >= AutomaticMessageMonitor.ALERT_THRESHOLD) return // already alerted
         if (raised.score < AutomaticMessageMonitor.ALERT_THRESHOLD) return // one or two reports: shown on the message, no alarm
-        AutomaticMessageSignalStore.save(context, source, raised)
+        AutomaticMessageSignalStore.save(context, source, raised, sender = sender)
         tellTrusted(context, label, sender, text, raised.findings.warnings())
         ActivityLog.add(context, source, true, "A reported scam number messaged you", "$reports Thehro users reported $sender")
         context.postReviewAlert(label, raised.findings.warnings().size)
@@ -153,7 +153,7 @@ object MessageInbox {
         val raised = MessageCheck(.75, check.findings + "Thehro's AI: $reason", check.vpas)
         update(context, id) { if (raise) it.copy(ai = verdict, aiReason = reason, score = raised.score, findings = raised.findings) else it.copy(ai = verdict, aiReason = reason) }
         if (!raise) return
-        AutomaticMessageSignalStore.save(context, source, raised)
+        AutomaticMessageSignalStore.save(context, source, raised, sender = sender)
         tellTrusted(context, label, sender, text, raised.findings)
         ActivityLog.add(context, source, true, "AI flagged a scam $label", reason)
         context.postReviewAlert(label, raised.findings.size)

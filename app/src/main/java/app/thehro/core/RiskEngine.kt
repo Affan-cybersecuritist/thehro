@@ -6,10 +6,18 @@ import kotlin.math.max
 data class Payment(val vpa: String, val name: String, val amount: Double, val note: String = "")
 // savedContact: true/false when Android identified the caller, null when unknown to Thehro.
 // reports: Thehro users who reported the caller's number; recentCalls: times this unsaved number called in the last hour.
+// outgoing: the user dialled (Android gives no number for that); trust: who the caller is to the user, when Thehro knows.
 data class CallSignal(val kind: Kind, val startedAt: Long? = null, val savedContact: Boolean? = null, val international: Boolean = false,
-                      val reports: Int = 0, val recentCalls: Int = 0) {
+                      val reports: Int = 0, val recentCalls: Int = 0, val outgoing: Boolean = false, val trust: CallerTrust = CallerTrust.UNKNOWN,
+                      val label: String? = null) {
     enum class Kind { NONE, RINGING, UNKNOWN, INTERNET, MANUAL }
 }
+/** TRUSTED: a person the user picked in Thehro. SAVED: in contacts for more than a week. UNKNOWN: anything else, including a contact saved this week. */
+enum class CallerTrust { UNKNOWN, SAVED, TRUSTED }
+
+/** A call that ended a short while ago. Scammers hang up, send the UPI ID or QR, and say "pay before I call back". */
+data class RecentCall(val endedAt: Long, val minutes: Long, val trust: CallerTrust = CallerTrust.UNKNOWN, val savedContact: Boolean? = null,
+                      val reports: Int = 0, val international: Boolean = false, val label: String? = null)
 data class PhoneSignals(
     val call: CallSignal = CallSignal(CallSignal.Kind.NONE),
     val screenRecorded: Boolean = false,
@@ -26,7 +34,11 @@ data class PhoneSignals(
     /** Different Thehro users who reported this UPI ID as a scam (Supabase), 0 when offline. */
     val communityReports: Int = 0,
     /** The UPI ID contains the number of an unknown caller from the last hour. */
-    val payeeIsCaller: Boolean = false
+    val payeeIsCaller: Boolean = false,
+    /** The last call, when it ended within RECENT_CALL_MINUTES and no call is live now. */
+    val recentCall: RecentCall? = null,
+    /** A warning message (or the UPI ID being paid) came from the number that called. */
+    val messageFromCaller: Boolean = false,
 )
 data class PaymentHistory(val vpa: String, val amount: Double, val name: String = "")
 data class RiskReason(val id: String, val points: Int, val text: String)
@@ -34,6 +46,8 @@ data class RiskAssessment(val level: Level, val score: Int, val reasons: List<Ri
 enum class Level { CLEAR, CHECK, HOLD, BLOCK }
 
 object RiskEngine {
+    /** How long after hang-up a call still counts for a payment. */
+    const val RECENT_CALL_MINUTES = 30
     private const val CHECK = 15
     // A first-time payee during an active call reaches 45 points (15 + 30),
     // which pauses the handoff for review/cooling. This is precautionary,
@@ -58,7 +72,9 @@ object RiskEngine {
         val impersonation = impersonationWord.containsMatchIn("${payment.name} ${payment.vpa.substringBefore('@')}")
         val vpaFromMessage = phone.messageVpas.any { it.equals(payment.vpa.trim(), ignoreCase = true) }
         val callActive = phone.call.kind == CallSignal.Kind.UNKNOWN || phone.call.kind == CallSignal.Kind.INTERNET || phone.call.kind == CallSignal.Kind.MANUAL
-        val answers = if (callActive) phone.callAnswers else emptySet()
+        val recent = phone.recentCall?.takeIf { !callActive && now - it.endedAt in 0..RECENT_CALL_MINUTES * 60_000L }
+        // What the user said about the caller still counts right after hang-up: the scammer's ask doesn't end with the call.
+        val answers = if (callActive || recent != null) phone.callAnswers else emptySet()
         if (!known) add("new-payee", 15, "You haven't paid this UPI ID through Thehro before.")
         val handle = payment.vpa.trim().substringAfter('@').lowercase()
         if (!known && UpiHandles.isLookAlike(handle)) add("lookalike-handle", 15, "\"@$handle\" looks made up to sound like a bank or an official service. Real UPI IDs end in plain handles like @ybl, @okaxis, @paytm or @oksbi; check the ID with the person before paying.")
@@ -94,12 +110,28 @@ object RiskEngine {
         // payment or message signal already warrants caution.
         val hasIndependentRisk = !known || unusualAmount || highAmount || messageWarning || phone.screenRecorded || phone.remoteApp != null ||
             impersonation || vpaFromMessage || answers.isNotEmpty() || phone.communityReports > 0 || phone.payeeIsCaller ||
-            (callActive && Reports.confirmed(phone.call.reports))
+            (callActive && Reports.confirmed(phone.call.reports)) || (recent != null && Reports.confirmed(recent.reports))
+        if ((callActive || recent != null) && hasIndependentRisk && phone.messageFromCaller)
+            add("message-from-caller", 20, "The message with this payment came from the number that called you. Call, then message, then pay is how most UPI scams run.")
+        if (recent != null && hasIndependentRisk && recent.trust != CallerTrust.TRUSTED) {
+            val ago = max(0, (now - recent.endedAt) / 60_000)
+            val who = when { recent.trust == CallerTrust.SAVED -> recent.label?.let { "$it" } ?: "A saved contact"; recent.savedContact == true -> "A number saved only recently"; else -> "A number you haven't saved" }
+            val whenText = if (ago < 1) "just now" else "$ago minute${if (ago == 1L) "" else "s"} ago"
+            if (Reports.confirmed(recent.reports)) add("call-reported", 35, "${recent.reports} Thehro users reported the number that called you $whenText as a scam.")
+            add("recent-call", if (recent.trust == CallerTrust.SAVED) 10 else 25,
+                "$who called you $whenText. Scammers often hang up, send a UPI ID or QR, and say pay before they call back.")
+            if (recent.minutes >= 10) add("call-long", 10, "That call lasted ${recent.minutes} minutes.")
+            if (recent.international) add("call-international", 10, "That call was from an international number.")
+        }
         if (callActive && hasIndependentRisk) {
             if (Reports.confirmed(phone.call.reports)) add("call-reported", 35, "${phone.call.reports} Thehro users reported the number you're on a call with as a scam.")
             else if (Reports.hint(phone.call.reports)) add("call-reported-few", 10, "${phone.call.reports} Thehro user${if (phone.call.reports == 1) "" else "s"} reported the number you're on a call with. A few reports can be a mistake or a prank, so this alone doesn't hold your payment.")
             if (phone.call.recentCalls >= 2) add("call-repeat", 10, "This number has called you ${phone.call.recentCalls} times in the last hour. Scammers keep calling back to keep up the pressure.")
-            add("call-context", 30, "You're on a call while paying someone with warning signs. A call alone isn't a scam, but scammers keep people on the phone while they pay.")
+            when (phone.call.trust) {
+                CallerTrust.TRUSTED -> add("call-context", 10, "You're on a call with ${phone.call.label ?: "someone you trust"}, who you picked in Thehro. If they are the one asking for this payment, make sure it's really them.")
+                CallerTrust.SAVED -> add("call-context", 20, "You're on a call with ${phone.call.label ?: "a saved contact"} while paying someone with warning signs. Accounts and SIMs get hijacked, so check before paying.")
+                CallerTrust.UNKNOWN -> add("call-context", 30, "You're on a call while paying someone with warning signs. A call alone isn't a scam, but scammers keep people on the phone while they pay.")
+            }
             if (phone.call.international) add("call-international", 10, "The call is from an international number.")
             val start = phone.call.startedAt
             if (messageWarning && start != null && phone.messageAt != null && phone.messageAt >= start - 5 * 60_000)
@@ -186,6 +218,13 @@ sealed interface HoldState {
 }
 
 object HoldMachine {
+    /** A call back restarts the wait, but not the user's own call to someone (Android shows no number for that) and not a call
+     *  with the trusted person they picked: those are exactly the calls Thehro asks them to make. */
+    fun resetsWait(call: CallSignal): Boolean = when (call.kind) {
+        CallSignal.Kind.UNKNOWN -> !call.outgoing && call.trust != CallerTrust.TRUSTED
+        CallSignal.Kind.INTERNET, CallSignal.Kind.MANUAL -> call.trust != CallerTrust.TRUSTED
+        else -> false
+    }
     fun onCall(state: HoldState): HoldState = when (state) {
         is HoldState.Cooling, HoldState.OnCall -> HoldState.OnCall
         HoldState.Releasable -> HoldState.OnCall

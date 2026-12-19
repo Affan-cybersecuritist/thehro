@@ -18,7 +18,7 @@ class SmsReceiver : BroadcastReceiver() {
         val sender = parts.firstOrNull()?.originatingAddress.orEmpty()
         val check = MessageHeuristics.analyze(text, context.scamTextModel())
         val alert = app.thehro.data.MessageInbox.receive(context, "sms", sender, text, check) ?: return
-        AutomaticMessageSignalStore.save(context, "sms", alert)
+        AutomaticMessageSignalStore.save(context, "sms", alert, sender = sender)
         context.postReviewAlert("SMS", alert.findings.size)
     }
 }

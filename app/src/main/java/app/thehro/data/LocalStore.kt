@@ -17,10 +17,10 @@ import app.thehro.security.SecretVault
 
 data class StoredHold(val payment: Payment, val requestId: String, val secret: ByteArray, val state: HoldState, val coolingMinutes: Int, val assessment: RiskAssessment?)
 
-class LocalStore(context: Context) : SQLiteOpenHelper(context, "thehro-local.db", null, 4) {
+class LocalStore(context: Context) : SQLiteOpenHelper(context, "thehro-local.db", null, 5) {
     private val vault = SecretVault()
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE history(vpa TEXT PRIMARY KEY, amount REAL NOT NULL, name TEXT NOT NULL DEFAULT '')")
+        db.execSQL("CREATE TABLE history(vpa TEXT PRIMARY KEY, amount REAL NOT NULL, name TEXT NOT NULL DEFAULT '', known_from INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE hold(id INTEGER PRIMARY KEY CHECK(id=1), vpa TEXT NOT NULL, name TEXT NOT NULL, amount REAL NOT NULL, note TEXT NOT NULL, request_id TEXT NOT NULL, secret TEXT NOT NULL, phase TEXT NOT NULL, ends_at INTEGER NOT NULL, cooling_minutes INTEGER NOT NULL DEFAULT 30, risk_score INTEGER NOT NULL DEFAULT 0, risk_level TEXT NOT NULL DEFAULT 'HOLD', risk_reasons TEXT NOT NULL DEFAULT '[]')")
     }
 
@@ -32,16 +32,24 @@ class LocalStore(context: Context) : SQLiteOpenHelper(context, "thehro-local.db"
             db.execSQL("ALTER TABLE hold ADD COLUMN risk_reasons TEXT NOT NULL DEFAULT '[]'")
         }
         if (oldVersion < 4) db.execSQL("ALTER TABLE history ADD COLUMN name TEXT NOT NULL DEFAULT ''")
+        if (oldVersion < 5) db.execSQL("ALTER TABLE history ADD COLUMN known_from INTEGER NOT NULL DEFAULT 0")
     }
 
-    fun history(): List<PaymentHistory> = readableDatabase.rawQuery("SELECT vpa, amount, name FROM history", null).use { c ->
-        buildList { while (c.moveToNext()) add(PaymentHistory(c.getString(0), c.getDouble(1), c.getString(2))) }
-    }
+    /** Payees Thehro treats as known. One paid under warning signs counts only from known_from (a day later), so a scammer's
+     *  "send Re 1 to verify" or a payment pushed through during a call can't make their UPI ID look familiar for the big one. */
+    fun history(now: Long = System.currentTimeMillis()): List<PaymentHistory> =
+        readableDatabase.rawQuery("SELECT vpa, amount, name FROM history WHERE known_from <= ?", arrayOf(now.toString())).use { c ->
+            buildList { while (c.moveToNext()) add(PaymentHistory(c.getString(0), c.getDouble(1), c.getString(2))) }
+        }
 
     fun clearHistory() { writableDatabase.delete("history", null, null) }
 
-    fun recordHandoff(payment: Payment) {
-        writableDatabase.insertWithOnConflict("history", null, ContentValues().apply { put("vpa", payment.vpa); put("amount", payment.amount); put("name", payment.name) }, SQLiteDatabase.CONFLICT_REPLACE)
+    /** knownFrom: when this payee starts to count as known. A payee already known stays known. */
+    fun recordHandoff(payment: Payment, knownFrom: Long = System.currentTimeMillis()) {
+        val earlier = readableDatabase.rawQuery("SELECT known_from FROM history WHERE vpa = ?", arrayOf(payment.vpa)).use { c -> if (c.moveToFirst()) c.getLong(0) else null }
+        writableDatabase.insertWithOnConflict("history", null, ContentValues().apply {
+            put("vpa", payment.vpa); put("amount", payment.amount); put("name", payment.name); put("known_from", minOf(earlier ?: knownFrom, knownFrom))
+        }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     fun saveHold(payment: Payment, requestId: String, secret: ByteArray, state: HoldState, coolingMinutes: Int = 30, assessment: RiskAssessment? = null) {

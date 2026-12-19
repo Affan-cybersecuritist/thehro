@@ -1,0 +1,70 @@
+# Builds and tests every branch except main, without publishing a release.
+# The APK is attached to the run as an artifact, so main and the judges' "latest" download stay untouched.
+name: Branch check (tests and APK, no release)
+
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: branch-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify commit attribution
+        env:
+          PUSH_BASE: ${{ github.event.before }}
+          PUSH_HEAD: ${{ github.sha }}
+        run: |
+          BASE="$PUSH_BASE"
+          if [ -z "$BASE" ] || printf '%s' "$BASE" | grep -Eq '^0+$'; then
+            git fetch --no-tags origin main
+            BASE="$(git merge-base origin/main "$PUSH_HEAD")"
+          fi
+          ./scripts/check-git-attribution.sh "$BASE" "$PUSH_HEAD"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Web app tests
+        run: |
+          node --test tests/*.test.mjs
+          npm install --no-save --no-audit --no-fund jsdom@24
+          node tests/flow.smoke.mjs
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Build and test the Kotlin Android app
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease
+
+      - name: Keep the APK with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: thehro-${{ github.ref_name }}-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 14

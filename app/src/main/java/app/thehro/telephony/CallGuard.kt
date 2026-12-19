@@ -43,10 +43,56 @@ object CallGuard {
 
     fun recentCaller(context: Context, now: Long = System.currentTimeMillis()): RecentCaller? {
         val p = context.getSharedPreferences("call_context", Context.MODE_PRIVATE)
-        if (now - p.getLong("observed_at", 0) > 60 * 60_000) return null
+        // A digital-arrest call can last hours: the caller stays linked while the call is live and for an hour after it ends.
+        val guard = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val live = guard.getString("kind", null) != null && kotlin.math.abs(guard.getLong("started_at", 0) - p.getLong("observed_at", 0)) <= 3 * 60_000
+        val endedRecently = p.getString("last_key", null) != null && p.getString("last_key", null) == p.getString("caller_key", null) && now - p.getLong("last_ended_at", 0) <= 60 * 60_000
+        if (now - p.getLong("observed_at", 0) > 60 * 60_000 && !live && !endedRecently) return null
         val keys = setOfNotNull(p.getString("caller_key", null), p.getString("caller_name_key", null)).filter { it.isNotBlank() }.toSet()
         if (keys.isEmpty()) return null
         return RecentCaller(keys, p.getBoolean("saved_contact", false), p.getString("caller_label", null).orEmpty())
+    }
+
+    /** Who the caller is to the user: picked in Thehro, saved more than a week ago, or anyone else. */
+    fun trustOf(context: Context, keys: Set<String>, saved: Boolean?, now: Long = System.currentTimeMillis()): app.thehro.core.CallerTrust {
+        val keys = keys.filter { it.isNotBlank() }.toSet()
+        if (keys.isEmpty()) return app.thehro.core.CallerTrust.UNKNOWN
+        val picked = app.thehro.data.MessageInbox.trustedSenders(context) +
+            listOfNotNull(context.getSharedPreferences("trusted_person", Context.MODE_PRIVATE).getString("phone", null)?.takeIf { it.isNotBlank() }?.let(app.thehro.data.MessageInbox::senderKey))
+        if (keys.any { it in picked }) return app.thehro.core.CallerTrust.TRUSTED
+        if (saved != true) return app.thehro.core.CallerTrust.UNKNOWN
+        val firstSeen = keys.mapNotNull { app.thehro.data.ContactBook.firstSeen(context, it) }.minOrNull()
+        return if (app.thehro.core.ContactTrust.trusted(false, true, firstSeen, app.thehro.data.MessageInbox.trustContacts(context), now))
+            app.thehro.core.CallerTrust.SAVED else app.thehro.core.CallerTrust.UNKNOWN
+    }
+
+    /** The live call's caller, when the screening service or WhatsApp told Thehro who it is (null for the user's own outgoing calls). */
+    data class LiveCaller(val trust: app.thehro.core.CallerTrust, val label: String?, val incoming: Boolean)
+
+    fun liveCaller(context: Context, internet: Boolean, now: Long = System.currentTimeMillis()): LiveCaller {
+        val p = context.getSharedPreferences("call_context", Context.MODE_PRIVATE)
+        val g = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // The phone rang (incoming) unless the user dialled; WhatsApp calls are only known when its notification named the caller.
+        val window = if (internet) 3 * 60_000 else 2 * 60_000
+        val started = g.getLong("started_at", now)
+        val fresh = kotlin.math.abs(started - p.getLong("observed_at", 0)) <= window || now - p.getLong("observed_at", 0) <= window
+        val matches = fresh && (internet == p.contains("wa_last"))
+        val incoming = if (internet) true else g.getBoolean("rang", false) || matches
+        if (!matches) return LiveCaller(app.thehro.core.CallerTrust.UNKNOWN, null, incoming)
+        val keys = setOfNotNull(p.getString("caller_key", null), p.getString("caller_name_key", null))
+        val saved = if (p.contains("saved_contact")) p.getBoolean("saved_contact", false) else null
+        return LiveCaller(trustOf(context, keys, saved, now), p.getString("caller_label", null), incoming)
+    }
+
+    /** The last incoming call, if it ended in the last [RiskEngine.RECENT_CALL_MINUTES] minutes. Outgoing calls carry no number on Android. */
+    fun lastCall(context: Context, now: Long = System.currentTimeMillis()): app.thehro.core.RecentCall? {
+        val p = context.getSharedPreferences("call_context", Context.MODE_PRIVATE)
+        val ended = p.getLong("last_ended_at", 0)
+        if (ended <= 0 || now - ended !in 0..app.thehro.core.RiskEngine.RECENT_CALL_MINUTES * 60_000L) return null
+        val keys = setOfNotNull(p.getString("last_key", null), p.getString("last_name_key", null))
+        val saved = if (p.contains("last_saved")) p.getBoolean("last_saved", false) else null
+        return app.thehro.core.RecentCall(ended, p.getLong("last_minutes", 0), trustOf(context, keys, saved, now), saved,
+            p.getInt("last_reports", 0), p.getBoolean("last_international", false), p.getString("last_label", null))
     }
 
     /** Last 10 digits of an unknown number that called in the last hour, to link a UPI ID to the call. */
@@ -133,6 +179,14 @@ object CallGuard {
         val started = prefs.getLong("started_at", now)
         val known = kotlin.math.abs(started - cc.getLong("observed_at", 0)) < (if (kind == "internet") 10 else 2) * 60_000 &&
             (kind == "internet") == cc.contains("wa_last")
+        // Remember the incoming call for the next half hour: scammers hang up and ask for payment before they call back.
+        // Who it was is kept only when the screening service or WhatsApp named this very call.
+        if (caller != Caller.OUTGOING) cc.edit().putLong("last_ended_at", now).putLong("last_minutes", if (answered) minutes else 0)
+            .putString("last_key", if (known) cc.getString("caller_key", null) else null)
+            .putString("last_name_key", if (known) cc.getString("caller_name_key", null) else null)
+            .apply { if (known && cc.contains("saved_contact")) putBoolean("last_saved", cc.getBoolean("saved_contact", false)) else remove("last_saved") }
+            .putInt("last_reports", if (known) cc.getInt("reports", 0) else 0).putBoolean("last_international", known && cc.getBoolean("international", false))
+            .putString("last_label", if (known) cc.getString("caller_label", null) else null).apply()
         if (caller != Caller.OUTGOING && (kind != "internet" || known)) app.thehro.data.CallBook.add(context, app.thehro.data.CallRecord(
             started, if (kind == "internet") "whatsapp" else "phone",
             if (known) cc.getString("caller_label", null) ?: "Unknown caller" else "Unknown caller",

@@ -125,6 +125,8 @@ class MainActivity : ComponentActivity() {
     private val incomingPayment = mutableStateOf<Payment?>(null)
     private val reviewRecentMessage = mutableStateOf(0L)
     private var activeCallStartedAt: Long? = null
+    // The phone rang before this call was answered: an incoming call, not one the user dialled.
+    private var sawRinging = false
     private lateinit var store: LocalStore
     private var telephony: TelephonyManager? = null
     private var callback: TelephonyCallback? = null
@@ -211,7 +213,10 @@ class MainActivity : ComponentActivity() {
     private fun checkInternetCall() {
         val voip = getSystemService(AudioManager::class.java).mode == AudioManager.MODE_IN_COMMUNICATION
         val kind = observedCall.value.kind
-        if (voip && kind == CallSignal.Kind.NONE) observedCall.value = CallSignal(CallSignal.Kind.INTERNET, System.currentTimeMillis())
+        if (voip && kind == CallSignal.Kind.NONE) {
+            val who = app.thehro.telephony.CallGuard.liveCaller(this, internet = true)
+            observedCall.value = CallSignal(CallSignal.Kind.INTERNET, System.currentTimeMillis(), trust = who.trust, label = who.label)
+        }
         else if (!voip && kind == CallSignal.Kind.INTERNET) observedCall.value = CallSignal(CallSignal.Kind.NONE)
     }
 
@@ -383,11 +388,13 @@ class MainActivity : ComponentActivity() {
                         .putLong("ended_at", System.currentTimeMillis()).apply()
                 }
                 activeCallStartedAt = null
+                sawRinging = false
                 observedCall.value = CallSignal(CallSignal.Kind.NONE)
                 checkInternetCall()
             }
             TelephonyManager.CALL_STATE_RINGING -> {
                 activeCallStartedAt = null
+                sawRinging = true
                 observedCall.value = CallSignal(CallSignal.Kind.RINGING)
             }
             TelephonyManager.CALL_STATE_OFFHOOK -> {
@@ -395,8 +402,11 @@ class MainActivity : ComponentActivity() {
                 val callPrefs = getSharedPreferences("call_context", MODE_PRIVATE)
                 val fresh = System.currentTimeMillis() - callPrefs.getLong("observed_at", 0L) < 120_000
                 val saved = if (fresh && callPrefs.contains("saved_contact")) callPrefs.getBoolean("saved_contact", false) else null
+                // Who is on the line: picked trusted person, an older saved contact, or anyone else. A call the user dialled has no number on Android.
+                val who = app.thehro.telephony.CallGuard.liveCaller(this, internet = false)
                 observedCall.value = CallSignal(CallSignal.Kind.UNKNOWN, activeCallStartedAt, saved, fresh && callPrefs.getBoolean("international", false),
-                    if (fresh) callPrefs.getInt("reports", 0) else 0, if (fresh) callPrefs.getInt("recent_calls", 0) else 0)
+                    if (fresh) callPrefs.getInt("reports", 0) else 0, if (fresh) callPrefs.getInt("recent_calls", 0) else 0,
+                    outgoing = !(sawRinging || who.incoming), trust = who.trust, label = who.label)
             }
         }
     }
@@ -558,7 +568,10 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         app.thehro.core.AutomaticMessageMonitor.appliesToPayment(sharedMessageLinkedVpa, payment.vpa))
     // Any warning message seen in the last 30 minutes applies automatically; no manual linking step.
     val riskMessageSignal = automaticMessageSignal?.takeIf { !demoMode }
-    LaunchedEffect(callActive) { if (!callActive) callAnswers = emptySet() }
+    // The call that just ended, for half an hour: "pay before I call back" is part of the same scam.
+    val recentCall = remember(clockNow / 15_000, callActive, demoMode) { if (demoMode || callActive) null else app.thehro.telephony.CallGuard.lastCall(context, clockNow) }
+    // What the user told Thehro about the caller still holds right after hang-up; it is forgotten once that call is half an hour old.
+    LaunchedEffect(callActive, recentCall == null) { if (!callActive && recentCall == null) callAnswers = emptySet() }
     val messageScore = maxOf(if (sharedMessageLinkedToPayment) messageCheck.score else 0.0, riskMessageSignal?.score ?: 0.0)
     // This UPI ID turned up in any scam-style message of the last 7 days, not only the latest one.
     val inboxScamVpa = remember(payment.vpa, demoMode) {
@@ -572,13 +585,27 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     var communityReports by remember { mutableStateOf(0) }
     var reportedVpa by remember { mutableStateOf<String?>(null) }
     var communityChecked by remember { mutableStateOf(false) }
+    // Continue waits for the community lookup (at most a few seconds), so a UPI ID many people reported can't slip through on a fast tap.
+    var communityPending by remember { mutableStateOf(false) }
     LaunchedEffect(payment.vpa, demoMode) {
         communityReports = 0
         communityChecked = false
-        if (!demoMode && RiskEngine.isVpa(payment.vpa)) app.thehro.data.CommunityReports.count(payment.vpa).let { communityReports = it ?: 0; communityChecked = it != null }
+        communityPending = !demoMode && RiskEngine.isVpa(payment.vpa)
+        if (communityPending) app.thehro.data.CommunityReports.count(payment.vpa).let { communityReports = it ?: 0; communityChecked = it != null }
+        communityPending = false
     }
     val payeeIsCaller = !demoMode && app.thehro.telephony.CallGuard.recentUnknownCaller(context)?.let { payment.vpa.substringBefore('@').filter(Char::isDigit).contains(it) } == true
-    val assessment = RiskEngine.assess(payment, PhoneSignals(payeeIsCaller = payeeIsCaller, communityReports = communityReports, call = call, remoteApp = if (demoMode) null else remoteApp, messageScore = messageScore, messageFindings = paymentMessageFindings,
+    // The caller and the message are one story when the warning message, or a message carrying this UPI ID, came from the number that called.
+    val messageFromCaller = remember(payment.vpa, riskMessageSignal?.senders, clockNow / 15_000, demoMode) {
+        if (demoMode) false else app.thehro.telephony.CallGuard.recentCaller(context)?.keys.orEmpty().let { callerKeys ->
+            callerKeys.isNotEmpty() && (riskMessageSignal?.senders.orEmpty().any { it in callerKeys } ||
+                (RiskEngine.isVpa(payment.vpa) && app.thehro.data.MessageInbox.load(context).any {
+                    System.currentTimeMillis() - it.at < 60 * 60_000 && app.thehro.data.MessageInbox.senderKey(it.sender) in callerKeys && it.text.contains(payment.vpa.trim(), ignoreCase = true)
+                }))
+        }
+    }
+    val assessment = RiskEngine.assess(payment, PhoneSignals(payeeIsCaller = payeeIsCaller, communityReports = communityReports, call = call,
+        recentCall = recentCall, messageFromCaller = messageFromCaller, remoteApp = if (demoMode) null else remoteApp, messageScore = messageScore, messageFindings = paymentMessageFindings,
         callAnswers = callAnswers, messageAt = riskMessageSignal?.observedAt ?: (if (sharedMessageLinkedToPayment) System.currentTimeMillis() else null),
         messageVpas = (riskMessageSignal?.vpas.orEmpty() + (if (messageChecked) messageCheck.vpas else emptyList()) + listOfNotNull(payment.vpa.takeIf { inboxScamVpa })).toSet(), qrFromImage = qrFromImage), paymentHistory)
 
@@ -717,7 +744,8 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
                     val endedAt = recordedEnd.takeIf { it >= startedAt && it <= now } ?: now
                     HoldMachine.onCallEnded(hold!!, endedAt, holdCoolingMinutes)
                 }
-            callStateKnown && (hold is HoldState.Cooling || hold is HoldState.Releasable) && callActive ->
+            // A call back restarts the wait; the user's own call to check on someone, or a call with their trusted person, doesn't.
+            callStateKnown && (hold is HoldState.Cooling || hold is HoldState.Releasable) && callActive && HoldMachine.resetsWait(call) ->
                 HoldMachine.onCall(hold!!)
             else -> hold
         }
@@ -757,7 +785,15 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         }
     }
 
-    fun openUpiApp(how: String = "Checked by Thehro, then opened in your UPI app · ${payment.vpa}"): Boolean {
+    // A payee counts as known at once only when nothing but "first payment" stood out; one paid under warning signs, or a tiny
+    // "verification" payment around a call, counts only from tomorrow.
+    fun knownFrom(): Long {
+        val now = System.currentTimeMillis()
+        val warned = assessment.reasons.any { it.id !in setOf("new-payee", "qr-image") } || callActive || recentCall != null
+        return if (warned) now + 24 * 60 * 60_000L else now
+    }
+
+    fun openUpiApp(how: String = "Checked by Thehro, then opened in your UPI app · ${payment.vpa}", knownFrom: Long = System.currentTimeMillis()): Boolean {
         if (demoMode) {
             Toast.makeText(context, context.getString(R.string.demo_no_upi), Toast.LENGTH_LONG).show()
             return false
@@ -778,7 +814,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
                 chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(context, MainActivity::class.java)))
                 context.startActivity(chooser)
             }
-            store.recordHandoff(payment)
+            store.recordHandoff(payment, knownFrom)
             // Thehro only sees the hand-off to the UPI app, not whether the PIN was entered, so it says exactly that.
             app.thehro.data.ActivityLog.add(context, "payment", false, "Rs ${"%.2f".format(Locale.US, payment.amount)} to ${payment.name.ifBlank { payment.vpa }}", how)
             if (riskMessageSignal != null) {
@@ -806,7 +842,8 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         }
         val pairedHold = pairingSecret != null && secret != null && pairingSecret.contentEquals(secret)
         if (pairedHold && enteredCode != ReleaseCode.generate(secret!!, requestId, payment)) return
-        if (!openUpiApp()) return
+        // The trusted person vouched for this payee; after a wait alone it is only familiar from tomorrow.
+        if (!openUpiApp(knownFrom = if (pairedHold) System.currentTimeMillis() else System.currentTimeMillis() + 24 * 60 * 60_000L)) return
         app.thehro.data.ActivityLog.add(context, "payment", false, "Payment to ${payment.name.ifBlank { payment.vpa }} continued", if (pairedHold) "Your trusted person gave the code" else "After the wait")
         hold = HoldState.Released
         holdTimingPrefs.edit().remove("started_at").apply()
@@ -818,7 +855,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     fun payAnyway() {
         val pairedHold = pairingSecret != null && secret != null && pairingSecret.contentEquals(secret)
         val amount = "%.2f".format(Locale.US, payment.amount)
-        if (!openUpiApp("You paid anyway after Thehro held it: you said you called them back · ${payment.vpa}")) return
+        if (!openUpiApp("You paid anyway after Thehro held it: you said you called them back · ${payment.vpa}", System.currentTimeMillis() + 24 * 60 * 60_000L)) return
         if (pairedHold) scope.launch { app.thehro.data.CommunityReports.alertTrusted(context, "override", "Paid anyway: Rs $amount to ${payment.name.ifBlank { payment.vpa }}",
             "${payment.vpa}\nThehro held this payment. They said they called the person back and paid anyway. Please check on them.") }
         hold = HoldState.Released
@@ -1043,7 +1080,8 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         onAnalyze = { messageChecked = true; gemmaAnalyzedMessage = message; gemma.analyze(message) },
         onImportModel = { modelPicker.launch(arrayOf("application/octet-stream", "*/*")) },
         onBeginHold = ::beginHold,
-        onContinue = { openUpiApp() },
+        onContinue = { openUpiApp(knownFrom = knownFrom()) },
+        checkingReports = communityPending,
         onAskTrusted = ::askTrusted,
         trustedPaired = pairingSecret != null,
         onPairTrusted = ::pairTrusted,
@@ -1131,6 +1169,7 @@ private fun FinalistHomeScreen(
     onImportModel: () -> Unit,
     onBeginHold: () -> Unit,
     onContinue: () -> Unit,
+    checkingReports: Boolean = false,
     onAskTrusted: () -> Unit,
     trustedPaired: Boolean = false,
     onPairTrusted: () -> Unit = {},
@@ -1637,7 +1676,9 @@ private fun FinalistHomeScreen(
                             Text(s(R.string.no_upi_app), color = Color(0xFF8A5A00), style = MaterialTheme.typography.bodyMedium)
                         }
                         if (assessment.level == app.thehro.core.Level.HOLD) Button(onClick = onBeginHold, modifier = Modifier.fillMaxWidth()) { Text(s(R.string.hold_risky)) }
-                        else if (externalUpiAppAvailable) Button(onClick = onContinue, enabled = payment.amount > 0 && assessment.level != app.thehro.core.Level.BLOCK, modifier = Modifier.fillMaxWidth()) { Text(s(if (payment.amount <= 0) R.string.enter_amount_continue else R.string.continue_upi_app)) }
+                        else if (externalUpiAppAvailable) Button(onClick = onContinue, enabled = payment.amount > 0 && assessment.level != app.thehro.core.Level.BLOCK && !checkingReports, modifier = Modifier.fillMaxWidth()) {
+                            Text(s(when { payment.amount <= 0 -> R.string.enter_amount_continue; checkingReports -> R.string.checking_reports; else -> R.string.continue_upi_app }))
+                        }
                         else if (payment.amount <= 0) Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text(s(R.string.enter_amount_continue)) }
                         else OutlinedButton(onClick = onRefreshUpiApps, modifier = Modifier.fillMaxWidth()) { Text(s(R.string.check_again)) }
                         if (assessment.reasons.isNotEmpty()) OutlinedButton(onClick = onSpeak, modifier = Modifier.fillMaxWidth()) { Text(s(R.string.hear_explanation)) }
@@ -1925,7 +1966,7 @@ private fun InboxMessageCard(m: app.thehro.data.InboxMessage, expanded: Boolean,
                     app.thehro.data.MessageInbox.setTrusted(ctx, m.sender, false)
                     // A message the user calls a scam counts in their next payments, like an automatic alert.
                     val vpas = app.thehro.core.MessageHeuristics.analyze(m.text).vpas
-                    app.thehro.data.AutomaticMessageSignalStore.save(ctx, m.source, app.thehro.core.MessageCheck(.8, (m.findings + "You marked this message as a scam").distinct(), vpas))
+                    app.thehro.data.AutomaticMessageSignalStore.save(ctx, m.source, app.thehro.core.MessageCheck(.8, (m.findings + "You marked this message as a scam").distinct(), vpas), sender = m.sender)
                 }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318))) { Text(s(R.string.its_scam)) }
                 OutlinedButton(onClick = {
                     app.thehro.data.MessageInbox.mark(ctx, m.id, "safe")

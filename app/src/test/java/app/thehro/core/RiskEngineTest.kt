@@ -228,4 +228,64 @@ class RiskEngineTest {
         assertTrue(few.reasons.none { it.id == "call-reported" } && few.reasons.any { it.id == "call-reported-few" })
         assertTrue(RiskEngine.assess(Payment("new.person@ybl", "New", 900.0), on(3), history, now).reasons.any { it.id == "call-reported" })
     }
+
+    // Scammers hang up, send a UPI ID and say "pay before I call back": the call that just ended still counts.
+    @Test fun callThatJustEndedStillCountsForANewPayee() {
+        val recent = RecentCall(endedAt = now - 4 * 60_000L, minutes = 18, savedContact = false)
+        val alone = RiskEngine.assess(Payment("newshop@okaxis", "New shop", 600.0), PhoneSignals(recentCall = recent), history, now)
+        assertTrue(alone.reasons.any { it.id == "recent-call" })
+        assertTrue(alone.reasons.any { it.id == "call-long" })
+        assertEquals(Level.HOLD, alone.level)
+        val fromCaller = RiskEngine.assess(Payment("newshop@okaxis", "New shop", 600.0), PhoneSignals(recentCall = recent.copy(minutes = 2), messageFromCaller = true, messageScore = .8,
+            messageFindings = listOf("A request to move money or pay a fee")), history, now)
+        assertEquals(Level.HOLD, fromCaller.level)
+        assertTrue(fromCaller.reasons.any { it.id == "message-from-caller" })
+    }
+
+    @Test fun recentCallExpiresAndNeverFlagsAKnownShop() {
+        val old = RecentCall(endedAt = now - (RiskEngine.RECENT_CALL_MINUTES + 1) * 60_000L, minutes = 20)
+        assertTrue(RiskEngine.assess(Payment("newshop@okaxis", "New shop", 600.0), PhoneSignals(recentCall = old), history, now).reasons.none { it.id == "recent-call" })
+        val recent = RecentCall(endedAt = now - 60_000L, minutes = 20)
+        val known = RiskEngine.assess(Payment("ravikirana@okaxis", "Ravi Kirana", 600.0), PhoneSignals(recentCall = recent), history, now)
+        assertEquals(Level.CLEAR, known.level)
+    }
+
+    @Test fun answersAboutTheCallerSurviveHangUp() {
+        val recent = RecentCall(endedAt = now - 2 * 60_000L, minutes = 3)
+        val result = RiskEngine.assess(Payment("newshop@okaxis", "New shop", 600.0), PhoneSignals(recentCall = recent, callAnswers = setOf("asks-pay")), history, now)
+        assertTrue(result.reasons.any { it.id == "caller-asks-pay" })
+        assertEquals(Level.HOLD, result.level)
+    }
+
+    @Test fun trustedAndSavedCallersWeighLessThanStrangers() {
+        val pay = Payment("newshop@okaxis", "New shop", 600.0)
+        val stranger = RiskEngine.assess(pay, PhoneSignals(CallSignal(CallSignal.Kind.UNKNOWN, now, savedContact = false)), history, now)
+        val saved = RiskEngine.assess(pay, PhoneSignals(CallSignal(CallSignal.Kind.UNKNOWN, now, savedContact = true, trust = CallerTrust.SAVED, label = "Amma")), history, now)
+        val trusted = RiskEngine.assess(pay, PhoneSignals(CallSignal(CallSignal.Kind.UNKNOWN, now, savedContact = true, trust = CallerTrust.TRUSTED, label = "Amma")), history, now)
+        assertEquals(Level.HOLD, stranger.level)
+        assertEquals(Level.CHECK, saved.level)
+        assertEquals(Level.CHECK, trusted.level)
+        assertTrue(trusted.score < saved.score && saved.score < stranger.score)
+        // A trusted caller recently off the phone adds nothing.
+        val afterTrusted = RiskEngine.assess(pay, PhoneSignals(recentCall = RecentCall(now - 60_000L, 5, CallerTrust.TRUSTED, true)), history, now)
+        assertTrue(afterTrusted.reasons.none { it.id == "recent-call" })
+    }
+
+    @Test fun reportedNumberThatJustHungUpHoldsForAnHour() {
+        val recent = RecentCall(endedAt = now - 60_000L, minutes = 1, reports = 4)
+        val result = RiskEngine.assess(Payment("newshop@okaxis", "New shop", 600.0), PhoneSignals(recentCall = recent), history, now)
+        assertTrue(result.reasons.any { it.id == "call-reported" })
+        assertEquals(60, result.holdMinutes)
+    }
+
+    // The app tells people to call their trusted person or call the real number back: those calls must not restart the wait.
+    @Test fun onlyACallBackRestartsTheWait() {
+        assertTrue(HoldMachine.resetsWait(CallSignal(CallSignal.Kind.UNKNOWN, now)))
+        assertTrue(HoldMachine.resetsWait(CallSignal(CallSignal.Kind.INTERNET, now)))
+        assertTrue(HoldMachine.resetsWait(CallSignal(CallSignal.Kind.UNKNOWN, now, trust = CallerTrust.SAVED)))
+        assertTrue(!HoldMachine.resetsWait(CallSignal(CallSignal.Kind.UNKNOWN, now, outgoing = true)))
+        assertTrue(!HoldMachine.resetsWait(CallSignal(CallSignal.Kind.UNKNOWN, now, trust = CallerTrust.TRUSTED)))
+        assertTrue(!HoldMachine.resetsWait(CallSignal(CallSignal.Kind.RINGING)))
+        assertTrue(!HoldMachine.resetsWait(CallSignal(CallSignal.Kind.NONE)))
+    }
 }

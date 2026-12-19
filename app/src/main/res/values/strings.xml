@@ -224,6 +224,7 @@
     <string name="hold_risky">Hold risky payment</string>
     <string name="enter_amount_continue">Enter amount to continue</string>
     <string name="continue_upi_app">Continue to UPI app</string>
+    <string name="checking_reports">Checking scam reports…</string>
     <string name="check_again">Check again</string>
     <string name="hear_explanation">Hear the explanation</string>
     <string name="sig_manual">MANUAL CALL SIGNAL</string>
