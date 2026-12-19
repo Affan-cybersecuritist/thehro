@@ -35,6 +35,11 @@ async function groq(prompt: string) {
 }
 
 Deno.serve(async (req) => {
+  // Only a signed-in Thehro install may spend the AI quota. The gateway's legacy JWT check would reject the new signing keys.
+  const user = await fetch(Deno.env.get("SUPABASE_URL") + "/auth/v1/user", {
+    headers: { Authorization: req.headers.get("Authorization") ?? "", apikey: req.headers.get("apikey") ?? "" },
+  });
+  if (!user.ok) return Response.json({ error: "Sign in required" }, { status: 401 });
   const body = await req.json().catch(() => ({}));
   const text = typeof body.text === "string" ? body.text.trim() : "";
   if (!text || text.length > 2000) return Response.json({ error: "Send text, up to 2000 characters." }, { status: 400 });
