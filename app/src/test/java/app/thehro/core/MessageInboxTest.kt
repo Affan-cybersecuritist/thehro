@@ -20,4 +20,13 @@ class MessageInboxTest {
     fun otpsAndAccountNumbersAreMaskedBeforeAi() {
         assertEquals("#### is your OTP. A/c XX#### debited Rs 450", MessageInbox.maskNumbers("482913 is your OTP. A/c XX1234 debited Rs 450"))
     }
+
+    @Test
+    fun aiSkipsOrdinaryChatsFromContactsButNotMoneyTalk() {
+        val none = app.thehro.core.MessageCheck(0.0, emptyList())
+        assertEquals(false, MessageInbox.needsAi(true, "Coming for dinner tonight?", none))
+        assertEquals(true, MessageInbox.needsAi(true, "Send 5000 to this UPI urgently", none))
+        assertEquals(true, MessageInbox.needsAi(true, "check this www.sbi-kyc.co/update", none))
+        assertEquals(true, MessageInbox.needsAi(false, "Coming for dinner tonight?", none))
+    }
 }

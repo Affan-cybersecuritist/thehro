@@ -37,11 +37,30 @@ object MessageInbox {
         return s.replace(Regex("^[A-Z]{2}-"), "").replace(Regex("-[SPTG]$"), "")
     }
 
+    // Content worth a second look even from a saved contact: links, money, payment or OTP talk.
+    private val riskyContent = Regex("https?://|www\\.|\\b[a-z0-9-]+\\.(?:com|in|co|xyz|top|link|site|info)/|[a-z0-9._-]+@[a-z]{2,}|₹|\\brs\\.?\\s*\\d|\\d+\\s*(?:k|lakh|lakhs|lac|crore)\\b|\\b(?:otp|pin|upi|kyc|pay|paid|payment|transfer|send money|bhej|loan|prize|won|win|refund)\\b", RegexOption.IGNORE_CASE)
+
+    /** Family and friends: a saved number, or a WhatsApp chat that shows a saved name instead of a number. */
+    fun fromSavedContact(context: Context, sender: String, source: String): Boolean {
+        val number = phoneNumber(sender) ?: return source == "whatsapp" && sender.isNotBlank() && sender.none(Char::isDigit)
+        if (context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+        val uri = android.net.Uri.withAppendedPath(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI, android.net.Uri.encode(number))
+        return runCatching { context.contentResolver.query(uri, arrayOf(android.provider.ContactsContract.PhoneLookup._ID), null, null, null)?.use { it.moveToFirst() } == true }.getOrDefault(false)
+    }
+
+    /** AI is spent only where it can help: unknown senders, or a contact's message about money, links or OTPs. */
+    fun needsAi(fromContact: Boolean, text: String, check: MessageCheck) =
+        !fromContact || check.findings.isNotEmpty() || check.vpas.isNotEmpty() || riskyContent.containsMatchIn(text)
+
     fun phoneNumber(sender: String): String? = senderKey(sender).takeIf { it.length == 10 && it.all(Char::isDigit) }
 
     /** Records the message and returns true when the user should be alerted. */
     @Synchronized
-    fun receive(context: Context, source: String, sender: String, text: String, check: MessageCheck, now: Long = System.currentTimeMillis()): Boolean {
+    fun receive(context: Context, source: String, sender: String, text: String, ruleCheck: MessageCheck, now: Long = System.currentTimeMillis()): Boolean {
+        // A message from the unknown number that just called you, asking for anything, is the classic call-then-text scam.
+        val fromCaller = app.thehro.telephony.CallGuard.recentUnknownCaller(context, now) == senderKey(sender)
+        val check = if (fromCaller && (ruleCheck.findings.isNotEmpty() || ruleCheck.vpas.isNotEmpty() || riskyContent.containsMatchIn(text)))
+            MessageCheck(maxOf(ruleCheck.score, .8), ruleCheck.findings + "Sent by the unknown number that called you", ruleCheck.vpas) else ruleCheck
         if (System.currentTimeMillis() - now > KEEP_MS) return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val list = load(context, now).toMutableList()
@@ -56,7 +75,7 @@ object MessageInbox {
             return false
         }
         ActivityLog.message(context, source, check, AutomaticMessageMonitor.ALERT_THRESHOLD)
-        if (aiEnabled(context)) aiScope.launch { aiReview(context.applicationContext, now, source, label, text, check) }
+        if (aiEnabled(context) && needsAi(fromSavedContact(context, sender, source), text, check)) aiScope.launch { aiReview(context.applicationContext, now, source, label, text, check) }
         return check.score >= AutomaticMessageMonitor.ALERT_THRESHOLD
     }
 
@@ -64,7 +83,7 @@ object MessageInbox {
     private suspend fun aiReview(context: Context, id: Long, source: String, label: String, text: String, check: MessageCheck) {
         val r = CommunityReports.explain(context, maskNumbers(text)) ?: return
         val verdict = r.optString("verdict")
-        val reason = r.optString("reason")
+        val reason = r.optString("reason").trim().trimEnd('.')
         val raise = verdict == "scam" && check.score < AutomaticMessageMonitor.ALERT_THRESHOLD
         val raised = MessageCheck(.75, check.findings + "AI review: $reason", check.vpas)
         update(context, id) { if (raise) it.copy(ai = verdict, aiReason = reason, score = raised.score, findings = raised.findings) else it.copy(ai = verdict, aiReason = reason) }

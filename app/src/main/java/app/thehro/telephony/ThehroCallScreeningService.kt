@@ -20,9 +20,10 @@ class ThehroCallScreeningService : CallScreeningService() {
             val number = callDetails.handle?.takeIf { it.scheme == "tel" }?.schemeSpecificPart
             val prefs = getSharedPreferences("call_context", MODE_PRIVATE).edit().putLong("observed_at", System.currentTimeMillis()).remove("contact_name")
                 .putBoolean("international", number != null && (number.startsWith("00") || (number.startsWith("+") && !number.startsWith("+91"))))
-            // Store only saved-or-not, never the number or name. Unknown when contacts access is off.
+            // Saved-or-not, plus the caller's last 10 digits so a message or UPI ID from this same number can be linked. Stays on the phone.
             val saved = number?.let(::isSavedContact)
             if (saved == null) prefs.remove("saved_contact") else prefs.putBoolean("saved_contact", saved)
+            number?.let { prefs.putString("caller_key", app.thehro.data.MessageInbox.senderKey(it)) } ?: prefs.remove("caller_key")
             prefs.apply()
         } finally {
             // Observe metadata only; do not block, reject, or silence the call.

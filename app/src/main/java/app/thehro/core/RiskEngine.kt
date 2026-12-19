@@ -22,7 +22,9 @@ data class PhoneSignals(
     val messageVpas: Set<String> = emptySet(),
     val qrFromImage: Boolean = false,
     /** Different Thehro users who reported this UPI ID as a scam (Supabase), 0 when offline. */
-    val communityReports: Int = 0
+    val communityReports: Int = 0,
+    /** The UPI ID contains the number of an unknown caller from the last hour. */
+    val payeeIsCaller: Boolean = false
 )
 data class PaymentHistory(val vpa: String, val amount: Double)
 data class RiskReason(val id: String, val points: Int, val text: String)
@@ -35,6 +37,8 @@ object RiskEngine {
     // which pauses the handoff for review/cooling. This is precautionary,
     // not a claim that the call or recipient is fraudulent.
     private const val HOLD = 45
+
+    private val receiveTrap = Regex("\\b(?:receive|refund|cash\\s*back|prize|reward|lottery|winning|claim|bonus)\\b", RegexOption.IGNORE_CASE)
 
     fun assess(payment: Payment, phone: PhoneSignals, history: List<PaymentHistory>, now: Long = System.currentTimeMillis()): RiskAssessment {
         if (!payment.amount.isFinite() || payment.amount <= 0.0 || !isVpa(payment.vpa)) return RiskAssessment(Level.BLOCK, 100, listOf(RiskReason("invalid", 100, "The payment details are not valid.")), 0)
@@ -53,25 +57,28 @@ object RiskEngine {
         val vpaFromMessage = phone.messageVpas.any { it.equals(payment.vpa.trim(), ignoreCase = true) }
         val callActive = phone.call.kind == CallSignal.Kind.UNKNOWN || phone.call.kind == CallSignal.Kind.INTERNET || phone.call.kind == CallSignal.Kind.MANUAL
         val answers = if (callActive) phone.callAnswers else emptySet()
-        if (!known) add("new-payee", 15, "This UPI ID has no earlier Thehro handoff in this app.")
+        if (!known) add("new-payee", 15, "You haven't paid this UPI ID through Thehro before.")
         if (unusualAmount) add("big-amount", 15, "This is much more than you usually send.")
         if (highAmount) add("over-10k", 10, "It is above Rs 10,000.")
         if (impersonation) add("impersonation", 25, "The payee name or UPI ID uses an official or refund word (RBI, police, KYC, refund). Banks and government never collect money through a personal UPI ID.")
         if (vpaFromMessage) add("vpa-in-message", 20, "This UPI ID was sent to you in a message that looks like a scam.")
         if (phone.communityReports >= 3) add("community", 40, "${phone.communityReports} Thehro users reported this UPI ID as a scam.")
         else if (phone.communityReports > 0) add("community", 20, "${phone.communityReports} Thehro user${if (phone.communityReports == 1) "" else "s"} reported this UPI ID as a scam. A few reports can be a mistake; check before paying.")
+        // "Scan to receive your refund/prize": a UPI payment can only send money, never receive it.
+        if (receiveTrap.containsMatchIn(payment.note)) add("receive-trap", 35, "This payment says it is a refund, prize or money for you. Scanning a QR and entering your PIN only ever sends money away.")
+        if (phone.payeeIsCaller) add("payee-is-caller", 30, "This UPI ID belongs to the unknown number that called you. Paying someone because a stranger asked on a call is how most UPI scams work.")
         if (phone.qrFromImage && !known) add("qr-image", 5, "This QR came from a saved image or screenshot, often forwarded by someone else.")
         if (phone.screenRecorded) add("screen", 30, "Your screen is being shared or recorded.")
         phone.remoteApp?.let { add("remote", 20, "$it can let another person see or control your screen.") }
         if (phone.messageScore >= .8) {
             val evidence = phone.messageFindings.take(2).joinToString("; ")
-            add("scam-words", 25, if (evidence.isBlank()) "Message wording may use scam pressure tactics." else "Message wording includes: $evidence.")
+            add("scam-words", 25, if (evidence.isBlank()) "A message you got looks like a scam." else "A message you got shows: $evidence.")
         } else if (phone.messageScore >= .65) {
             val evidence = phone.messageFindings.take(2).joinToString("; ")
-            add("odd-words", 10, if (evidence.isBlank()) "Message wording includes something to check carefully." else "Check these message signals: $evidence.")
+            add("odd-words", 10, if (evidence.isBlank()) "A message you got has something worth a second look." else "A message you got shows: $evidence.")
         } else if (phone.messageScore >= .3) {
             val evidence = phone.messageFindings.take(2).joinToString("; ")
-            add("message-caution", 5, if (evidence.isBlank()) "Message wording includes something worth checking." else "Message wording to check: $evidence.")
+            add("message-caution", 5, if (evidence.isBlank()) "A message you got has something worth a second look." else "A message you got shows: $evidence.")
         }
         if ("asks-pay" in answers) add("caller-asks-pay", 25, "You said the caller is asking you to make this payment.")
         if ("authority" in answers) add("caller-authority", 25, "You said the caller claims to be police, a bank, RBI or another authority.")
@@ -79,17 +86,17 @@ object RiskEngine {
         // A call is context, never proof of fraud. Count it only when another
         // payment or message signal already warrants caution.
         val hasIndependentRisk = !known || unusualAmount || highAmount || messageWarning || phone.screenRecorded || phone.remoteApp != null ||
-            impersonation || vpaFromMessage || answers.isNotEmpty() || phone.communityReports > 0
+            impersonation || vpaFromMessage || answers.isNotEmpty() || phone.communityReports > 0 || phone.payeeIsCaller
         if (callActive && hasIndependentRisk) {
-            add("call-context", 30, "An active call overlaps with another payment warning. The call alone does not indicate a scam.")
+            add("call-context", 30, "You're on a call while paying someone with warning signs. A call alone isn't a scam, but scammers keep people on the phone while they pay.")
             if (phone.call.international) add("call-international", 10, "The call is from an international number.")
             val start = phone.call.startedAt
             if (messageWarning && start != null && phone.messageAt != null && phone.messageAt >= start - 5 * 60_000)
                 add("message-during-call", 15, "A warning message arrived around the time of this call. Scammers often send fake notices while they keep you on the line.")
             if (phone.call.savedContact == false) add("call-unknown", 10, "The caller's number is not saved in your contacts.")
             val minutes = callMinutes(phone.call, now)
-            if (minutes >= 10) add("call-long", 10, "The call has continued for $minutes minutes while you review a flagged payment.")
-            if (minutes >= 30) add("call-very-long", 10, "The call is unusually long while this payment has other warning signals.")
+            if (minutes >= 10) add("call-long", 10, "This call has lasted $minutes minutes.")
+            if (minutes >= 30) add("call-very-long", 10, "That's a very long call to be paying during.")
         }
         val score = max(0, reasons.sumOf { it.points }).coerceAtMost(100)
         val level = when { score >= HOLD -> Level.HOLD; score >= CHECK -> Level.CHECK; else -> Level.CLEAR }

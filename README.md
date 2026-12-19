@@ -25,7 +25,7 @@ Every safeguard on offer today runs on a fixed timer or a one-off warning, and a
 1. **Connects call, message and QR evidence on the phone.** Android watches cellular calls (and WhatsApp/internet calls through the audio mode), reads incoming SMS in full and WhatsApp notification previews, and checks every UPI QR (camera or gallery). A scam-style message that arrives around a call, or a message that names the exact UPI ID being paid, raises the risk of that payment automatically. Nothing leaves the phone. The browser demo cannot see calls or messages and simulates them.
 2. **Holds the instruction, not the money.** At high risk Thehro keeps the payment on the phone and does not open your UPI app. No bank partner is needed and nothing is debited.
 3. **Waits for the call to end.** The 30-minute wait (60 minutes from ₹50,000) only starts once the call is over. A call back resets it.
-4. **Shows a trusted-person prototype flow.** It can draft a request and demonstrate a payment-specific code locally. Secure pairing and approval on a second device are not implemented in the Android app.
+4. **Needs a trusted person to agree.** You send your trusted person a setup link once; it stores a shared secret on their phone (in the web app, no install). When a payment is held, Thehro texts them the payment details. Their phone, not yours, makes the 6-digit code for that exact payment, after they tick that they spoke to you. Your phone never shows the code, and the trusted person cannot be changed while a payment is held. With no trusted person set up, you can continue yourself after the wait.
 5. **Makes the UPI handoff clear.** The Android QR scanner accepts UPI payment QR codes and lets the user review the recipient and amount. It does not yet ask the separate "paying or receiving?" question used by the web demo.
 6. **Uses local handoff history carefully.** A prior UPI-app handoff is not proof that a payment completed or that a recipient is safe. The app does not receive bank confirmation.
 7. **Offers a separate judge walkthrough.** The Android guided demo runs a sample message, call context and payment through the deterministic risk rules, shows a simulated cooling step and Priya's local code, and never opens a UPI app. The code is on the same device; it does not represent secure guardian pairing.
@@ -55,7 +55,7 @@ When the hold clears, Thehro opens your usual UPI app with the payee and amount 
 | Part | Web demo | Android app |
 |---|---|---|
 | Risk rules, reasons, hold clock, call-back reset | Real in the browser demo (`js/risk.js`) | Separate Kotlin implementation; scenario thresholds are aligned, but there is no current automated JS/Kotlin parity gate |
-| Release code | Demonstration code and sharing flow in browser | Local prototype code; secure remote pairing/approval is not implemented |
+| Release code | Demonstration code and sharing flow in browser | Made only on the trusted person's paired phone (`#pair=` / `#help=` links to the web app); same HMAC as `js/release.js`, checked by a unit test |
 | QR scan | Camera scanner and sample QR codes; asks pay or receive | Camera and gallery image scanning; parses UPI payment instructions; pay/receive-intent question still missing |
 | Scam-message text | The same trained model as Android (`js/classifier.js`, weights in `js/scam_model.js`) | Wording rules (English, Hindi, Tamil) plus a logistic-regression model on character n-grams, trained offline (`scripts/train_scam_model.py`) and run on the phone. Full SMS bodies via RECEIVE_SMS; WhatsApp via notification previews. Only the warning signs and any UPI IDs are stored, never the message text. Gemma remains unverified. |
 | Voice explanation | Real, browser speech | Real, Android text-to-speech |
@@ -63,7 +63,7 @@ When the hold clears, Thehro opens your usual UPI app with the payee and amount 
 | Cellular call context | **Simulated** in the Demo panel; a browser cannot read phone calls | Real: call state, whether the caller is a saved contact and whether the number is international (the number itself is never stored). WhatsApp and other internet calls are detected through Android's in-communication audio mode. No call audio is captured. |
 | Screen sharing and remote-control apps | **Simulated** in the Demo panel | Real: AnyDesk, TeamViewer QuickSupport, RustDesk and AirDroid are detected if installed; real payment review and hold screens set FLAG_SECURE so screen sharing and screenshots show black. |
 | Guided demo | Simulated browser scenario; can demonstrate a second-screen helper | Uses the same Android Home/Review/Hold screens with sample signals and Priya's same-device demo code; no UPI intent or real payment |
-| Trusted person on a second phone | Web demo can share a review link and simulate the other screen | Request can be drafted; second-device pairing and remote approval are not implemented |
+| Trusted person on a second phone | Web demo can share a review link and simulate the other screen | Real: setup link, help link by SMS, code made on their phone. Tested with the web app as the second phone |
 
 ## Architecture
 
@@ -131,7 +131,7 @@ Users can report a UPI ID as a scam from the payment check screen. Every payment
 - Android 10+ ARM64 is the current APK target. Notification access may require the user to allow restricted settings for a sideloaded build on Android 13+. No app can promise identical behavior on every Android model or OEM build.
 - Gemma's integration code is in the APK source, but no model is bundled and on-device loading/inference has not been validated. No Cloud Gemma/API endpoint is configured.
 - Call state cannot tell Thehro what either person said. Android reserves call-audio capture for privileged system apps, so the app asks the user three quick questions during the call instead.
-- The trusted-person approval experience is not yet secured across separate devices.
+- The trusted-person setup link passes through your own phone once. Someone who opens it on their own device could make codes too, so set it up when things are calm and keep the link private.
 - The 30-minute wait and the point weights are design choices, not yet tested with real users.
 - Tested on an Honor phone (Android 13): real SMS and WhatsApp messages, a cellular call with call-back reset, a WhatsApp call, the hold screen, the welcome tour and Settings. Not yet tested: a call from an unsaved or international number, AnyDesk detection, the in-call warning notification. The APK is signed with a debug key; use a private key for any public release.
 

@@ -36,7 +36,7 @@ class RiskEngineTest {
         assertEquals(Level.HOLD, result.level)
         assertEquals(30, result.holdMinutes)
         assertTrue(result.reasons.any { it.id == "call-context" })
-        assertTrue(result.reasons.first { it.id == "call-context" }.text.contains("call alone does not indicate a scam"))
+        assertTrue(result.reasons.first { it.id == "call-context" }.text.contains("call alone isn't a scam"))
     }
 
     @Test fun firstTimeRecipientRequiresReviewEvenWithoutCallOrMessage() {
@@ -144,6 +144,19 @@ class RiskEngineTest {
         val result = RiskEngine.assess(Payment("safe.acct@okicici", "Verification", 4000.0), signals, history, now)
         assertEquals(Level.HOLD, result.level)
         listOf("vpa-in-message", "message-during-call", "call-unknown", "qr-image").forEach { id -> assertTrue(id, result.reasons.any { it.id == id }) }
+    }
+
+    @Test fun aQrThatPromisesMoneyIsHeld() {
+        val r = RiskEngine.assess(Payment("cashdesk22@ybl", "Help Desk", 1.0, "Scan to receive refund"), PhoneSignals(), history, now)
+        assertEquals(Level.HOLD, r.level)
+        assertTrue(r.reasons.any { it.id == "receive-trap" })
+    }
+
+    @Test fun payingTheUnknownCallersOwnUpiIdIsHeld() {
+        val payment = Payment("9500464771@ybl", "Ravi", 2000.0)
+        val r = RiskEngine.assess(payment, PhoneSignals(payeeIsCaller = true), history, now)
+        assertEquals(Level.HOLD, r.level)
+        assertTrue(r.reasons.any { it.id == "payee-is-caller" })
     }
 
     @Test fun manyCommunityReportsHoldANewPayeeButOneReportOnlyWarns() {

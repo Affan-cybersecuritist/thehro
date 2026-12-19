@@ -1073,3 +1073,5 @@ function boot() {
 }
 
 boot();
+// A second help or pairing link opened in the same tab changes only the #part; load it properly.
+globalThis.addEventListener?.('hashchange', () => { if (/^#(help|pair)=/.test(location.hash)) location.reload(); });

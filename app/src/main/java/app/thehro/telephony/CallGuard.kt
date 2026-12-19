@@ -18,6 +18,13 @@ object CallGuard {
 
     private enum class Caller { SAVED, UNKNOWN, INTERNATIONAL, OUTGOING, INTERNET, UNSURE }
 
+    /** Last 10 digits of an unknown number that called in the last hour, to link its messages and UPI IDs to the call. */
+    fun recentUnknownCaller(context: Context, now: Long = System.currentTimeMillis()): String? {
+        val p = context.getSharedPreferences("call_context", Context.MODE_PRIVATE)
+        if (now - p.getLong("observed_at", 0) > 60 * 60_000 || p.getBoolean("saved_contact", false)) return null
+        return p.getString("caller_key", null)?.takeIf { it.length == 10 }
+    }
+
     fun onPhoneState(context: Context, state: String, now: Long = System.currentTimeMillis()) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         when (state) {

@@ -58,7 +58,7 @@ expect($('#amt').value === '48000', 'amount filled from the QR');
 submit('#amount-form');
 expect($('.screen.hold'), 'payment is held');
 expect(/wait starts when you hang up/.test(text()), 'clock waits for the call to end');
-expect(/no earlier Thehro handoff/.test(text()) && /active call overlaps with another payment warning/.test(text()), 'shared message, QR payee, and call context appear in the same hold reasons');
+expect(/haven't paid this UPI ID through Thehro before/.test(text()) && /on a call while paying someone with warning signs/.test(text()), 'shared message, QR payee, and call context appear in the same hold reasons');
 
 // 2. Hang up: countdown starts
 w.document.querySelector('input[name="call"][value="none"]').click();
@@ -106,7 +106,7 @@ click('[data-preset="plumber"]');
 click('[data-action="manual"]');
 $('#vpa').value = 'selvam.plumber@oksbi'; submit('#manual-form');
 $('#amt').value = '800'; submit('#amount-form');
-expect($('.screen.hold') && /active call overlaps with another payment warning/.test(text()), 'new payee plus active call enters hold with an explicit context reason');
+expect($('.screen.hold') && /on a call while paying someone with warning signs/.test(text()), 'new payee plus active call enters hold with an explicit context reason');
 
 // 6. Tamper-proof record has the holds, releases and cancels, and checks out
 click('[data-nav="home"]');

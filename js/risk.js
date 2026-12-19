@@ -62,7 +62,7 @@ export function assess(payment, phone, history, now = Date.now()) {
   const usual = usualAmount(history);
   const mins = callMinutes(phone, now);
 
-  if (!known) add('new-payee', 15, 'This UPI ID has no earlier Thehro handoff in this app.');
+  if (!known) add('new-payee', 15, "You haven't paid this UPI ID through Thehro before.");
   const unusualAmount = usual > 0 && payment.amount >= usual * 3 && payment.amount >= 2000;
   const highAmount = payment.amount >= 10000;
   if (unusualAmount) add('big-amount', 15, `This is much more than you usually send (around ${formatINR(Math.round(usual))}).`, { usual: Math.round(usual) });
@@ -84,7 +84,7 @@ export function assess(payment, phone, history, now = Date.now()) {
   const callActive = suspiciousCallLive(phone);
   const independentWarning = !known || unusualAmount || highAmount || phone.messageScore >= 0.3 || phone.screenRecorded || Boolean(phone.remoteApp) || impersonation || vpaFromMessage;
   if (callActive && independentWarning) {
-    add('call-context', 30, 'An active call overlaps with another payment warning. The call alone does not indicate a scam.');
+    add('call-context', 30, "You're on a call while paying someone with warning signs. A call alone isn't a scam, but scammers keep people on the phone while they pay.");
     if (phone.call.savedContact === false) add('call-unknown', 10, "The caller's number is not saved in your contacts.");
     if (mins >= 10) add('call-long', 10, `The call has continued for ${mins} minutes while you review a flagged payment.`, { mins });
     if (mins >= 30) add('call-very-long', 10, 'The call is unusually long while this payment has other warning signals.');
