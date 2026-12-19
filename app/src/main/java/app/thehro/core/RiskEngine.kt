@@ -60,6 +60,8 @@ object RiskEngine {
         val callActive = phone.call.kind == CallSignal.Kind.UNKNOWN || phone.call.kind == CallSignal.Kind.INTERNET || phone.call.kind == CallSignal.Kind.MANUAL
         val answers = if (callActive) phone.callAnswers else emptySet()
         if (!known) add("new-payee", 15, "You haven't paid this UPI ID through Thehro before.")
+        val handle = payment.vpa.trim().substringAfter('@').lowercase()
+        if (!known && !UpiHandles.isKnown(handle)) add("unknown-handle", 10, "\"@$handle\" isn't a UPI app or bank handle Thehro knows. Real UPI IDs end in handles like @ybl, @okaxis, @paytm or @oksbi; check the ID with the person before paying.")
         val lookalike = if (known) null else history.firstOrNull { swapped(it, payment) }
         if (lookalike != null) add("qr-swap", 35, "This looks like ${lookalike.name.ifBlank { lookalike.vpa }}, who you paid before at ${lookalike.vpa}, but the money would go to ${payment.vpa}. Scammers paste their own QR sticker over a shop's real one. Ask the person to read out their UPI ID before you pay.")
         if (unusualAmount) add("big-amount", 15, "This is much more than you usually send.")
@@ -142,6 +144,19 @@ object RiskEngine {
 
     fun callMinutes(call: CallSignal, now: Long): Long = if (call.kind == CallSignal.Kind.NONE || call.startedAt == null) 0 else max(0, (now - call.startedAt) / 60_000)
     fun isVpa(value: String): Boolean = Regex("^[a-z0-9._-]{2,256}@[a-z][a-z0-9.-]{1,63}$", RegexOption.IGNORE_CASE).matches(value.trim())
+}
+
+/** UPI handles of real apps and banks (the part after @). Anything else may be a typo or an ID made to look official. */
+object UpiHandles {
+    private val known = (
+        "ybl ibl axl okaxis okhdfcbank okicici oksbi okbizaxis okbizicici okbizsbi okbizhdfcbank paytm ptyes ptaxis pthdfc ptsbi pz apl yapl rapl upi " +
+        "sbi icici hdfcbank hdfcbankjd payzapp axisbank axisb kotak kmbl idfcbank idfcfirst indus yesbank yesbankltd yesg waaxis wahdfcbank wasbi waicici " +
+        "jupiteraxis fbl federal freecharge mobikwik ikwik airtel airtelpaymentsbank jio jiopay abfspay barodampay cnrb pnb unionbank uboi unionbankofindia " +
+        "centralbank cbin boi bandhan aubank dbs citi citigold hsbc sc rbl dlb equitas timecosmos tapicici naviaxis slice superyes ratn pingpay kbl iob " +
+        "indianbank idbi idbibank ucobank psb mahb utbi cmsidfc kvb tjsb sib csbpay cub dcb esaf ujjivan suryoday finobank fino nsdl postbank ippb " +
+        "kaypay amazonpay apay cred axisbiz okpay groww shriramhdfcbank niyoicici fam mairtel tmb bom vijb allbank corp syndicate obc andb"
+        ).split(' ').filter { it.isNotBlank() }.toSet()
+    fun isKnown(handle: String) = handle.trim().lowercase() in known
 }
 
 sealed interface HoldState {

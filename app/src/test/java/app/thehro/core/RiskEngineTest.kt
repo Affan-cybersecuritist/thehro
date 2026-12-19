@@ -212,4 +212,11 @@ class RiskEngineTest {
         assertTrue(text.contains("move money"))
         assertTrue(!text.contains("Vedant"))
     }
+
+    @Test fun aMadeUpUpiHandleIsFlaggedButRealOnesAreNot() {
+        val fake = RiskEngine.assess(Payment("kyc.update@rbirefund", "KYC", 500.0), PhoneSignals(), history, now)
+        assertTrue(fake.reasons.any { it.id == "unknown-handle" })
+        for (vpa in listOf("shop@ybl", "ravi@okaxis", "a.b@paytm", "x@oksbi", "9876543210@upi"))
+            assertTrue(vpa, RiskEngine.assess(Payment(vpa, "Someone", 500.0), PhoneSignals(), history, now).reasons.none { it.id == "unknown-handle" })
+    }
 }

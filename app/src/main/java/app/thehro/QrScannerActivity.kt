@@ -150,7 +150,9 @@ class QrScannerActivity : ComponentActivity() {
                             val uri = android.net.Uri.parse(raw)
                             setResult(Activity.RESULT_OK, intent.apply { data = uri }); finish()
                         } else if (codes.any { it.rawValue != null } && !resultHandled) {
-                            runOnUiThread { scanStatus.text = getString(R.string.qr_not_upi) }
+                            // A QR that opens a website is how fake payment pages are reached: say so plainly.
+                            val web = codes.any { it.rawValue?.startsWith("http", ignoreCase = true) == true }
+                            runOnUiThread { scanStatus.text = getString(if (web) R.string.qr_web_link else R.string.qr_not_upi) }
                         }
                     }
                     .addOnCompleteListener { proxy.close() }
