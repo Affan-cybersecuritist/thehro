@@ -47,7 +47,8 @@ object CallBook {
     /** Why a call may be a scam, strongest first. Thehro never hears a call: it judges who called and what they did next. */
     fun signals(call: CallRecord, messagesAfter: List<InboxMessage>, reports: Int): List<String> = buildList {
         if (call.verdict == "scam") add("You marked this call as a scam.")
-        if (reports > 0) add("$reports Thehro user${if (reports == 1) "" else "s"} reported this number as a scam.")
+        if (app.thehro.core.Reports.confirmed(reports)) add("$reports Thehro users reported this number as a scam.")
+        else if (reports > 0) add("$reports Thehro user${if (reports == 1) "" else "s"} reported this number. A few reports can be a mistake or a prank.")
         messagesAfter.firstOrNull { it.score >= app.thehro.core.AutomaticMessageMonitor.ALERT_THRESHOLD }?.let {
             add("Also sent you a scam-style ${if (it.source == "whatsapp") "WhatsApp message" else "SMS"}: \"${it.text.replace('\n', ' ').let { t -> if (t.length > 80) t.take(80).substringBeforeLast(' ') + "…" else t }}\"")
         }
@@ -59,7 +60,7 @@ object CallBook {
     /** "scam", "careful", "known" or "safe" for the badge. */
     fun level(call: CallRecord, messagesAfter: List<InboxMessage>, reports: Int): String = when {
         call.verdict == "safe" -> "safe"
-        call.verdict == "scam" || reports > 0 || messagesAfter.any { it.score >= app.thehro.core.AutomaticMessageMonitor.ALERT_THRESHOLD } -> "scam"
+        call.verdict == "scam" || app.thehro.core.Reports.confirmed(reports) || messagesAfter.any { it.score >= app.thehro.core.AutomaticMessageMonitor.ALERT_THRESHOLD } -> "scam"
         !call.saved || call.international -> "careful"
         else -> "known"
     }

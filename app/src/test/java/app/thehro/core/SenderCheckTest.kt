@@ -43,7 +43,10 @@ class SenderCheckTest {
     }
 
     @Test fun communityReportsAndDangerousLinksAlertEvenFromContacts() {
-        assertTrue(check("hi", SenderFacts("9876543210", reports = 2)).score >= alert)
+        assertTrue(check("hi", SenderFacts("9876543210", reports = 3)).score >= alert)
+        // One or two reports could be a prank or a rival: shown, but no alarm.
+        val few = check("hi", SenderFacts("9876543210", reports = 1))
+        assertTrue(few.score < alert && few.findings.any { it.contains("mistake") })
         val r = check("Install this http://bit.ly/x then app.apk", SenderFacts("Vedant", savedContact = true))
         assertTrue(r.score >= alert)
     }

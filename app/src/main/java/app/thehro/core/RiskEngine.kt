@@ -61,7 +61,7 @@ object RiskEngine {
         val answers = if (callActive) phone.callAnswers else emptySet()
         if (!known) add("new-payee", 15, "You haven't paid this UPI ID through Thehro before.")
         val handle = payment.vpa.trim().substringAfter('@').lowercase()
-        if (!known && !UpiHandles.isKnown(handle)) add("unknown-handle", 10, "\"@$handle\" isn't a UPI app or bank handle Thehro knows. Real UPI IDs end in handles like @ybl, @okaxis, @paytm or @oksbi; check the ID with the person before paying.")
+        if (!known && UpiHandles.isLookAlike(handle)) add("lookalike-handle", 15, "\"@$handle\" looks made up to sound like a bank or an official service. Real UPI IDs end in plain handles like @ybl, @okaxis, @paytm or @oksbi; check the ID with the person before paying.")
         val lookalike = if (known) null else history.firstOrNull { swapped(it, payment) }
         if (lookalike != null) add("qr-swap", 35, "This looks like ${lookalike.name.ifBlank { lookalike.vpa }}, who you paid before at ${lookalike.vpa}, but the money would go to ${payment.vpa}. Scammers paste their own QR sticker over a shop's real one. Ask the person to read out their UPI ID before you pay.")
         if (unusualAmount) add("big-amount", 15, "This is much more than you usually send.")
@@ -94,9 +94,10 @@ object RiskEngine {
         // payment or message signal already warrants caution.
         val hasIndependentRisk = !known || unusualAmount || highAmount || messageWarning || phone.screenRecorded || phone.remoteApp != null ||
             impersonation || vpaFromMessage || answers.isNotEmpty() || phone.communityReports > 0 || phone.payeeIsCaller ||
-            (callActive && phone.call.reports > 0)
+            (callActive && Reports.confirmed(phone.call.reports))
         if (callActive && hasIndependentRisk) {
-            if (phone.call.reports > 0) add("call-reported", 35, "${phone.call.reports} Thehro user${if (phone.call.reports == 1) "" else "s"} reported the number you're on a call with as a scam.")
+            if (Reports.confirmed(phone.call.reports)) add("call-reported", 35, "${phone.call.reports} Thehro users reported the number you're on a call with as a scam.")
+            else if (Reports.hint(phone.call.reports)) add("call-reported-few", 10, "${phone.call.reports} Thehro user${if (phone.call.reports == 1) "" else "s"} reported the number you're on a call with. A few reports can be a mistake or a prank, so this alone doesn't hold your payment.")
             if (phone.call.recentCalls >= 2) add("call-repeat", 10, "This number has called you ${phone.call.recentCalls} times in the last hour. Scammers keep calling back to keep up the pressure.")
             add("call-context", 30, "You're on a call while paying someone with warning signs. A call alone isn't a scam, but scammers keep people on the phone while they pay.")
             if (phone.call.international) add("call-international", 10, "The call is from an international number.")
@@ -147,6 +148,14 @@ object RiskEngine {
 }
 
 /** UPI handles of real apps and banks (the part after @). Anything else may be a typo or an ID made to look official. */
+/** Anyone can install Thehro and report a number, so one report is a hint, never proof. */
+object Reports {
+    /** Distinct Thehro users before a report holds payments or raises a full alert. */
+    const val CONFIRMED = 3
+    fun confirmed(n: Int) = n >= CONFIRMED
+    fun hint(n: Int) = n in 1 until CONFIRMED
+}
+
 object UpiHandles {
     private val known = (
         "ybl ibl axl okaxis okhdfcbank okicici oksbi okbizaxis okbizicici okbizsbi okbizhdfcbank paytm ptyes ptaxis pthdfc ptsbi pz apl yapl rapl upi " +
@@ -157,6 +166,15 @@ object UpiHandles {
         "kaypay amazonpay apay cred axisbiz okpay groww shriramhdfcbank niyoicici fam mairtel tmb bom vijb allbank corp syndicate obc andb"
         ).split(' ').filter { it.isNotBlank() }.toSet()
     fun isKnown(handle: String) = handle.trim().lowercase() in known
+
+    // Scam handles borrow a bank or app name, or official-sounding words, to look real (@sbirefund, @paytmhelp, @rbi-kyc).
+    private val brand = Regex("sbi|hdfc|icici|axis|kotak|paytm|phonepe|gpay|googlepay|bhim|npci|rbi|yesbank|airtel|jio|amazon|canara|baroda|pnb")
+    private val official = Regex("refund|kyc|support|help|care|service|official|verify|reward|cashback|prize|lottery|gov|police|cbi|customs|court|claim|bonus|secure")
+    /** Not a real handle and dressed up to look like one: that is a warning sign. A handle Thehro simply doesn't know is not. */
+    fun isLookAlike(handle: String): Boolean {
+        val h = handle.trim().lowercase()
+        return !isKnown(h) && (brand.containsMatchIn(h) || official.containsMatchIn(h))
+    }
 }
 
 sealed interface HoldState {

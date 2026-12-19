@@ -30,7 +30,9 @@ object CallGuard {
             val cc = appCtx.getSharedPreferences("call_context", Context.MODE_PRIVATE)
             if (cc.getString("caller_key", null) != key) return@launch // another call came in meanwhile
             cc.edit().putInt("reports", reports).apply()
-            ActivityLog.add(appCtx, "call", true, "A reported scam number called you", "$reports Thehro user${if (reports == 1) "" else "s"} reported $number")
+            // One or two reports are remembered for the payment check and Check a call, but don't sound the alarm.
+            if (!app.thehro.core.Reports.confirmed(reports)) return@launch
+            ActivityLog.add(appCtx, "call", true, "A reported scam number called you", "$reports Thehro users reported $number")
             val live = appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("kind", null) != null
             show(appCtx, Caller.REPORTED, ringing = !live, timeoutMs = if (live) 0 else 90_000)
         }
@@ -145,7 +147,7 @@ object CallGuard {
         val p = context.getSharedPreferences("call_context", Context.MODE_PRIVATE)
         if (kotlin.math.abs(around - p.getLong("observed_at", 0)) > 2 * 60_000) return Caller.UNSURE
         return when {
-            p.getInt("reports", 0) > 0 -> Caller.REPORTED
+            app.thehro.core.Reports.confirmed(p.getInt("reports", 0)) -> Caller.REPORTED
             p.getBoolean("international", false) -> Caller.INTERNATIONAL
             !p.contains("saved_contact") -> Caller.UNSURE
             p.getBoolean("saved_contact", false) -> Caller.SAVED

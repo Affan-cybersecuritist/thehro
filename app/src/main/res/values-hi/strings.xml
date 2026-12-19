@@ -503,7 +503,7 @@
     <string name="cc_break_secrecy">राज़ तोड़ें: अभी %1$s को कॉल करें</string>
     <string name="qc_title">भुगतान से पहले जल्दी जाँच</string>
     <string name="qc_handle_ok">%1$s एक असली UPI हैंडल है</string>
-    <string name="qc_handle_bad">%1$s ऐसा UPI ऐप या बैंक हैंडल नहीं जिसे ठहरो जानता हो</string>
+    <string name="qc_handle_bad">%1$s किसी बैंक या सरकारी सेवा जैसा दिखने के लिए बनाया गया लगता है</string>
     <string name="qc_in_scam">यह UPI ID इस हफ़्ते आए एक ठगी जैसे संदेश में था</string>
     <string name="qc_caller">यह UPI ID उसी अनजान नंबर का है जिसने अभी कॉल किया</string>
     <string name="qc_checking">ठगी रिपोर्ट जाँची जा रही हैं…</string>
@@ -539,4 +539,8 @@
     <string name="script_sextortion_name">वीडियो कॉल से ब्लैकमेल</string>
     <string name="script_sextortion_ending">रिकॉर्ड किया या बदला हुआ वीडियो और पैसों की माँग, फिर हर भुगतान के बाद और माँगें।</string>
     <string name="script_sextortion_action">पैसे न दें: देने से यह कभी खत्म नहीं होता। उन्हें ब्लॉक करें, सबूत रखें और 1930 या cybercrime.gov.in पर रिपोर्ट करें।</string>
+    <string name="cc_reports_few">%1$d ठहरो उपयोगकर्ता(ओं) ने इस नंबर की रिपोर्ट की। कुछ रिपोर्ट गलती या मज़ाक हो सकती हैं: ठहरो 3 या ज़्यादा पर ही भुगतान रोकता है।</string>
+    <string name="qc_reported_few">%1$d ठहरो उपयोगकर्ता(ओं) ने इस UPI ID की रिपोर्ट की। कुछ रिपोर्ट गलती हो सकती हैं: भुगतान से पहले उस व्यक्ति से पूछें।</string>
+    <string name="qc_handle_unknown">ठहरो अभी %1$s को नहीं जानता। छोटे बैंकों के लिए यह आम है; यह अपने आप में चेतावनी नहीं है।</string>
+    <string name="cc_named_by_ai">ठहरो AI ने उनकी बातों से पहचाना</string>
 </resources>

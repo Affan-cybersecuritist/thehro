@@ -504,7 +504,7 @@
     <string name="cc_break_secrecy">Break the secrecy: call %1$s now</string>
     <string name="qc_title">Quick check before you pay</string>
     <string name="qc_handle_ok">%1$s is a real UPI handle</string>
-    <string name="qc_handle_bad">%1$s isn\'t a UPI app or bank handle Thehro knows</string>
+    <string name="qc_handle_bad">%1$s looks made up to sound like a bank or an official service</string>
     <string name="qc_in_scam">This UPI ID was in a scam-style message you got this week</string>
     <string name="qc_caller">This UPI ID belongs to the unknown number that just called you</string>
     <string name="qc_checking">Checking scam reports…</string>
@@ -540,4 +540,8 @@
     <string name="script_sextortion_name">Video call blackmail</string>
     <string name="script_sextortion_ending">A recorded or edited video and a demand to pay, then more demands after each payment.</string>
     <string name="script_sextortion_action">Don\'t pay: paying never ends it. Block them, keep the evidence and report on 1930 or cybercrime.gov.in.</string>
+    <string name="cc_reports_few">%1$d Thehro user(s) reported this number. A few reports can be a mistake or a prank: Thehro only holds payments at 3 or more.</string>
+    <string name="qc_reported_few">%1$d Thehro user(s) reported this UPI ID. A few reports can be a mistake: ask the person before paying.</string>
+    <string name="qc_handle_unknown">Thehro doesn\'t know %1$s yet. That\'s normal for smaller banks; it isn\'t a warning by itself.</string>
+    <string name="cc_named_by_ai">Named by Thehro AI from what they said</string>
 </resources>

@@ -41,13 +41,16 @@ object SenderCheck {
         val findings = check.findings.toMutableList()
         if (dangerousLink.containsMatchIn(text) && findings.none { it.startsWith("A link that installs") })
             findings += "A link that installs an app or hides where it goes"
-        if (sender.reports > 0) {
-            findings += "${sender.reports} Thehro user${if (sender.reports == 1) "" else "s"} reported this number as a scam"
+        if (Reports.confirmed(sender.reports)) {
+            findings += "${sender.reports} Thehro users reported this number as a scam"
             score = maxOf(score, .8)
+        } else if (Reports.hint(sender.reports)) {
+            findings += "${sender.reports} Thehro user${if (sender.reports == 1) "" else "s"} reported this number. A few reports can be a mistake or a prank, so check before you trust it."
+            score = maxOf(score, .5)
         }
         if (dangerousLink.containsMatchIn(text)) score = maxOf(score, .8)
         when {
-            sender.reports > 0 -> Unit
+            Reports.confirmed(sender.reports) -> Unit
             sender.savedContact -> when {
                 // Friends share UPI IDs to split bills: from a contact that alone means "check", not "alert".
                 asksForSomethingDangerous(check, text, upiIdCounts = false) -> {

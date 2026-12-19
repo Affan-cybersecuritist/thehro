@@ -77,7 +77,8 @@ class MessageInboxTest {
         assertTrue(app.thehro.data.CallBook.signals(call, after, 0).first().startsWith("Also sent you a scam-style WhatsApp"))
         assertEquals("careful", app.thehro.data.CallBook.level(call, emptyList(), reports = 0))
         assertEquals("known", app.thehro.data.CallBook.level(call.copy(saved = true), emptyList(), reports = 0))
-        assertEquals("scam", app.thehro.data.CallBook.level(call.copy(saved = true), emptyList(), reports = 2))
+        assertEquals("scam", app.thehro.data.CallBook.level(call.copy(saved = true), emptyList(), reports = 3))
+        assertEquals("known", app.thehro.data.CallBook.level(call.copy(saved = true), emptyList(), reports = 1))
     }
 
     @Test

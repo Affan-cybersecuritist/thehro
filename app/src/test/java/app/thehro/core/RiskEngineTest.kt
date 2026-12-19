@@ -215,8 +215,17 @@ class RiskEngineTest {
 
     @Test fun aMadeUpUpiHandleIsFlaggedButRealOnesAreNot() {
         val fake = RiskEngine.assess(Payment("kyc.update@rbirefund", "KYC", 500.0), PhoneSignals(), history, now)
-        assertTrue(fake.reasons.any { it.id == "unknown-handle" })
-        for (vpa in listOf("shop@ybl", "ravi@okaxis", "a.b@paytm", "x@oksbi", "9876543210@upi"))
-            assertTrue(vpa, RiskEngine.assess(Payment(vpa, "Someone", 500.0), PhoneSignals(), history, now).reasons.none { it.id == "unknown-handle" })
+        assertTrue(fake.reasons.any { it.id == "lookalike-handle" })
+        assertTrue(RiskEngine.assess(Payment("help@paytmsupport", "Paytm", 500.0), PhoneSignals(), history, now).reasons.any { it.id == "lookalike-handle" })
+        // Real handles, and real but uncommon bank handles Thehro doesn't list, are not flagged.
+        for (vpa in listOf("shop@ybl", "ravi@okaxis", "a.b@paytm", "x@oksbi", "9876543210@upi", "member@saraswatbank", "ram@apgvb"))
+            assertTrue(vpa, RiskEngine.assess(Payment(vpa, "Someone", 500.0), PhoneSignals(), history, now).reasons.none { it.id == "lookalike-handle" })
+    }
+
+    @Test fun oneOrTwoReportsOnTheCallerDoNotHoldThePayment() {
+        fun on(reports: Int) = PhoneSignals(CallSignal(CallSignal.Kind.UNKNOWN, now - 60_000, savedContact = false, reports = reports))
+        val few = RiskEngine.assess(Payment("new.person@ybl", "New", 900.0), on(1), history, now)
+        assertTrue(few.reasons.none { it.id == "call-reported" } && few.reasons.any { it.id == "call-reported-few" })
+        assertTrue(RiskEngine.assess(Payment("new.person@ybl", "New", 900.0), on(3), history, now).reasons.any { it.id == "call-reported" })
     }
 }

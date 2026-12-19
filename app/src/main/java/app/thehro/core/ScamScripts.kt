@@ -6,14 +6,14 @@ data class ScamScript(val id: String, val name: String, val ending: String, val 
 /** Matches what a caller claims and asks for against the scripts scammers actually use. Deterministic: the same answers give the same result. */
 object ScamScripts {
     private fun r(p: String) = Regex(p, RegexOption.IGNORE_CASE)
-    private val arrest = r("digital ?arrest|arrest|warrant|cbi|narcotic|drugs?|money ?laundering|ed officer|enforcement directorate|crime branch|video ?call.{0,20}(?:police|officer)|गिरफ्तार|अरेस्ट|கைது")
-    private val parcel = r("parcel|courier|fedex|dhl|blue ?dart|customs|package|shipment|पार्सल|கூரியர்|பார்சல்")
-    private val kyc = r("kyc|account.{0,15}(?:block|suspend|freez|close)|card.{0,10}block|pan.{0,10}(?:link|update)|aadhaar.{0,10}(?:link|update)|केवाईसी|खाता.{0,10}बंद|கணக்கு.{0,12}முடக்")
-    private val power = r("electricity|power ?cut|bijli|light.{0,10}(?:cut|disconnect)|meter|bill.{0,10}(?:pending|unpaid)|बिजली|மின்")
-    private val buyer = r("olx|army|cantonment|crpf|buyer|advance.{0,10}(?:pay|amount)|scan.{0,10}(?:to|for).{0,10}receive|i will pay you|पेमेंट भेज")
-    private val prize = r("lottery|prize|winner|won|kbc|lucky draw|cash ?back|refund|reward|इनाम|लॉटरी|பரிசு")
-    private val job = r("part ?time|work from home|task|like.{0,10}(?:videos?|youtube)|rating|review.{0,10}(?:hotel|product)|telegram|investment|trading|stock tips|पार्ट टाइम")
-    private val sextortion = r("video.{0,30}(?:record|viral|leak)|(?:record|viral|leak).{0,30}video|nude|obscene|morph|expose|अश्लील|வீடியோ.{0,10}பரவ")
+    private val arrest = r("digital ?arrest|arrest|warrant|cbi|narcotic|drugs?|money ?laundering|ed officer|enforcement directorate|crime branch|video ?call.{0,20}(?:police|officer)|गिरफ्तार|अरेस्ट|கைது|पुलिस|सीबीआई|वारंट|ड्रग्स|मनी लॉन्ड्रिंग|காவல்|போலீஸ்|வாரண்ட்|போதை")
+    private val parcel = r("parcel|courier|fedex|dhl|blue ?dart|customs|package|shipment|पार्सल|கூரியர்|பார்சல்|कूरियर|कस्टम|पैकेज|சுங்க|பார்சல்")
+    private val kyc = r("kyc|account.{0,15}(?:block|suspend|freez|close)|card.{0,10}block|pan.{0,10}(?:link|update)|aadhaar.{0,10}(?:link|update)|केवाईसी|खाता.{0,10}बंद|கணக்கு.{0,12}முடக்|बैंक|खाता.{0,12}(?:ब्लॉक|बंद)|कार्ड.{0,10}ब्लॉक|ओटीपी|வங்கி|ஓடிபி|கணக்கு")
+    private val power = r("electricity|power ?cut|bijli|light.{0,10}(?:cut|disconnect)|meter|bill.{0,10}(?:pending|unpaid)|बिजली|மின்|बिजली|बिल.{0,10}बकाया|மின்சாரம்|மின் இணைப்பு|மின் கட்டணம்")
+    private val buyer = r("olx|army|cantonment|crpf|buyer|advance.{0,10}(?:pay|amount)|scan.{0,10}(?:to|for).{0,10}receive|i will pay you|पेमेंट भेज|फौजी|आर्मी|खरीदार|ராணுவ|வாங்குபவர்")
+    private val prize = r("lottery|prize|winner|won|kbc|lucky draw|cash ?back|refund|reward|इनाम|लॉटरी|பரிசு|इनाम|लॉटरी|कैशबैक|रिफंड|பரிசு|லாட்டரி|கேஷ்பேக்")
+    private val job = r("part ?time|work from home|task|like.{0,10}(?:videos?|youtube)|rating|review.{0,10}(?:hotel|product)|telegram|investment|trading|stock tips|पार्ट टाइम|नौकरी|घर से काम|टास्क|निवेश|வேலை|வீட்டிலிருந்து|முதலீடு")
+    private val sextortion = r("video.{0,30}(?:record|viral|leak)|(?:record|viral|leak).{0,30}video|nude|obscene|morph|expose|अश्लील|வீடியோ.{0,10}பரவ|अश्लील|वीडियो.{0,15}(?:वायरल|रिकॉर्ड)|ஆபாச|வீடியோ.{0,15}(?:வைரல்|பதிவு)")
 
     val all = listOf(
         ScamScript("digital-arrest", "Digital arrest", "They keep you on a video call for hours, say you are under arrest, and make you move your savings to a 'safe account' that is theirs.",
@@ -51,9 +51,12 @@ object ScamScripts {
         return all.firstOrNull { it.id == id }
     }
 
+    /** Names the script from the AI's plain-English reading, so a caller's words in any language can still be named. */
+    fun fromAiReading(reason: String): ScamScript? = match("", emptySet(), reason)
+
     /** The two weapons every phone scam needs. Each answer here shows one of them in use. */
     fun hurrySigns(asks: Set<String>, said: String): Boolean =
-        "stay-on" in asks || r("urgent|immediately|right now|today itself|within \\d+|last chance|don'?t (?:hang|cut|disconnect)|abhi|turant|तुरंत|உடனே").containsMatchIn(said)
+        "stay-on" in asks || r("urgent|immediately|right now|today itself|within \\d+|last chance|don'?t (?:hang|cut|disconnect)|abhi|turant|तुरंत|अभी|जल्दी|உடனே|இப்போதே|அவசரம்").containsMatchIn(said)
     fun secrecySigns(asks: Set<String>, said: String): Boolean =
-        "stay-on" in asks || r("don'?t tell|do not tell|keep (?:it )?(?:secret|confidential)|tell no ?one|nobody|alone|separate room|किसी को मत|யாரிடமும் சொல்லாத").containsMatchIn(said)
+        "stay-on" in asks || r("don'?t tell|do not tell|keep (?:it )?(?:secret|confidential)|tell no ?one|nobody|alone|separate room|किसी को मत|किसी को न|गुप्त|யாரிடமும் சொல்லாத|ரகசியம்").containsMatchIn(said)
 }

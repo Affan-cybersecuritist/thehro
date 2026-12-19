@@ -132,9 +132,10 @@ object MessageInbox {
         val raised = SenderCheck.apply(check, SenderFacts(sender, reports = reports), text)
         update(context, id) { it.copy(score = raised.score, findings = raised.findings) }
         if (check.score >= AutomaticMessageMonitor.ALERT_THRESHOLD) return // already alerted
+        if (raised.score < AutomaticMessageMonitor.ALERT_THRESHOLD) return // one or two reports: shown on the message, no alarm
         AutomaticMessageSignalStore.save(context, source, raised)
         tellTrusted(context, label, sender, text, raised.findings.warnings())
-        ActivityLog.add(context, source, true, "A reported scam number messaged you", "$reports Thehro user${if (reports == 1) "" else "s"} reported $sender")
+        ActivityLog.add(context, source, true, "A reported scam number messaged you", "$reports Thehro users reported $sender")
         context.postReviewAlert(label, raised.findings.warnings().size)
     }
 

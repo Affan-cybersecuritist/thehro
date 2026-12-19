@@ -503,7 +503,7 @@
     <string name="cc_break_secrecy">ரகசியத்தை உடை: இப்போதே %1$s-ஐ அழை</string>
     <string name="qc_title">பணம் செலுத்தும் முன் விரைவுச் சரிபார்ப்பு</string>
     <string name="qc_handle_ok">%1$s உண்மையான UPI கைப்பிடி</string>
-    <string name="qc_handle_bad">%1$s தெஹ்ரோவுக்குத் தெரிந்த UPI செயலி அல்லது வங்கிக் கைப்பிடி அல்ல</string>
+    <string name="qc_handle_bad">%1$s வங்கி அல்லது அரசு சேவை போலத் தோன்ற உருவாக்கப்பட்டது போல் உள்ளது</string>
     <string name="qc_in_scam">இந்த UPI ID இந்த வாரம் வந்த மோசடி போன்ற செய்தியில் இருந்தது</string>
     <string name="qc_caller">இந்த UPI ID இப்போது அழைத்த தெரியாத எண்ணுடையது</string>
     <string name="qc_checking">மோசடி புகார்கள் சரிபார்க்கப்படுகின்றன…</string>
@@ -539,4 +539,8 @@
     <string name="script_sextortion_name">வீடியோ அழைப்பு மிரட்டல்</string>
     <string name="script_sextortion_ending">பதிவுசெய்த அல்லது மாற்றிய வீடியோவுடன் பணக் கோரிக்கை; ஒவ்வொரு கட்டணத்துக்குப் பிறகும் மேலும் கோரிக்கைகள்.</string>
     <string name="script_sextortion_action">பணம் கொடுக்காதீர்கள்: கொடுத்தால் இது முடியாது. அவர்களைத் தடுத்து, சான்றுகளை வைத்து, 1930 அல்லது cybercrime.gov.in-இல் புகார் செய்யுங்கள்.</string>
+    <string name="cc_reports_few">%1$d தெஹ்ரோ பயனர்(கள்) இந்த எண்ணைப் புகார் செய்தனர். சில புகார்கள் தவறு அல்லது விளையாட்டாக இருக்கலாம்: 3 அல்லது அதற்கு மேல் இருந்தால் மட்டுமே தெஹ்ரோ பணத்தை நிறுத்தும்.</string>
+    <string name="qc_reported_few">%1$d தெஹ்ரோ பயனர்(கள்) இந்த UPI ID-ஐப் புகார் செய்தனர். சில புகார்கள் தவறாக இருக்கலாம்: பணம் செலுத்தும் முன் அந்த நபரிடம் கேளுங்கள்.</string>
+    <string name="qc_handle_unknown">தெஹ்ரோவுக்கு %1$s இன்னும் தெரியாது. சிறிய வங்கிகளுக்கு இது சாதாரணம்; இது தானாக எச்சரிக்கை அல்ல.</string>
+    <string name="cc_named_by_ai">அவர்கள் சொன்னதிலிருந்து தெஹ்ரோ AI கண்டறிந்தது</string>
 </resources>

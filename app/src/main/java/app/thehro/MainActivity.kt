@@ -2489,7 +2489,8 @@ private fun CallerFacts(caller: app.thehro.telephony.CallGuard.RecentCaller) {
                 null -> Text(s(R.string.cc_reports_checking), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF667085))
                 -1 -> Text(s(R.string.cc_reports_offline), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF667085))
                 0 -> fact(true, s(R.string.cc_reports_none))
-                else -> fact(false, s(R.string.cc_reports_n, n))
+                else -> if (app.thehro.core.Reports.confirmed(n)) fact(false, s(R.string.cc_reports_n, n))
+                    else Text("⚠  " + s(R.string.cc_reports_few, n), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF8A5A00))
             }
             if (number != null && !caller.saved && !reported) TextButton(onClick = {
                 scope.launch {
@@ -2513,17 +2514,23 @@ private fun PayeeQuickCheck(vpa: String, demoMode: Boolean) {
     val inScam = remember(vpa) { !demoMode && app.thehro.data.MessageInbox.load(ctx).any { it.score >= app.thehro.core.AutomaticMessageMonitor.ALERT_THRESHOLD && it.verdict != "safe" && it.text.contains(vpa, ignoreCase = true) } }
     val caller = remember(vpa) { if (demoMode) null else app.thehro.telephony.CallGuard.recentUnknownCaller(ctx) }
     val handleOk = app.thehro.core.UpiHandles.isKnown(handle.drop(1))
+    val lookAlike = app.thehro.core.UpiHandles.isLookAlike(handle.drop(1))
     val bad = Color(0xFFB42318); val good = Color(0xFF1E7A4F)
     Column(Modifier.fillMaxWidth().background(Color(0xFFF4F6FA), RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(s(R.string.qc_title), style = MaterialTheme.typography.labelLarge, color = Color(0xFF384660))
-        Text((if (handleOk) "✓  " else "⚠  ") + s(if (handleOk) R.string.qc_handle_ok else R.string.qc_handle_bad, handle), style = MaterialTheme.typography.bodySmall, color = if (handleOk) good else bad)
+        when {
+            handleOk -> Text("✓  " + s(R.string.qc_handle_ok, handle), style = MaterialTheme.typography.bodySmall, color = good)
+            lookAlike -> Text("⚠  " + s(R.string.qc_handle_bad, handle), style = MaterialTheme.typography.bodySmall, color = bad)
+            else -> Text("•  " + s(R.string.qc_handle_unknown, handle), style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
+        }
         if (inScam) Text("⚠  " + s(R.string.qc_in_scam), style = MaterialTheme.typography.bodySmall, color = bad)
         if (caller != null && vpa.substringBefore('@').filter(Char::isDigit).contains(caller)) Text("⚠  " + s(R.string.qc_caller), style = MaterialTheme.typography.bodySmall, color = bad)
         if (!demoMode) when (val n = reports) {
             null -> Text(s(R.string.qc_checking), style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
             -1 -> Text(s(R.string.qc_offline), style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
             0 -> Text("✓  " + s(R.string.qc_not_reported), style = MaterialTheme.typography.bodySmall, color = good)
-            else -> Text("⚠  " + s(R.string.qc_reported, n), style = MaterialTheme.typography.bodySmall, color = bad)
+            else -> if (n >= app.thehro.core.Reports.CONFIRMED) Text("⚠  " + s(R.string.qc_reported, n), style = MaterialTheme.typography.bodySmall, color = bad)
+                else Text("⚠  " + s(R.string.qc_reported_few, n), style = MaterialTheme.typography.bodySmall, color = Color(0xFF8A5A00))
         }
     }
 }
@@ -2539,6 +2546,7 @@ private fun CallCheckSection(callActive: Boolean, demoMode: Boolean, answers: Se
     var asks by remember { mutableStateOf(answers.intersect(setOf("asks-pay", "stay-on"))) }
     var said by remember { mutableStateOf("") }
     var ai by remember { mutableStateOf<String?>(null) }
+    var aiScript by remember { mutableStateOf<app.thehro.core.ScamScript?>(null) }
     Text(s(R.string.check_call), style = MaterialTheme.typography.headlineSmall, color = ink, fontWeight = FontWeight.SemiBold)
     Text(when {
         name != null && callActive -> s(if (caller!!.saved) R.string.cc_on_call_saved else R.string.cc_on_call_unsaved, name)
@@ -2564,7 +2572,7 @@ private fun CallCheckSection(callActive: Boolean, demoMode: Boolean, answers: Se
                     Text(label, style = MaterialTheme.typography.bodyLarge, color = ink, modifier = Modifier.padding(start = 6.dp, top = 10.dp, bottom = 10.dp))
                 }
             }
-            OutlinedTextField(value = said, onValueChange = { said = it.take(500); ai = null }, label = { Text(s(R.string.what_said)) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), minLines = 2)
+            OutlinedTextField(value = said, onValueChange = { said = it.take(500); ai = null; aiScript = null }, label = { Text(s(R.string.what_said)) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), minLines = 2)
         }
     }
     val them = name ?: s(R.string.them)
@@ -2579,7 +2587,21 @@ private fun CallCheckSection(callActive: Boolean, demoMode: Boolean, answers: Se
         if (who == "company") add(s(R.string.cl_company))
         if (who == "stranger" && "asks-pay" in asks) add(s(R.string.cl_stranger))
     }
-    val script = app.thehro.core.ScamScripts.match(who, asks, said)
+    val keywordScript = app.thehro.core.ScamScripts.match(who, asks, said)
+    // Keywords miss a script described in other words or languages: then Thehro AI reads what they said and the same 8 scripts are matched on its reading.
+    // AI only names the script; the payment decision stays with the rules engine.
+    val askAi: () -> Unit = {
+        ai = ctx.getString(R.string.asking_thehro_ai)
+        scope.launch {
+            val r = app.thehro.data.CommunityReports.explain(ctx, app.thehro.data.MessageInbox.maskNumbers("A caller who says they are ${who.ifBlank { "someone" }} told the user on the phone: $said"))
+            ai = if (r == null) ctx.getString(R.string.ai_no_answer_short) else "${r.optString("reason")} ${r.optString("tip")}".trim()
+            aiScript = r?.let { app.thehro.core.ScamScripts.fromAiReading(it.optString("reason") + " " + it.optString("tip")) }
+        }
+    }
+    LaunchedEffect(said, keywordScript) {
+        if (!demoMode && keywordScript == null && said.trim().length >= 15 && ai == null) { kotlinx.coroutines.delay(1500); askAi() }
+    }
+    val script = keywordScript ?: aiScript
     val hurry = app.thehro.core.ScamScripts.hurrySigns(asks, said)
     val secrecy = app.thehro.core.ScamScripts.secrecySigns(asks, said)
     val danger = script != null || who == "police" || who == "bank" || asks.any { it in setOf("safe", "otp", "app", "stay-on") }
@@ -2592,6 +2614,7 @@ private fun CallCheckSection(callActive: Boolean, demoMode: Boolean, answers: Se
                 val scriptText = script?.let { sc -> scriptStrings[sc.id]?.let { (n, e, a) -> Triple(s(n), s(e), s(a)) } ?: Triple(sc.name, sc.ending, sc.action) }
                 if (scriptText != null) Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(s(R.string.cc_script, scriptText.first), style = MaterialTheme.typography.titleMedium, color = Color(0xFFB42318), fontWeight = FontWeight.Bold)
+                    if (keywordScript == null) Text(s(R.string.cc_named_by_ai), style = MaterialTheme.typography.labelMedium, color = Color(0xFF536079))
                     Text(s(R.string.cc_how_ends) + " " + scriptText.second, style = MaterialTheme.typography.bodyMedium, color = ink)
                     Text("→ " + scriptText.third, style = MaterialTheme.typography.bodyMedium, color = ink, fontWeight = FontWeight.SemiBold)
                 }
@@ -2611,13 +2634,7 @@ private fun CallCheckSection(callActive: Boolean, demoMode: Boolean, answers: Se
                     runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + trustedPhone.filter { it.isDigit() || it == '+' }))) }
                 }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E7A4F))) { Text(s(R.string.cc_break_secrecy, trustedName.ifBlank { trustedPhone })) }
                 if (!demoMode && said.isNotBlank()) {
-                    if (ai == null) TextButton(onClick = {
-                        ai = ctx.getString(R.string.asking_thehro_ai)
-                        scope.launch {
-                            val r = app.thehro.data.CommunityReports.explain(ctx, app.thehro.data.MessageInbox.maskNumbers("A caller who says they are ${who.ifBlank { "someone" }} told the user on the phone: $said"))
-                            ai = if (r == null) ctx.getString(R.string.ai_no_answer_short) else "${r.optString("reason")} ${r.optString("tip")}".trim()
-                        }
-                    }) { Text(s(R.string.ask_ai_said)) }
+                    if (ai == null) TextButton(onClick = askAi) { Text(s(R.string.ask_ai_said)) }
                     else Text(s(R.string.thehro_ai, ai!!), style = MaterialTheme.typography.bodyMedium, color = ink, modifier = Modifier.background(Color.White, RoundedCornerShape(14.dp)).padding(12.dp))
                 }
                 if (callActive) Button(onClick = {

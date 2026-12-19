@@ -21,7 +21,7 @@ create policy "report as yourself" on public.scam_reports
 create or replace function public.limit_reports() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if (select count(*) from public.scam_reports where reporter = new.reporter and created_at > now() - interval '1 day') >= 20 then
+  if (select count(*) from public.scam_reports where reporter = new.reporter and created_at > now() - interval '1 day') >= 5 then
     raise exception 'too many reports today';
   end if;
   return new;
@@ -31,10 +31,15 @@ drop trigger if exists limit_reports on public.scam_reports;
 create trigger limit_reports before insert on public.scam_reports
   for each row execute function public.limit_reports();
 
+-- Fake-report defence: accounts are free and anonymous, so a report only counts once the reporting install is a day old
+-- (a batch of fresh accounts can't push a number over the line at once). The app also treats 1-2 reports as a hint;
+-- only 3 or more distinct installs hold a payment.
 create or replace function public.report_count(p_kind text, p_hash text) returns integer
 language sql stable security definer set search_path = '' as $$
-  select count(distinct reporter)::int from public.scam_reports
-  where kind = p_kind and value_hash = p_hash and created_at > now() - interval '180 days';
+  select count(distinct r.reporter)::int from public.scam_reports r
+  join auth.users u on u.id = r.reporter
+  where r.kind = p_kind and r.value_hash = p_hash and r.created_at > now() - interval '180 days'
+    and u.created_at < now() - interval '1 day';
 $$;
 
 revoke all on function public.report_count(text, text) from public;

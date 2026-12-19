@@ -27,4 +27,13 @@ class ScamScriptsTest {
         assertTrue(ScamScripts.secrecySigns(emptySet(), "Don't tell your family about this case"))
         assertFalse(ScamScripts.secrecySigns(emptySet(), "Call me when you reach"))
     }
+
+    @Test fun namesScriptsSaidInHindiAndTamilAndFromTheAiReading() {
+        assertEquals("power", ScamScripts.match("", emptySet(), "आज रात आपकी बिजली काट दी जाएगी")?.id)
+        assertEquals("courier", ScamScripts.match("", emptySet(), "உங்கள் பெயரில் ஒரு பார்சல் வந்துள்ளது")?.id)
+        assertEquals("job", ScamScripts.match("", emptySet(), "घर से काम करके रोज़ 5000 कमाइए")?.id)
+        // A caller's words keywords miss; the AI's plain-English reading names the script.
+        assertEquals(null, ScamScripts.match("", emptySet(), "sir your son is with us, send money"))
+        assertEquals("digital-arrest", ScamScripts.fromAiReading("This is a fake police threat claiming your son was arrested; police never ask for money on a call.")?.id)
+    }
 }
