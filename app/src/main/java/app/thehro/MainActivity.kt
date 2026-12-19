@@ -1159,7 +1159,10 @@ private fun FinalistHomeScreen(
                 var aiOn by remember { mutableStateOf(app.thehro.data.MessageInbox.aiEnabled(ctx)) }
                 SettingsSection("AI check") {
                     SettingsRow("AI reads every new message", if (aiOn) "On" else "Off") { aiOn = !aiOn; app.thehro.data.MessageInbox.setAiEnabled(ctx, aiOn) }
-                    Text("Gemini (Groq as backup) reads new messages with numbers like OTPs and account numbers masked. It can only add a warning, never remove one.",
+                    app.thehro.data.CommunityReports.aiStatus(ctx)?.takeIf { aiOn }?.let { status ->
+                        Text("Status: $status", style = MaterialTheme.typography.bodySmall, color = Color(0xFF384660), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    }
+                    Text("Gemini (Groq as backup) reads new messages with numbers like OTPs and account numbers masked. It can only add a warning, never remove one. Each phone gets up to 100 AI checks a day.",
                         style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
                 val trustedSenders = remember { mutableStateOf(app.thehro.data.MessageInbox.trustedSenders(ctx)) }

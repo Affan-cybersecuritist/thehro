@@ -38,11 +38,27 @@ object CommunityReports {
 
     /** Gemini's plain-words opinion through the Supabase "explain" function. Only called when the user taps; null when offline. */
     suspend fun explain(context: Context, text: String): JSONObject? = withContext(Dispatchers.IO) {
-        runCatching {
-            val token = token(context) ?: return@runCatching null
+        val result = runCatching {
+            val token = token(context) ?: return@runCatching "offline" to null
             val (code, body) = post("/functions/v1/explain", JSONObject().put("text", text.take(2000)).toString(), token, 20_000)
-            if (code == 200) JSONObject(body) else null
-        }.getOrNull()
+            when (code) { 200 -> "ok" to JSONObject(body); 429 -> "limit" to null; else -> "error" to null }
+        }.getOrDefault("offline" to null)
+        // Remembered quietly for Settings; the user is never interrupted about AI availability.
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("ai_status", result.first).putLong("ai_status_at", System.currentTimeMillis()).apply()
+        result.second
+    }
+
+    /** Plain words for Settings: how the last AI check went. */
+    fun aiStatus(context: Context): String? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val at = prefs.getLong("ai_status_at", 0).takeIf { it > 0 } ?: return null
+        val sameDay = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now()
+        return when (prefs.getString("ai_status", null)) {
+            "ok" -> "Working. Last AI check ${if (sameDay) "today" else "earlier"}."
+            "limit" -> if (sameDay) "Paused for today: the free daily AI limit is used up. Thehro's on-phone check keeps protecting you; AI resumes tomorrow." else "Working."
+            "offline" -> "Last AI check couldn't connect. Thehro's on-phone check covered that message."
+            else -> "The AI service didn't answer last time. Thehro's on-phone check covered that message."
+        }
     }
 
     // An anonymous Supabase user per install: no sign-up screen, but one vote per phone.

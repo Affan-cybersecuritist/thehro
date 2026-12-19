@@ -40,3 +40,27 @@ $$;
 revoke all on function public.report_count(text, text) from public;
 revoke all on function public.limit_reports() from public, anon, authenticated;
 grant execute on function public.report_count(text, text) to anon, authenticated;
+
+-- AI quota: each install gets 100 AI checks a day and everyone together 1000, so mass sign-ups cannot drain the free AI keys.
+create table if not exists public.ai_usage (
+  day date not null default current_date,
+  user_id uuid not null,
+  n int not null default 0,
+  primary key (day, user_id)
+);
+alter table public.ai_usage enable row level security; -- no policies: only take_ai_quota() touches it
+
+create or replace function public.take_ai_quota() returns boolean
+language plpgsql security definer set search_path = public as $$
+declare mine int; total int;
+begin
+  if auth.uid() is null then return false; end if;
+  select coalesce(sum(n), 0) into total from ai_usage where day = current_date;
+  if total >= 1000 then return false; end if;
+  insert into ai_usage (day, user_id, n) values (current_date, auth.uid(), 1)
+    on conflict (day, user_id) do update set n = ai_usage.n + 1
+    returning n into mine;
+  return mine <= 100;
+end $$;
+revoke all on function public.take_ai_quota() from public, anon;
+grant execute on function public.take_ai_quota() to authenticated;
