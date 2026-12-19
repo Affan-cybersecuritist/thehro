@@ -1,6 +1,6 @@
 import { assess, tickHold, holdStatus, callMinutes, suspiciousCallLive, isKnownPayee } from './risk.js';
 import { parseUpi, buildUpiLink, isVpa, showINR, formatINR } from './upi.js';
-import { newSecret, newRequestId, releaseCode, checkCode, encodePayload, decodePayload } from './release.js';
+import { newSecret, newRequestId, releaseCode, checkCode, encodePayload, decodePayload, fromB64url } from './release.js';
 import { model, predict } from './classifier.js';
 import { LANGS, holdScript, blockScript, checkScript, speak } from './voice.js';
 import { normalizeLang, t, screenTitle, holdTitleText, reasonText } from './i18n.js';
@@ -611,6 +611,58 @@ async function renderHelper(req, secret, elderName, demo) {
   });
 }
 
+/* ---------- Alerts for the trusted person ---------- */
+// The paired phone encrypts each alert with a key from the pairing secret; Supabase stores only ciphertext.
+const SUPABASE = 'https://tntiwuunnebhkwbuscsd.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_lG-WrV2WOE26kqcoSmiaAQ_BSm4ynQr'; // public by design; row-level security protects the data
+
+async function sha256With(prefix, bytes) {
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([...new TextEncoder().encode(prefix), ...bytes])));
+}
+
+async function loadAlerts(secretText) {
+  const secret = fromB64url(secretText);
+  const pairId = [...await sha256With('thehro-pair|', secret)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const r = await fetch(`${SUPABASE}/rest/v1/rpc/pair_alerts_for`, {
+    method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_pair: pairId }),
+  });
+  if (!r.ok) throw new Error(`alerts ${r.status}`);
+  const key = await crypto.subtle.importKey('raw', await sha256With('thehro-alerts|', secret), 'AES-GCM', false, ['decrypt']);
+  const alerts = [];
+  for (const row of await r.json()) {
+    try {
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64url(row.iv) }, key, fromB64url(row.data));
+      alerts.push(JSON.parse(new TextDecoder().decode(plain)));
+    } catch { /* not for this pairing */ }
+  }
+  return alerts;
+}
+
+async function renderAlerts(paired) {
+  updateChrome('pair');
+  $('#situation').hidden = true;
+  const who = esc(paired.elder || 'your family member');
+  $('#phone').innerHTML = `<section class="screen helper"><div class="card stack">
+    <h1>Alerts from ${who}'s phone</h1>
+    <p class="lede">When Thehro on ${who}'s phone spots a scam message or stops a payment, it shows up here. It is locked on their phone and only this browser can read it.</p>
+    <div id="alert-list" class="stack"><p class="hint">Checking…</p></div>
+    <a class="btn quiet" href="#demo">Try the Thehro demo</a>
+  </div></section>`;
+  const draw = async () => {
+    const slot = $('#alert-list');
+    if (!slot) return;
+    try {
+      const list = await loadAlerts(paired.secret);
+      slot.innerHTML = list.length ? list.map((a) => `<div class="card"><b>${esc(a.title)}</b><p class="hint">${esc(new Date(a.at).toLocaleString())}</p><p>${esc(a.detail).replace(/\n/g, '<br>')}</p>${a.kind === 'hold' ? `<p><b>Call ${who} on the number you already have before you give any code.</b></p>` : `<p>Call ${who} if they might act on it.</p>`}</div>`).join('')
+        : '<p class="hint">Nothing yet. That is good news.</p>';
+    } catch {
+      slot.innerHTML = '<p class="error">Could not load alerts. Check your internet and reload.</p>';
+    }
+  };
+  await draw();
+  setInterval(() => { if (document.visibilityState === 'visible') draw(); }, 30000);
+}
+
 /* ---------- No text cursor outside typing fields ---------- */
 // A click on a heading or a card should never leave a blinking cursor behind (Chrome shows one
 // when caret browsing is on). Dragging to select text still works.
@@ -1041,7 +1093,7 @@ function boot() {
       const l = lang();
       localStorage.setItem(HELPER_STORE, JSON.stringify({ secret: p.s, elder: p.n }));
       updateChrome('pair');
-      $('#phone').innerHTML = `<section class="screen done"><div class="mark">${icons.tick}</div><h1>${esc(t(l, 'pairedTitle', p.n))}</h1><p class="lede">${esc(t(l, 'pairedLede', p.n))}</p></section>`;
+      $('#phone').innerHTML = `<section class="screen done"><div class="mark">${icons.tick}</div><h1>${esc(t(l, 'pairedTitle', p.n))}</h1><p class="lede">${esc(t(l, 'pairedLede', p.n))}</p><p class="lede">Bookmark this page: it also shows ${esc(p.n)}'s scam alerts.</p><a class="btn primary" href="#alerts">See ${esc(p.n)}'s alerts</a></section>`;
       history.replaceState(null, '', baseUrl());
       $('#situation').hidden = true;
       return;
@@ -1055,6 +1107,9 @@ function boot() {
       return renderHelper(req, paired?.secret || null, req.by || paired?.elder || 'Your family member', false);
     }
   }
+  // A trusted person's browser opens on their family member's alerts; #demo shows the normal demo.
+  const pairedHelper = JSON.parse(localStorage.getItem(HELPER_STORE) || 'null');
+  if (pairedHelper?.secret && (hash === '' || hash === '#alerts')) return renderAlerts(pairedHelper);
   wirePanel();
   readNative(true);
   syncPanel();
@@ -1074,4 +1129,4 @@ function boot() {
 
 boot();
 // A second help or pairing link opened in the same tab changes only the #part; load it properly.
-globalThis.addEventListener?.('hashchange', () => { if (/^#(help|pair)=/.test(location.hash)) location.reload(); });
+globalThis.addEventListener?.('hashchange', () => { if (/^#(help=|pair=|alerts$|demo$)/.test(location.hash)) location.reload(); });

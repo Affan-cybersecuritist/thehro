@@ -688,6 +688,8 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         secret = newSecret; requestId = newRequest; hold = initialHold; heldAssessment = assessment
         if (!demoMode) {
             store.saveHold(payment, newRequest, newSecret, initialHold, holdCoolingMinutes, heldAssessment)
+            scope.launch { app.thehro.data.CommunityReports.alertTrusted(context, "hold", "Payment stopped: Rs ${"%.2f".format(Locale.US, payment.amount)} to ${payment.name}",
+                "${payment.vpa}\n" + assessment.reasons.sortedByDescending { it.points }.take(2).joinToString("\n") { it.text }) }
             if (riskMessageSignal != null) {
                 app.thehro.data.AutomaticMessageSignalStore.consume(context)
                 automaticMessageSignal = null

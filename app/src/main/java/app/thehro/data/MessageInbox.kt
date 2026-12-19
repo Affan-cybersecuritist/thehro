@@ -75,12 +75,19 @@ object MessageInbox {
             return false
         }
         ActivityLog.message(context, source, check, AutomaticMessageMonitor.ALERT_THRESHOLD)
-        if (aiEnabled(context) && needsAi(fromSavedContact(context, sender, source), text, check)) aiScope.launch { aiReview(context.applicationContext, now, source, label, text, check) }
-        return check.score >= AutomaticMessageMonitor.ALERT_THRESHOLD
+        if (aiEnabled(context) && needsAi(fromSavedContact(context, sender, source), text, check)) aiScope.launch { aiReview(context.applicationContext, now, source, sender, label, text, check) }
+        val alert = check.score >= AutomaticMessageMonitor.ALERT_THRESHOLD
+        if (alert) tellTrusted(context, label, sender, text, check.findings)
+        return alert
     }
 
     // AI can only raise a warning, never clear one: a scammer cannot talk it out of the rules' alert.
-    private suspend fun aiReview(context: Context, id: Long, source: String, label: String, text: String, check: MessageCheck) {
+    private fun tellTrusted(context: Context, label: String, sender: String, text: String, findings: List<String>) {
+        val app = context.applicationContext
+        aiScope.launch { CommunityReports.alertTrusted(app, "message", "Scam-style $label from ${sender.ifBlank { "an unknown sender" }}", "\"${maskNumbers(text).take(240)}\"\n${findings.take(2).joinToString("; ")}") }
+    }
+
+    private suspend fun aiReview(context: Context, id: Long, source: String, sender: String, label: String, text: String, check: MessageCheck) {
         val r = CommunityReports.explain(context, maskNumbers(text)) ?: return
         val verdict = r.optString("verdict")
         val reason = r.optString("reason").trim().trimEnd('.')
@@ -89,6 +96,7 @@ object MessageInbox {
         update(context, id) { if (raise) it.copy(ai = verdict, aiReason = reason, score = raised.score, findings = raised.findings) else it.copy(ai = verdict, aiReason = reason) }
         if (!raise) return
         AutomaticMessageSignalStore.save(context, source, raised)
+        tellTrusted(context, label, sender, text, raised.findings)
         ActivityLog.add(context, source, true, "AI flagged a scam $label", reason)
         context.postReviewAlert(label, raised.findings.size)
     }

@@ -64,3 +64,39 @@ begin
 end $$;
 revoke all on function public.take_ai_quota() from public, anon;
 grant execute on function public.take_ai_quota() to authenticated;
+
+-- Alerts for the trusted person. The phone encrypts each alert (AES-GCM) with a key derived from the pairing
+-- secret, so this table holds only ciphertext. pair_id is a hash of the secret: only paired devices can compute it.
+create table if not exists public.pair_alerts (
+  id bigint generated always as identity primary key,
+  pair_id text not null check (pair_id ~ '^[0-9a-f]{64}$'),
+  iv text not null check (length(iv) between 8 and 40),
+  data text not null check (length(data) <= 4000),
+  sender uuid not null default auth.uid(),
+  created_at timestamptz not null default now()
+);
+create index if not exists pair_alerts_pair on public.pair_alerts (pair_id, created_at desc);
+alter table public.pair_alerts enable row level security;
+drop policy if exists "post as yourself" on public.pair_alerts;
+create policy "post as yourself" on public.pair_alerts for insert to authenticated with check (sender = (select auth.uid()));
+-- No select policy: reading goes through pair_alerts_for(), which needs the pair id.
+
+create or replace function public.pair_alerts_for(p_pair text)
+returns table (iv text, data text, created_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select iv, data, created_at from pair_alerts
+  where pair_id = p_pair and created_at > now() - interval '7 days'
+  order by created_at desc limit 30
+$$;
+grant execute on function public.pair_alerts_for(text) to anon, authenticated;
+
+create or replace function public.limit_pair_alerts() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from pair_alerts where sender = new.sender and created_at > now() - interval '1 day') >= 50 then
+    raise exception 'daily alert limit';
+  end if;
+  return new;
+end $$;
+drop trigger if exists limit_pair_alerts on public.pair_alerts;
+create trigger limit_pair_alerts before insert on public.pair_alerts for each row execute function public.limit_pair_alerts();
