@@ -1164,7 +1164,7 @@ private fun FinalistHomeScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickAction("Scan & pay", "Camera or photo", R.drawable.ic_nav_scan, Color(0xFFF2A900), Color(0xFF20180A), Modifier.weight(1f), onScan)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SmallAction("Pay a UPI ID", "₹") { onScreenChange("upi") }
+                        SmallAction("Calls", "☎") { onScreenChange("calls") }
                         SmallAction("Messages", "✉") { onScreenChange("message") }
                     }
                 }
@@ -1190,8 +1190,11 @@ private fun FinalistHomeScreen(
                 val ctx = LocalContext.current
                 Text("Activity", style = MaterialTheme.typography.headlineSmall, color = ink, fontWeight = FontWeight.SemiBold)
                 Text("Everything Thehro checked on this phone.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
+                if (!demoMode) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { onScreenChange("message") }, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp)) { Text("Messages") }
+                    Button(onClick = { onScreenChange("calls") }, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp)) { Text("Calls") }
+                }
                 ActivityCard(activity, demoMode, onSeeAll = null)
-                if (!demoMode) Button(onClick = { onScreenChange("message") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)) { Text("Open the message inbox") }
                 HowItDecidesCard()
             }
             "settings" -> {
@@ -1249,9 +1252,9 @@ private fun FinalistHomeScreen(
                     SettingsRow("Forget payees Thehro has seen", "") { onForgetPayees() }
                     // Two taps: one stray tap must not wipe the user's message history.
                     var confirmClear by remember { mutableStateOf(false) }
-                    SettingsRow(if (confirmClear) "Tap again to delete all activity and messages" else "Clear activity and messages", if (confirmClear) "Delete" else "") {
+                    SettingsRow(if (confirmClear) "Tap again to delete all activity, messages and calls" else "Clear activity, messages and calls", if (confirmClear) "Delete" else "") {
                         if (!confirmClear) confirmClear = true
-                        else { app.thehro.data.ActivityLog.clear(ctx); app.thehro.data.MessageInbox.clear(ctx); confirmClear = false; Toast.makeText(ctx, "Activity and messages deleted.", Toast.LENGTH_SHORT).show() }
+                        else { app.thehro.data.ActivityLog.clear(ctx); app.thehro.data.MessageInbox.clear(ctx); app.thehro.data.CallBook.clear(ctx); confirmClear = false; Toast.makeText(ctx, "Activity, messages and calls deleted.", Toast.LENGTH_SHORT).show() }
                     }
                 }
                 Text("Thehro ${runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty()} · made in Chennai", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085), modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -1274,6 +1277,7 @@ private fun FinalistHomeScreen(
                     }
                 }
             }
+            "calls" -> CallsSection(demoMode)
             "message" -> {
                 Text("Messages", style = MaterialTheme.typography.headlineSmall, color = ink, fontWeight = FontWeight.SemiBold)
                 if (!messageMonitoringEnabled && !demoMode) {
@@ -1480,7 +1484,7 @@ private fun FinalistHomeScreen(
        Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
            val recentWarning = activity.any { it.warning && System.currentTimeMillis() - it.at < 60 * 60_000 }
            listOf(Triple(R.drawable.ic_nav_home, "Home", "home"), Triple(R.drawable.ic_nav_scan, "Pay", "scan"), Triple(R.drawable.ic_nav_activity, "Activity", "activity"), Triple(R.drawable.ic_nav_settings, "Settings", "settings")).forEach { (icon, label, destination) ->
-               val selected = when (destination) { "scan" -> screen in setOf("scan", "review", "upi"); "home" -> screen in setOf("home", "guide"); "settings" -> screen in setOf("settings", "guardian"); "activity" -> screen in setOf("activity", "message"); else -> false }
+               val selected = when (destination) { "scan" -> screen in setOf("scan", "review", "upi"); "home" -> screen in setOf("home", "guide"); "settings" -> screen in setOf("settings", "guardian"); "activity" -> screen in setOf("activity", "message", "calls"); else -> false }
                Column(
                    Modifier.weight(1f).clickable { onScreenChange(destination) }.padding(vertical = 2.dp).semantics { contentDescription = label },
                    horizontalAlignment = Alignment.CenterHorizontally,
@@ -1507,6 +1511,114 @@ private fun openBackgroundSettings(ctx: Context) {
         Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))
     ).firstOrNull { runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
     Toast.makeText(ctx, "Find Thehro and allow it to launch and run in the background.", Toast.LENGTH_LONG).show()
+}
+
+@Composable
+private fun CallsSection(demoMode: Boolean) {
+    val ctx = LocalContext.current
+    Text("Calls", style = MaterialTheme.typography.headlineSmall, color = Color(0xFF1B2A4A), fontWeight = FontWeight.SemiBold)
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("How Thehro judges a call", style = MaterialTheme.typography.titleMedium, color = Color(0xFF1B2A4A), fontWeight = FontWeight.SemiBold)
+            Text("Thehro never hears your calls. It looks at who called (saved, unknown, international or hidden), whether other Thehro users reported the number, and what that number did next: a message asking for money, a link or an OTP, or a UPI ID you are asked to pay. While any call is on, risky payments are held.",
+                style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
+        }
+    }
+    if (demoMode) { Text("Your real calls are hidden during the demo.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF667085)); return }
+    var calls by remember { mutableStateOf(app.thehro.data.CallBook.load(ctx)) }
+    val inbox = remember(calls) { app.thehro.data.MessageInbox.load(ctx) }
+    DisposableEffect(Unit) {
+        val prefs = ctx.getSharedPreferences(app.thehro.data.CallBook.PREFS, Context.MODE_PRIVATE)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> calls = app.thehro.data.CallBook.load(ctx) }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    var filter by remember { mutableStateOf("all") }
+    var open by remember { mutableStateOf<Long?>(null) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("all" to "All", "phone" to "Phone", "whatsapp" to "WhatsApp").forEach { (key, label) ->
+            val n = calls.count { key == "all" || it.source == key }
+            Box(Modifier.background(if (filter == key) Color(0xFF14213D) else Color.White, RoundedCornerShape(50.dp)).clickable { filter = key }.padding(horizontal = 16.dp, vertical = 9.dp)) {
+                Text("$label  $n", color = if (filter == key) Color.White else Color(0xFF14213D), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+    val shown = calls.filter { filter == "all" || it.source == filter }
+    if (shown.isEmpty()) Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
+        Text("No calls yet. Every phone and WhatsApp call to you shows up here with Thehro's verdict. They stay on this phone for 7 days.",
+            Modifier.padding(18.dp), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF667085))
+    }
+    shown.take(60).forEach { c -> CallCard(c, app.thehro.data.CallBook.messagesAfter(c, inbox), open == c.at) { open = if (open == c.at) null else c.at } }
+}
+
+@Composable
+private fun CallCard(c: app.thehro.data.CallRecord, after: List<app.thehro.data.InboxMessage>, expanded: Boolean, onToggle: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var reports by remember(c.key) { mutableStateOf(0) }
+    LaunchedEffect(c.key, expanded) { if (expanded && c.key.length == 10 && c.key.all(Char::isDigit)) reports = app.thehro.data.CommunityReports.count(c.key, "phone") ?: 0 }
+    val level = app.thehro.data.CallBook.level(c, after, reports)
+    val (badge, color) = when (level) {
+        "scam" -> (if (c.verdict == "scam") "You marked: scam" else "Looks like a scam") to Color(0xFFB42318)
+        "careful" -> "Be careful" to Color(0xFF8A5A00)
+        "safe" -> "Not a scam" to Color(0xFF1E7A4F)
+        else -> "Saved contact" to Color(0xFF1E7A4F)
+    }
+    val number = c.key.takeIf { it.length == 10 && it.all(Char::isDigit) }
+    Card(Modifier.fillMaxWidth().clickable(onClick = onToggle), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(42.dp).background(color.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
+                    Text(if (c.source == "whatsapp") "W" else "☎", color = color, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(c.caller, style = MaterialTheme.typography.titleMedium, color = Color(0xFF14213D), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${if (c.source == "whatsapp") "WhatsApp" else "Phone"} · ${if (!c.answered) "missed" else if (c.minutes < 1) "under a minute" else "${c.minutes} min"} · ${relativeTime(c.at)}",
+                        style = MaterialTheme.typography.labelSmall, color = Color(0xFF98A2B3))
+                }
+                Text(badge, style = MaterialTheme.typography.labelMedium, color = color, fontWeight = FontWeight.SemiBold)
+            }
+            if (!expanded) return@Column
+            val signals = app.thehro.data.CallBook.signals(c, after, reports)
+            if (signals.isEmpty()) Text("Nothing suspicious: a saved contact, and no scam message from them around this call.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF1E7A4F))
+            signals.forEach { Text("⚠  $it", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8A5A00)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { app.thehro.data.CallBook.mark(ctx, c.at, "scam"); app.thehro.data.MessageInbox.setTrusted(ctx, c.caller, false) },
+                    modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318))) { Text("It was a scam") }
+                OutlinedButton(onClick = { app.thehro.data.CallBook.mark(ctx, c.at, "safe") }, modifier = Modifier.weight(1f)) { Text("Not a scam") }
+            }
+            if (c.verdict != "scam" && !app.thehro.data.MessageInbox.isTrusted(ctx, c.caller)) TextButton(onClick = {
+                app.thehro.data.CallBook.mark(ctx, c.at, "safe")
+                app.thehro.data.MessageInbox.setTrusted(ctx, c.caller, true)
+                Toast.makeText(ctx, "Thehro won't check ${c.caller}'s messages any more. Undo in Settings.", Toast.LENGTH_LONG).show()
+            }, modifier = Modifier.fillMaxWidth()) { Text("I know ${c.caller}. Stop checking their messages") }
+            if (c.verdict == "scam") {
+                if (number != null && c.source == "phone") OutlinedButton(onClick = {
+                    app.thehro.data.MessageInbox.setBlocked(ctx, number, true)
+                    Toast.makeText(ctx, "Thehro will reject calls from this number.", Toast.LENGTH_LONG).show()
+                }, modifier = Modifier.fillMaxWidth()) { Text(if (app.thehro.data.MessageInbox.isBlocked(ctx, number)) "Calls from this number are blocked" else "Block calls from this number") }
+                else OutlinedButton(onClick = {
+                    runCatching { ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage("com.whatsapp")) }
+                    Toast.makeText(ctx, "Open the chat with ${c.caller}, tap their name and choose Block.", Toast.LENGTH_LONG).show()
+                }, modifier = Modifier.fillMaxWidth()) { Text("Block ${c.caller} in WhatsApp") }
+                val details = "Caller: ${c.caller}\nWhen: ${java.time.Instant.ofEpochMilli(c.at).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a"))}\nVia: ${if (c.source == "whatsapp") "WhatsApp call" else "Phone call"}"
+                fun copyAndOpen(url: String) {
+                    ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Scam call details", details))
+                    Toast.makeText(ctx, "Call details copied. Paste them into the form.", Toast.LENGTH_LONG).show()
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                }
+                Button(onClick = { copyAndOpen("https://sancharsaathi.gov.in/sfc/") }, modifier = Modifier.fillMaxWidth()) { Text("Report to Govt (Sanchar Saathi Chakshu)") }
+                OutlinedButton(onClick = { copyAndOpen("https://cybercrime.gov.in/") }, modifier = Modifier.fillMaxWidth()) { Text("File a cybercrime complaint") }
+                OutlinedButton(onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:1930"))) } }, modifier = Modifier.fillMaxWidth()) { Text("Lost money? Call 1930 now") }
+                if (number != null) TextButton(onClick = {
+                    scope.launch {
+                        val ok = app.thehro.data.CommunityReports.report(ctx, number, "phone")
+                        Toast.makeText(ctx, if (ok) "Thanks. Other Thehro users will be warned about this number." else "Couldn't send the report. Check your internet.", Toast.LENGTH_LONG).show()
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Warn other Thehro users") }
+            }
+        }
+    }
 }
 
 @Composable

@@ -21,9 +21,12 @@ class ThehroCallScreeningService : CallScreeningService() {
             val prefs = getSharedPreferences("call_context", MODE_PRIVATE).edit().putLong("observed_at", System.currentTimeMillis()).remove("contact_name")
                 .putBoolean("international", number != null && (number.startsWith("00") || (number.startsWith("+") && !number.startsWith("+91"))))
             // Saved-or-not, plus the caller's last 10 digits so a message or UPI ID from this same number can be linked. Stays on the phone.
-            val saved = number?.let(::isSavedContact)
-            if (saved == null) prefs.remove("saved_contact") else prefs.putBoolean("saved_contact", saved)
+            val name = number?.let(::contactName)
+            if (name == null) prefs.remove("saved_contact") else prefs.putBoolean("saved_contact", name.isNotEmpty())
             number?.let { prefs.putString("caller_key", app.thehro.data.MessageInbox.senderKey(it)) } ?: prefs.remove("caller_key")
+            // A saved contact's WhatsApp messages carry their name, not their number: keep both to link them to this call.
+            if (!name.isNullOrEmpty()) prefs.putString("caller_name_key", app.thehro.data.MessageInbox.senderKey(name)) else prefs.remove("caller_name_key")
+            prefs.putString("caller_label", name?.takeIf { it.isNotEmpty() } ?: number ?: "a hidden number").remove("wa_last")
             prefs.apply()
         } finally {
             // Observe metadata only; do not block, reject, or silence the call.
@@ -31,9 +34,10 @@ class ThehroCallScreeningService : CallScreeningService() {
         }
     }
 
-    private fun isSavedContact(number: String): Boolean? = runCatching {
+    /** The saved contact's name, "" for a number not in contacts, null when contacts can't be read. */
+    private fun contactName(number: String): String? = runCatching {
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
         val lookup = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
-        contentResolver.query(lookup, arrayOf(ContactsContract.PhoneLookup._ID), null, null, null)?.use { it.moveToFirst() }
+        contentResolver.query(lookup, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0).orEmpty().ifEmpty { number } else "" }
     }.getOrNull()
 }

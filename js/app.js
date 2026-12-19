@@ -185,7 +185,33 @@ const CAPTIONS = {
   pair: "Pairing Priya's phone, so she can make release codes for Kamala's held payments.",
   helper: "Priya's phone. She sees the held payment and can make a 6-digit release code that only works for this payment.",
 };
-const NAV = { home: 'home', scan: 'scan', intent: 'scan', manual: 'manual', amount: 'home', pair: 'pair', helper: 'pair' };
+const NAV = { home: 'home', scan: 'scan', intent: 'scan', manual: 'scan', amount: 'scan', check: 'scan', record: 'record', settings: 'settings', pair: 'settings', helper: 'settings' };
+const APK = 'https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk';
+let resetArmed = false;
+
+function ago(at) {
+  const l = lang();
+  const mins = Math.floor((Date.now() - at) / 60000);
+  if (mins < 1) return t(l, 'justNow');
+  if (mins < 60) return t(l, 'minAgo', mins);
+  if (mins < 24 * 60) return t(l, 'hrAgo', Math.floor(mins / 60));
+  return new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+}
+
+// Same card as the phone's "Live activity": newest first, red for a held or blocked payment.
+function activityCard(events, seeAll) {
+  const l = lang();
+  const labels = t(l, 'recordEvents');
+  const items = events.map((e) => {
+    const warn = e.event === 'held' || e.event === 'blocked';
+    return `<li class="act-row${warn ? ' warn' : ''}"><span class="act-icon">₹</span><span class="act-text"><b>${esc(labels[e.event] || e.event)}</b><span>${esc(t(l, 'toPayee', showINR(e.amount), e.vpa))}</span></span><small>${esc(ago(e.at))}</small></li>`;
+  }).join('');
+  return `<section class="panel act-card">
+    <div class="act-head"><h2><i></i>${esc(t(l, 'liveActivity'))}</h2>${seeAll && events.length ? `<button class="link" data-action="record">${esc(t(l, 'seeAll'))}</button>` : ''}</div>
+    ${items ? `<ul class="act-list">${items}</ul>` : `<p class="hint">${esc(t(l, 'activityEmpty'))}</p>`}
+    ${seeAll && !events.length ? `<button class="link" data-action="record">${esc(t(l, 'recordLink', 0))}</button>` : ''}
+  </section>`;
+}
 
 function setCaption(key) {
   const el = $('#caption');
@@ -241,8 +267,8 @@ const screens = {
 
   record() {
     const l = lang();
-    const labels = t(l, 'recordEvents');
     const log = state.ledger || [];
+    const labels = t(l, 'recordEvents');
     const rows = log.slice().reverse().map((e) => `<li class="rec-row"><div><b>${esc(labels[e.event] || e.event)}</b><span>${esc(t(l, 'toPayee', showINR(e.amount), e.vpa))}${e.note ? `, ${esc(e.note)}` : ''}</span><small>${new Date(e.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</small></div><code title="${e.hash}">#${e.i + 1} ${e.hash.slice(0, 10)}</code></li>`).join('');
     let msgText = '';
     if (recordCheck) {
@@ -251,60 +277,102 @@ const screens = {
         : t(l, 'recordTamperResult', recordCheck.was, recordCheck.now, recordCheck.badAt);
     }
     const msg = recordCheck ? `<p class="rec-check ${recordCheck.ok ? 'good' : 'bad'}" role="status">${esc(msgText)}</p>` : '';
-    return `<section class="screen sheet">
-      <div class="sheet-card">
-        ${back()}
-        <h1>${esc(t(l, 'recordTitle'))}</h1>
-        <p class="lede">${esc(t(l, 'recordLede'))}</p>
-        ${log.length ? `<ol class="rec-list">${rows}</ol>` : `<p>${esc(t(l, 'recordEmpty'))}</p>`}
+    return `<section class="screen home">
+      <div class="hello"><h1>${esc(t(l, 'navActivity'))}</h1><p class="lede">${esc(t(l, 'activitySub'))}</p></div>
+      ${activityCard(log.slice().reverse(), false)}
+      <section class="panel">
+        <div class="panel-title"><h2>${esc(t(l, 'recordTitle'))}</h2><span>${esc(t(l, 'recordLede'))}</span></div>
+        ${log.length ? `<ol class="rec-list">${rows}</ol>` : `<p class="hint">${esc(t(l, 'recordEmpty'))}</p>`}
         ${msg}
         <div class="stack">
-          <button class="btn primary" data-action="verify-record"${log.length ? '' : ' disabled'}>${esc(t(l, 'recordCheckBtn'))}</button>
+          <button class="btn quiet" data-action="verify-record"${log.length ? '' : ' disabled'}>${esc(t(l, 'recordCheckBtn'))}</button>
           <button class="btn quiet" data-action="tamper-record"${log.length ? '' : ' disabled'}>${esc(t(l, 'recordTamperBtn'))}</button>
         </div>
-      </div>
+      </section>
     </section>`;
   },
 
   home() {
     const l = lang();
     const h = state.helper;
+    const log = (state.ledger || []).slice().reverse();
+    const today = log.filter((e) => new Date(e.at).toDateString() === new Date().toDateString());
     const pending = state.hold ? `<button class="pending" data-action="open-hold"><span class="pending-icon">${icons.pause}</span><span><b>${esc(t(l, 'pendingHoldTitle', showINR(state.hold.amount), state.hold.name))}</b><span>${esc(t(l, 'pendingHoldSub'))}</span></span>${icons.chevron}</button>` : '';
+    const demo = state.mode === 'demo';
+    // In the browser, calls and messages come only from the demo panel: say so when it is in use.
+    const simCall = demo || state.phone.call.kind !== 'none';
+    const simMsg = demo || !!state.phone.message;
+    const row = (label, value, on, action) => `<${action ? `button data-action="${action}"` : 'div'} class="mon-row"><span><i class="${on ? 'on' : 'off'}"></i>${esc(label)}</span><b class="${on ? 'on' : 'off'}">${esc(value)}</b></${action ? 'button' : 'div'}>`;
+    const stat = (n, label) => `<div><b>${n}</b><span>${esc(label)}</span></div>`;
     return `<section class="screen home">
-      <div class="hello"><h1>${esc(t(l, 'namaste', state.user.name))}</h1><p class="lede">${esc(t(l, 'homeSub'))}</p></div>
-      ${watchCard()}
-      ${nativeSetup()}
       ${pending}
-      <button class="rec-link" data-action="record">${esc(t(l, 'recordLink', (state.ledger || []).length))}</button>
-      <div class="home-grid">
-        <div class="home-main">
-          <div class="home-actions">
-            <button class="tile" data-action="scan"><span class="tile-icon">${icons.scan}</span><span><b>${esc(t(l, 'scanTileTitle'))}</b><small>${esc(t(l, 'scanTileSub'))}</small></span></button>
-            <button class="tile" data-action="manual"><span class="tile-icon alt">${icons.id}</span><span><b>${esc(t(l, 'manualTileTitle'))}</b><small>${esc(t(l, 'manualTileSub'))}</small></span></button>
-          </div>
-          <section class="panel">
-            <div class="panel-title"><h2>${esc(t(l, 'peoplePaid'))}</h2><span>${esc(t(l, 'peoplePaidSub'))}</span></div>
-            <div class="list">${state.history.slice(0, 5).map((p, i) => `
-              <button class="row" data-action="pay-known" data-vpa="${esc(p.vpa)}"><span class="avatar a${i % 4}" aria-hidden="true">${esc(initials(p.name))}</span><span class="who"><b>${esc(p.name)}</b><span>${esc(p.vpa)}</span></span><span class="last">${esc(t(l, 'lastPaid', showINR(p.amount)))}</span></button>`).join('')}
-            </div>
-          </section>
-        </div>
-        <div class="home-side">
-          <section class="panel helper-card">
-            <div class="helper-top"><div class="avatar big" aria-hidden="true">${esc(h.name[0])}</div><div><b>${esc(t(l, 'helperCanStepIn', h.name))}</b><span>${esc(l === 'en' ? t(l, 'helperRelation', h.relation) : t(l, 'helperRelation'))}</span></div></div>
-            <p class="hint">${esc(t(l, 'helperCardHint', h.name))}</p>
-            <button class="btn quiet" data-action="pair">${esc(t(l, 'pairHelperPhone', h.name))}</button>
-          </section>
-          <section class="panel how">
-            <h2>${esc(t(l, 'howTitle'))}</h2>
-            <ul>
-              <li><span class="how-icon">${icons.phone}</span><span>${esc(t(l, 'how1'))}</span></li>
-              <li><span class="how-icon">${icons.clock}</span><span>${esc(t(l, 'how2'))}</span></li>
-              <li><span class="how-icon">${icons.key}</span><span>${esc(t(l, 'how3', h.name))}</span></li>
-            </ul>
-          </section>
+      <div class="hello"><h1>${esc(t(l, 'namaste', state.user.name))}</h1></div>
+      <div class="shield-card">
+        ${watchCard()}
+        <small>${esc(t(l, 'checkedToday'))}</small>
+        <div class="stats">${stat(today.length, t(l, 'statPayments'))}${stat(today.filter((e) => e.event === 'held').length, t(l, 'statHeld'))}${stat(today.filter((e) => e.event === 'held' || e.event === 'blocked').length, t(l, 'statWarnings'))}</div>
+        ${row(t(l, 'rowCalls'), simCall ? t(l, 'rowSimulated') : t(l, 'rowAndroidOnly'), simCall, simCall ? 'open-panel' : 'settings')}
+        ${row(t(l, 'rowMessages'), simMsg ? t(l, 'rowSimulated') : t(l, 'rowAndroidOnly'), simMsg, simMsg ? 'open-panel' : 'settings')}
+        ${row(t(l, 'rowTrusted'), h.name, true, 'pair')}
+      </div>
+      ${nativeSetup()}
+      <div class="quick">
+        <button class="qa" data-action="scan"><span class="qa-icon">${icons.scan}</span><span><b>${esc(t(l, 'qaScan'))}</b><small>${esc(t(l, 'qaScanSub'))}</small></span></button>
+        <div class="qa-side">
+          <button class="sa" data-action="manual"><span>₹</span>${esc(t(l, 'navManual'))}</button>
+          <button class="sa" data-action="pair"><span>${esc(h.name[0])}</span>${esc(t(l, 'rowTrusted'))}</button>
         </div>
       </div>
+      ${activityCard(log.slice(0, 4), true)}
+      <section class="panel">
+        <div class="panel-title"><h2>${esc(t(l, 'peoplePaid'))}</h2><span>${esc(t(l, 'peoplePaidSub'))}</span></div>
+        <div class="list">${state.history.slice(0, 5).map((p, i) => `
+          <button class="row" data-action="pay-known" data-vpa="${esc(p.vpa)}"><span class="avatar a${i % 4}" aria-hidden="true">${esc(initials(p.name))}</span><span class="who"><b>${esc(p.name)}</b><span>${esc(p.vpa)}</span></span><span class="last">${esc(t(l, 'lastPaid', showINR(p.amount)))}</span></button>`).join('')}
+        </div>
+      </section>
+      <section class="panel how">
+        <h2>${esc(t(l, 'howTitle'))}</h2>
+        <ul>
+          <li><span class="how-icon">${icons.phone}</span><span>${esc(t(l, 'how1'))}</span></li>
+          <li><span class="how-icon">${icons.clock}</span><span>${esc(t(l, 'how2'))}</span></li>
+          <li><span class="how-icon">${icons.key}</span><span>${esc(t(l, 'how3', h.name))}</span></li>
+        </ul>
+      </section>
+    </section>`;
+  },
+
+  settings() {
+    const l = lang();
+    const demo = state.mode === 'demo';
+    const r = (label, value, action, href) => href
+      ? `<a class="set-row" href="${href}"><span>${esc(label)}</span><b>${esc(value)} ›</b></a>`
+      : `<${action ? `button data-action="${action}"` : 'div'} class="set-row"><span>${esc(label)}</span><b>${esc(value)}${action ? ' ›' : ''}</b></${action ? 'button' : 'div'}>`;
+    return `<section class="screen home settings">
+      <div class="hello"><h1>${esc(t(l, 'navSettings'))}</h1></div>
+      <h3 class="set-head">${esc(t(l, 'setYou'))}</h3>
+      <div class="panel">
+        <label class="field"><span>${esc(t(l, 'setName'))}</span><input id="set-name" maxlength="24" value="${esc(state.user.name === 'You' ? '' : state.user.name)}" placeholder="${esc(t(l, 'setName'))}"${demo ? ' disabled' : ''}></label>
+        <p class="hint">${esc(t(l, 'setNameHint'))}</p>
+        <div class="set-row"><span>${esc(t(l, 'setLanguage'))}</span>${langSwitch()}</div>
+      </div>
+      <h3 class="set-head">${esc(t(l, 'setProtection'))}</h3>
+      <div class="panel">
+        ${r(t(l, 'rowCalls'), demo ? t(l, 'rowSimulated') : t(l, 'setCallsVal'), null, demo ? null : APK)}
+        ${r(t(l, 'rowMessages'), demo ? t(l, 'rowSimulated') : t(l, 'setCallsVal'), null, demo ? null : APK)}
+        ${r(t(l, 'setDemoPanel'), t(l, 'setOpen'), 'open-panel')}
+      </div>
+      <h3 class="set-head">${esc(t(l, 'rowTrusted'))}</h3>
+      <div class="panel">${r(state.helper.name, t(l, 'pairHelperPhone', state.helper.name), 'pair')}</div>
+      <h3 class="set-head">${esc(t(l, 'setApp'))}</h3>
+      <div class="panel">
+        ${r(t(l, 'setGetApp'), t(l, 'setGetAppVal'), null, APK)}
+        ${demo ? r(t(l, 'setExitDemo'), '', 'exit-demo') : r(t(l, 'setGuided'), '', 'enter-demo')}
+      </div>
+      <h3 class="set-head">${esc(t(l, 'setPrivacy'))}</h3>
+      <div class="panel">
+        <p>✓ ${esc(t(l, 'setPriv1'))}</p><p>✓ ${esc(t(l, 'setPriv2'))}</p><p>✓ ${esc(t(l, 'setPriv3'))}</p>
+      </div>
+      ${demo ? '' : `<button class="btn quiet danger" data-action="reset-all">${esc(t(l, resetArmed ? 'setResetAgain' : 'setReset'))}</button>`}
     </section>`;
   },
 
@@ -644,22 +712,23 @@ async function renderAlerts(paired) {
   document.body.classList.add('trusted');
   updateChrome('pair');
   $('#situation').hidden = true;
-  const who = esc(paired.elder || 'your family member');
+  const l = lang();
+  const who = paired.elder || t(l, 'alertsSomeone');
   $('#phone').innerHTML = `<section class="screen helper"><div class="card stack">
-    <h1>Alerts from ${who}'s phone</h1>
-    <p class="lede">When Thehro on ${who}'s phone spots a scam message or stops a payment, it shows up here. It is locked on their phone and only this browser can read it.</p>
-    <div id="alert-list" class="stack"><p class="hint">Checking…</p></div>
-    <a class="btn quiet" href="#demo">Try the Thehro demo</a>
+    <h1>${esc(t(l, 'alertsTitle', who))}</h1>
+    <p class="lede">${esc(t(l, 'alertsLede', who))}</p>
+    <div id="alert-list" class="stack"><p class="hint">${esc(t(l, 'alertsChecking'))}</p></div>
+    <a class="btn quiet" href="#demo">${esc(t(l, 'alertsDemo'))}</a>
   </div></section>`;
   const draw = async () => {
     const slot = $('#alert-list');
     if (!slot) return;
     try {
       const list = await loadAlerts(paired.secret);
-      slot.innerHTML = list.length ? list.map((a) => `<div class="card"><b>${esc(a.title)}</b><p class="hint">${esc(new Date(a.at).toLocaleString())}</p><p>${esc(a.detail).replace(/\n/g, '<br>')}</p>${a.kind === 'hold' ? `<p><b>Call ${who} on the number you already have before you give any code.</b></p>` : `<p>Call ${who} if they might act on it.</p>`}</div>`).join('')
-        : '<p class="hint">Nothing yet. That is good news.</p>';
+      slot.innerHTML = list.length ? list.map((a) => `<div class="card"><b>${esc(a.title)}</b><p class="hint">${esc(new Date(a.at).toLocaleString())}</p><p>${esc(a.detail).replace(/\n/g, '<br>')}</p>${a.kind === 'hold' ? `<p><b>${esc(t(l, 'alertsCallHold', who))}</b></p>` : `<p>${esc(t(l, 'alertsCallMsg', who))}</p>`}</div>`).join('')
+        : `<p class="hint">${esc(t(l, 'alertsNone'))}</p>`;
     } catch {
-      slot.innerHTML = '<p class="error">Could not load alerts. Check your internet and reload.</p>';
+      slot.innerHTML = `<p class="error">${esc(t(l, 'alertsError'))}</p>`;
     }
   };
   await draw();
@@ -679,6 +748,7 @@ document.addEventListener('mouseup', () => {
 
 function render() {
   stopCamera();
+  document.documentElement.lang = lang();
   activeHelper = null;
   if (!state.signedIn) state.screen = 'login';
   const phone = $('#phone');
@@ -686,7 +756,7 @@ function render() {
   const modeBanner = state.mode === 'demo'
     ? `<div class="mode-banner simulated"><b>DEMO · SIMULATED</b><span>No UPI app opens; demo events stay out of saved history.</span><button type="button" data-action="exit-demo">Exit</button></div>`
     : state.mode === 'browser'
-      ? `<div class="mode-banner"><b>BROWSER PAYMENT FLOW</b><span>QR review and UPI handoff work here; cellular call sensing requires Android.</span><a href="https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk">Android app</a></div>`
+      ? `<div class="mode-banner"><b>${esc(t(lang(), 'browserLabel'))}</b><span>${esc(t(lang(), 'browserBanner'))}</span><a href="https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk">${esc(t(lang(), 'navGetApp'))}</a></div>`
       : '';
   phone.innerHTML = modeBanner + screens[state.screen]();
   updateChrome(state.screen);
@@ -819,6 +889,11 @@ document.addEventListener('click', (e) => {
     case 'scan': return go('scan');
     case 'manual': return go('manual');
     case 'pair': return go('pair');
+    case 'settings': resetArmed = false; return go('settings');
+    case 'open-panel': return setPanel(true);
+    case 'reset-all':
+      if (!resetArmed) { resetArmed = true; return render(); }
+      resetArmed = false; localStorage.clear(); state = freshState(); return render();
     case 'open-hold': return go(state.hold ? 'hold' : 'home');
     case 'lang':
       state.user.lang = normalizeLang(el.dataset.lang);
@@ -975,7 +1050,7 @@ function updateCallLabel() {
   const names = { unknown: 'Unknown number', internet: 'WhatsApp call', contact: 'Saved contact' };
   const label = ph.call.kind === 'none' ? 'Not on a call' : `${names[ph.call.kind]}, ${mmss(Date.now() - ph.call.startedAt)} so far`;
   $('#call-length').textContent = label;
-  $('#situation-summary').textContent = ph.call.kind === 'none' ? 'No call' : label;
+  $('#situation-summary').textContent = ph.call.kind === 'none' ? t(lang(), 'demoNoCall') : `${t(lang(), 'demoCall')[ph.call.kind]} · ${mmss(Date.now() - ph.call.startedAt)}`;
 }
 
 function applyPreset(name) {
@@ -1097,7 +1172,7 @@ function boot() {
       localStorage.setItem(HELPER_STORE, JSON.stringify({ secret: p.s, elder: p.n }));
       updateChrome('pair');
       document.body.classList.add('trusted');
-      $('#phone').innerHTML = `<section class="screen done"><div class="mark">${icons.tick}</div><h1>${esc(t(l, 'pairedTitle', p.n))}</h1><p class="lede">${esc(t(l, 'pairedLede', p.n))}</p><p class="lede">Bookmark this page: it also shows ${esc(p.n)}'s scam alerts.</p><a class="btn primary" href="#alerts">See ${esc(p.n)}'s alerts</a></section>`;
+      $('#phone').innerHTML = `<section class="screen done"><div class="mark">${icons.tick}</div><h1>${esc(t(l, 'pairedTitle', p.n))}</h1><p class="lede">${esc(t(l, 'pairedLede', p.n))}</p><p class="lede">${esc(t(l, 'pairedBookmark', p.n))}</p><a class="btn primary" href="#alerts">${esc(t(l, 'pairedSeeAlerts', p.n))}</a></section>`;
       history.replaceState(null, '', baseUrl());
       $('#situation').hidden = true;
       return;
@@ -1133,6 +1208,11 @@ function boot() {
 
 boot();
 // A second help or pairing link opened in the same tab changes only the #part; load it properly.
+globalThis.document?.addEventListener('input', (e) => {
+  if (e.target.id !== 'set-name') return;
+  state.user.name = e.target.value.trim() || state.user.name;
+  save();
+});
 // A QR forwarded as a photo or screenshot: decode it the same way as a camera frame.
 globalThis.document?.addEventListener('change', async (e) => {
   if (e.target.id !== 'qr-file' || !e.target.files[0]) return;

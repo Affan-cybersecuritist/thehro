@@ -60,7 +60,7 @@ object RiskEngine {
         if (!known) add("new-payee", 15, "You haven't paid this UPI ID through Thehro before.")
         if (unusualAmount) add("big-amount", 15, "This is much more than you usually send.")
         if (highAmount) add("over-10k", 10, "It is above Rs 10,000.")
-        if (impersonation) add("impersonation", 25, "The payee name or UPI ID uses an official or refund word (RBI, police, KYC, refund). Banks and government never collect money through a personal UPI ID.")
+        if (impersonation) add("impersonation", 25, "The payee name or UPI ID sounds official (RBI, police, KYC, customer care, refund, lottery). Banks, government and real support desks never collect money through a personal UPI ID.")
         if (vpaFromMessage) add("vpa-in-message", 20, "This UPI ID was sent to you in a message that looks like a scam.")
         if (phone.communityReports >= 3) add("community", 40, "${phone.communityReports} Thehro users reported this UPI ID as a scam.")
         else if (phone.communityReports > 0) add("community", 20, "${phone.communityReports} Thehro user${if (phone.communityReports == 1) "" else "s"} reported this UPI ID as a scam. A few reports can be a mistake; check before paying.")
@@ -112,7 +112,7 @@ object RiskEngine {
     }
 
     // shortcut: substring match can hit rare innocent names (e.g. "herbie"), upgrade to a payee allowlist if it misfires.
-    private val impersonationWord = Regex("rbi|reserve ?bank|police|cbi|customs|cyber ?cell|narcotic|income ?tax|refund|kyc|court|digital ?arrest|govt|government", RegexOption.IGNORE_CASE)
+    private val impersonationWord = Regex("rbi|reserve ?bank|police|cbi|customs|cyber ?cell|narcotic|income ?tax|refund|kyc|court|digital ?arrest|govt|government|customer ?care|help ?desk|helpline|support ?team|kbc|lottery|courier|fedex|electricity ?(?:board|office)|army|trai|sbi ?(?:care|support|kyc)", RegexOption.IGNORE_CASE)
 
     fun callMinutes(call: CallSignal, now: Long): Long = if (call.kind == CallSignal.Kind.NONE || call.startedAt == null) 0 else max(0, (now - call.startedAt) / 60_000)
     fun isVpa(value: String): Boolean = Regex("^[a-z0-9._-]{2,256}@[a-z][a-z0-9.-]{1,63}$", RegexOption.IGNORE_CASE).matches(value.trim())

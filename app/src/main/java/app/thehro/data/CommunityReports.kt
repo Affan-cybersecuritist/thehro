@@ -21,9 +21,10 @@ object CommunityReports {
         MessageDigest.getInstance("SHA-256").digest(value.trim().lowercase().toByteArray()).joinToString("") { "%02x".format(it) }
 
     /** Null when offline or the server fails: the payment review then simply goes without this signal. */
-    suspend fun count(vpa: String): Int? = withContext(Dispatchers.IO) {
+    suspend fun count(vpa: String, kind: String = "upi"): Int? = withContext(Dispatchers.IO) {
         runCatching {
-            val (code, body) = post("/rest/v1/rpc/report_count", JSONObject().put("p_kind", "upi").put("p_hash", hash(vpa)).toString(), null)
+            val value = if (kind == "phone") vpa.filter(Char::isDigit).takeLast(10) else vpa
+            val (code, body) = post("/rest/v1/rpc/report_count", JSONObject().put("p_kind", kind).put("p_hash", hash(value)).toString(), null)
             if (code == 200) body.trim().toInt() else null
         }.getOrNull()
     }

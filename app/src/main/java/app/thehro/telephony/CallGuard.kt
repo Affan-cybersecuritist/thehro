@@ -18,11 +18,41 @@ object CallGuard {
 
     private enum class Caller { SAVED, UNKNOWN, INTERNATIONAL, OUTGOING, INTERNET, UNSURE }
 
-    /** Last 10 digits of an unknown number that called in the last hour, to link its messages and UPI IDs to the call. */
-    fun recentUnknownCaller(context: Context, now: Long = System.currentTimeMillis()): String? {
+    /** Who called in the last hour (phone or WhatsApp): their number and saved name as sender keys, to link their messages. */
+    data class RecentCaller(val keys: Set<String>, val saved: Boolean, val label: String)
+
+    fun recentCaller(context: Context, now: Long = System.currentTimeMillis()): RecentCaller? {
         val p = context.getSharedPreferences("call_context", Context.MODE_PRIVATE)
-        if (now - p.getLong("observed_at", 0) > 60 * 60_000 || p.getBoolean("saved_contact", false)) return null
-        return p.getString("caller_key", null)?.takeIf { it.length == 10 }
+        if (now - p.getLong("observed_at", 0) > 60 * 60_000) return null
+        val keys = setOfNotNull(p.getString("caller_key", null), p.getString("caller_name_key", null)).filter { it.isNotBlank() }.toSet()
+        if (keys.isEmpty()) return null
+        return RecentCaller(keys, p.getBoolean("saved_contact", false), p.getString("caller_label", null).orEmpty())
+    }
+
+    /** Last 10 digits of an unknown number that called in the last hour, to link a UPI ID to the call. */
+    fun recentUnknownCaller(context: Context, now: Long = System.currentTimeMillis()): String? =
+        recentCaller(context, now)?.takeIf { !it.saved }?.keys?.firstOrNull { it.length == 10 && it.all(Char::isDigit) }
+
+    /** A WhatsApp call reaches Android's call state only once answered; ringing and missed calls show up only as WhatsApp's own
+     *  notifications, whose title is the caller. */
+    fun onWhatsAppCall(context: Context, caller: String, missed: Boolean, now: Long = System.currentTimeMillis()) {
+        val cc = context.getSharedPreferences("call_context", Context.MODE_PRIVATE)
+        val key = app.thehro.data.MessageInbox.senderKey(caller)
+        val last = "$key|$missed"
+        if (cc.getString("wa_last", null) == last && now - cc.getLong("observed_at", 0) < 3 * 60_000) return
+        val saved = app.thehro.data.MessageInbox.fromSavedContact(context, caller, "whatsapp")
+        cc.edit().putLong("observed_at", now).putString("caller_key", key).remove("caller_name_key").putBoolean("saved_contact", saved)
+            .putBoolean("international", caller.trim().startsWith("+") && !caller.trim().startsWith("+91"))
+            .putString("caller_label", caller).putString("wa_last", last).apply()
+        if (missed) {
+            context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+            ActivityLog.add(context, "call", !saved, if (saved) "Missed WhatsApp call from $caller" else "Missed WhatsApp call from an unknown number",
+                if (saved) "Saved contact" else "$caller isn't in your contacts. If they message you asking for money, Thehro links it to this call.", now)
+            app.thehro.data.CallBook.add(context, app.thehro.data.CallRecord(now, "whatsapp", caller, key, saved,
+                caller.trim().startsWith("+") && !caller.trim().startsWith("+91"), answered = false, minutes = 0, verdict = null))
+        } else {
+            show(context, if (saved) Caller.INTERNET else Caller.UNKNOWN, ringing = true, timeoutMs = 90_000)
+        }
     }
 
     fun onPhoneState(context: Context, state: String, now: Long = System.currentTimeMillis()) {
@@ -64,15 +94,28 @@ object CallGuard {
         val minutes = ((now - prefs.getLong("started_at", now)) / 60_000).coerceAtLeast(0)
         val length = if (!answered) "Not answered" else if (minutes < 1) "Under a minute" else "$minutes min"
         val title = when (caller) {
-            Caller.SAVED -> "Call from a saved contact"
+            Caller.SAVED -> context.getSharedPreferences("call_context", Context.MODE_PRIVATE).getString("caller_label", null)?.let { "Call from $it" } ?: "Call from a saved contact"
             Caller.UNKNOWN -> if (answered) "Call from an unknown number" else "Missed call from an unknown number"
             Caller.INTERNATIONAL -> "International call"
             Caller.OUTGOING -> "Outgoing call"
-            Caller.INTERNET -> "WhatsApp or internet call"
+            Caller.INTERNET -> context.getSharedPreferences("call_context", Context.MODE_PRIVATE).let { cc ->
+                val label = cc.getString("caller_label", null)
+                if (label != null && now - cc.getLong("observed_at", 0) < 10 * 60_000 && cc.contains("wa_last")) "WhatsApp call with $label" else "WhatsApp or internet call"
+            }
             Caller.UNSURE -> "Incoming call"
         }
         ActivityLog.add(context, "call", caller == Caller.UNKNOWN || caller == Caller.INTERNATIONAL, title,
             if (answered) "$length · payments were guarded" else length, now)
+        // Incoming calls go to the call log, named when the screening service or WhatsApp told us who it was.
+        val cc = context.getSharedPreferences("call_context", Context.MODE_PRIVATE)
+        val started = prefs.getLong("started_at", now)
+        val known = kotlin.math.abs(started - cc.getLong("observed_at", 0)) < (if (kind == "internet") 10 else 2) * 60_000 &&
+            (kind == "internet") == cc.contains("wa_last")
+        if (caller != Caller.OUTGOING && (kind != "internet" || known)) app.thehro.data.CallBook.add(context, app.thehro.data.CallRecord(
+            started, if (kind == "internet") "whatsapp" else "phone",
+            if (known) cc.getString("caller_label", null) ?: "Unknown caller" else "Unknown caller",
+            if (known) cc.getString("caller_key", null).orEmpty() else "",
+            known && cc.getBoolean("saved_contact", false), known && cc.getBoolean("international", false), answered, minutes, null))
         prefs.edit().clear().apply()
         context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
     }
@@ -89,7 +132,7 @@ object CallGuard {
         }
     }
 
-    private fun show(context: Context, caller: Caller, ringing: Boolean) {
+    private fun show(context: Context, caller: Caller, ringing: Boolean, timeoutMs: Long = 0) {
         if (context.getSharedPreferences("thehro_mode", Context.MODE_PRIVATE).getBoolean("demo_active", false)) return
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
@@ -112,6 +155,7 @@ object CallGuard {
         manager.notify(NOTIFICATION_ID, Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_thehro_mark).setContentTitle(title).setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
-            .setOngoing(true).setCategory(Notification.CATEGORY_CALL).setContentIntent(open).build())
+            .setOngoing(true).setCategory(Notification.CATEGORY_CALL).setContentIntent(open)
+            .apply { if (timeoutMs > 0) setTimeoutAfter(timeoutMs) }.build())
     }
 }

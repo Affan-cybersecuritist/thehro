@@ -43,6 +43,17 @@ class ThehroMessageListenerService : NotificationListenerService() {
         if (sbn.notification.visibility == Notification.VISIBILITY_SECRET) return
 
         val extras = sbn.notification.extras ?: return
+        // WhatsApp calls: the incoming-call and missed-call notifications name the caller. Old ones from a reconnect are skipped.
+        val waCall = sbn.packageName == AutomaticMessageMonitor.WHATSAPP || sbn.packageName == AutomaticMessageMonitor.WHATSAPP_BUSINESS
+        if (waCall && (sbn.notification.category == Notification.CATEGORY_CALL || sbn.notification.category == "missed_call")) {
+            val caller = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+            val missed = sbn.notification.category == "missed_call"
+            // shortcut: "incoming" is matched in English only; a WhatsApp set to another language misses the ringing warning (not the missed-call link).
+            val incoming = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.contains("incoming", ignoreCase = true) == true
+            if (caller.isNotEmpty() && (missed || incoming) && System.currentTimeMillis() - sbn.postTime < 60 * 60_000)
+                app.thehro.telephony.CallGuard.onWhatsAppCall(this, caller, missed, sbn.postTime)
+            return
+        }
         // Only chats: skips the apps' own alerts such as WhatsApp's "Couldn't complete backup".
         if (sbn.notification.category != Notification.CATEGORY_MESSAGE && !extras.containsKey(Notification.EXTRA_MESSAGES)) return
         // BIG_TEXT is the expanded version of TEXT on many apps. Prefer it instead of

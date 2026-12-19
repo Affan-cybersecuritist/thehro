@@ -38,7 +38,7 @@ object MessageInbox {
     }
 
     // Content worth a second look even from a saved contact: links, money, payment or OTP talk.
-    private val riskyContent = Regex("https?://|www\\.|\\b[a-z0-9-]+\\.(?:com|in|co|xyz|top|link|site|info)/|[a-z0-9._-]+@[a-z]{2,}|₹|\\brs\\.?\\s*\\d|\\d+\\s*(?:k|lakh|lakhs|lac|crore)\\b|\\b(?:otp|pin|upi|kyc|pay|paid|payment|transfer|send money|bhej|loan|prize|won|win|refund)\\b", RegexOption.IGNORE_CASE)
+    private val riskyContent = Regex("https?://|www\\.|\\b[a-z0-9-]+\\.(?:com|in|co|xyz|top|link|site|info)/|[a-z0-9._-]+@[a-z]{2,}|₹|\\brs\\.?\\s*\\d|\\d+\\s*(?:k|lakh|lakhs|lac|crore)\\b|\\b(?:send|transfer|need|give|bhejo|chahiye)\\b[^.\\n]{0,20}\\d{3,}|\\b(?:otp|pin|upi|kyc|pay|paid|payment|transfer|send money|bhej|loan|prize|won|win|refund)\\b", RegexOption.IGNORE_CASE)
 
     /** Family and friends: a saved number, or a WhatsApp chat that shows a saved name instead of a number. */
     fun fromSavedContact(context: Context, sender: String, source: String): Boolean {
@@ -63,11 +63,17 @@ object MessageInbox {
         it.source == source && it.text == text && (age < 2 * 60_000 || age < 24 * 60 * 60_000 && senderKey(it.sender) == senderKey(sender.ifBlank { "Unknown sender" }))
     }
 
+    /** Call-then-text is how most UPI scams run. A stranger who called and now asks for money, a link or an OTP is flagged;
+     *  a saved contact doing the same gets a warning, because hijacked WhatsApp and SIM accounts message from known names. */
+    fun linkToCall(check: MessageCheck, sender: String, text: String, caller: app.thehro.telephony.CallGuard.RecentCaller?): MessageCheck {
+        if (caller == null || senderKey(sender) !in caller.keys) return check
+        if (check.findings.isEmpty() && check.vpas.isEmpty() && !riskyContent.containsMatchIn(text)) return check
+        return if (!caller.saved) MessageCheck(maxOf(check.score, .8), check.findings + "Sent by the unknown number that just called you", check.vpas)
+        else MessageCheck(maxOf(check.score, .65), check.findings + "${sender.ifBlank { "This contact" }} called you and then sent this. If it asks for money, call them back on the number you know: accounts get hacked.", check.vpas)
+    }
+
     fun receive(context: Context, source: String, sender: String, text: String, ruleCheck: MessageCheck, now: Long = System.currentTimeMillis()): Boolean {
-        // A message from the unknown number that just called you, asking for anything, is the classic call-then-text scam.
-        val fromCaller = app.thehro.telephony.CallGuard.recentUnknownCaller(context, now) == senderKey(sender)
-        val check = if (fromCaller && (ruleCheck.findings.isNotEmpty() || ruleCheck.vpas.isNotEmpty() || riskyContent.containsMatchIn(text)))
-            MessageCheck(maxOf(ruleCheck.score, .8), ruleCheck.findings + "Sent by the unknown number that called you", ruleCheck.vpas) else ruleCheck
+        val check = linkToCall(ruleCheck, sender, text, app.thehro.telephony.CallGuard.recentCaller(context, now))
         if (System.currentTimeMillis() - now > KEEP_MS) return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val list = load(context, now).toMutableList()
