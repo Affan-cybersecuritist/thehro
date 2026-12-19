@@ -13,10 +13,11 @@ class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
         if (context.getSharedPreferences("thehro_mode", Context.MODE_PRIVATE).getBoolean("demo_active", false)) return
-        val text = Telephony.Sms.Intents.getMessagesFromIntent(intent).joinToString("") { it.messageBody.orEmpty() }.take(4_000)
+        val parts = Telephony.Sms.Intents.getMessagesFromIntent(intent)
+        val text = parts.joinToString("") { it.messageBody.orEmpty() }.take(4_000)
+        val sender = parts.firstOrNull()?.originatingAddress.orEmpty()
         val check = MessageHeuristics.analyze(text, context.scamTextModel())
-        app.thehro.data.ActivityLog.message(context, "sms", check, AutomaticMessageMonitor.ALERT_THRESHOLD)
-        if (check.score < AutomaticMessageMonitor.ALERT_THRESHOLD) return
+        if (!app.thehro.data.MessageInbox.receive(context, "sms", sender, text, check)) return
         AutomaticMessageSignalStore.save(context, "sms", check)
         context.postReviewAlert("SMS", check.findings.size)
     }

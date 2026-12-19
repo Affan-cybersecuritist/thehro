@@ -24,6 +24,13 @@ class MessageHeuristicsTest {
         assertTrue(result.score >= .8)
     }
 
+    @Test fun flagsBlackmailButNotAFriendAskingForMoney() {
+        for (text in listOf("Send me 10k or I will expose you", "5000 bhejo warna video viral kar dunga", "Pay Rs 20000 or your photos go to your family")) {
+            assertTrue(text, MessageHeuristics.analyze(text).score >= AutomaticMessageMonitor.ALERT_THRESHOLD)
+        }
+        assertTrue(MessageHeuristics.analyze("Can you send me 10k for rent, will return Monday").score < AutomaticMessageMonitor.ALERT_THRESHOLD)
+    }
+
     @Test fun ordinaryTextDoesNotMatchTheSmallLocalRuleSet() {
         val result = MessageHeuristics.analyze("I will reach the shop at 6 pm. Please keep the receipt.")
         assertTrue(result.findings.isEmpty())

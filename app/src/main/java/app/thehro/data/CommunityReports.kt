@@ -28,12 +28,21 @@ object CommunityReports {
         }.getOrNull()
     }
 
-    suspend fun report(context: Context, vpa: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun report(context: Context, vpa: String, kind: String = "upi"): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val token = token(context) ?: return@runCatching false
-            val (code, _) = post("/rest/v1/scam_reports", JSONObject().put("kind", "upi").put("value_hash", hash(vpa)).toString(), token)
+            val (code, _) = post("/rest/v1/scam_reports", JSONObject().put("kind", kind).put("value_hash", hash(if (kind == "phone") vpa.filter(Char::isDigit).takeLast(10) else vpa)).toString(), token)
             code == 201 || code == 409 // 409: this phone already reported it
         }.getOrDefault(false)
+    }
+
+    /** Gemini's plain-words opinion through the Supabase "explain" function. Only called when the user taps; null when offline. */
+    suspend fun explain(context: Context, text: String): JSONObject? = withContext(Dispatchers.IO) {
+        runCatching {
+            val token = token(context) ?: return@runCatching null
+            val (code, body) = post("/functions/v1/explain", JSONObject().put("text", text.take(2000)).toString(), token, 20_000)
+            if (code == 200) JSONObject(body) else null
+        }.getOrNull()
     }
 
     // An anonymous Supabase user per install: no sign-up screen, but one vote per phone.
@@ -54,12 +63,12 @@ object CommunityReports {
         return json.getString("access_token")
     }
 
-    private fun post(path: String, body: String, bearer: String?): Pair<Int, String> {
+    private fun post(path: String, body: String, bearer: String?, timeoutMs: Int = 4000): Pair<Int, String> {
         val connection = URL(BASE + path).openConnection() as HttpURLConnection
         return try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 4000
-            connection.readTimeout = 4000
+            connection.readTimeout = timeoutMs
             connection.doOutput = true
             connection.setRequestProperty("apikey", KEY)
             connection.setRequestProperty("Content-Type", "application/json")

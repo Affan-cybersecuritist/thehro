@@ -15,8 +15,8 @@ android {
         applicationId = "app.thehro"
         minSdk = 29
         targetSdk = 36
-        versionCode = 27
-        versionName = "0.8.0"
+        versionCode = 28
+        versionName = "0.9.0"
         // This judge-facing APK currently supports ARM64 Android phones only.
         // 32-bit ARM and x86 emulator ABIs are not packaged.
         ndk { abiFilters += "arm64-v8a" }

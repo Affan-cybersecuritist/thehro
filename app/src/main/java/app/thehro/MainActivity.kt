@@ -1083,11 +1083,12 @@ private fun FinalistHomeScreen(
                     stats = listOf("${today.count { it.kind != "call" }}" to "messages", "${today.count { it.kind == "call" }}" to "calls", "${today.count { it.warning }}" to "warnings")
                 ) {
                     MonitorRow("Calls", when { callActive -> "Live now"; callRinging -> "Ringing"; callScreeningEnabled -> "Watching"; else -> "Off" }, callScreeningEnabled || demoMode, if (demoMode) null else onRequestRole)
-                    MonitorRow("SMS & WhatsApp", when { demoMode -> "Simulated"; !messageMonitoringEnabled -> "Off"; !batteryFree -> "Battery saver may stop it"; else -> "Watching" },
-                        (messageMonitoringEnabled && batteryFree) || demoMode,
-                        if (demoMode) null else if (!messageMonitoringEnabled) onSetupMessageMonitoring else {
-                            { ctx.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))) }
-                        }, if (!messageMonitoringEnabled) "Turn on" else "Fix")
+                    var listenerLive by remember { mutableStateOf(app.thehro.messages.ThehroMessageListenerService.connected) }
+                    LaunchedEffect(Unit) { while (true) { listenerLive = app.thehro.messages.ThehroMessageListenerService.connected; kotlinx.coroutines.delay(3000) } }
+                    MonitorRow("SMS & WhatsApp", when { demoMode -> "Simulated"; !messageMonitoringEnabled -> "Off"; !listenerLive -> "Paused by phone"; !batteryFree -> "Battery saver may stop it"; else -> "Watching" },
+                        (messageMonitoringEnabled && listenerLive && batteryFree) || demoMode,
+                        if (demoMode) null else if (!messageMonitoringEnabled) onSetupMessageMonitoring else { { openBackgroundSettings(ctx) } },
+                        if (!messageMonitoringEnabled) "Turn on" else "Fix")
                     MonitorRow("Trusted person", if (demoMode) "Priya (demo)" else trustedName.ifBlank { "Not chosen" }, trustedName.isNotBlank() || demoMode, if (demoMode) null else { { onScreenChange("guardian") } }, "Choose")
                 }
                 if (!demoMode && automaticMessageSignal != null) {
@@ -1129,8 +1130,9 @@ private fun FinalistHomeScreen(
             "activity" -> {
                 val ctx = LocalContext.current
                 Text("Activity", style = MaterialTheme.typography.headlineSmall, color = ink, fontWeight = FontWeight.SemiBold)
-                Text("Everything Thehro checked on this phone. Message text, phone numbers and names are never saved.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
+                Text("Everything Thehro checked on this phone.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
                 ActivityCard(activity, demoMode, onSeeAll = null)
+                if (!demoMode) Button(onClick = { onScreenChange("message") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)) { Text("Open the message inbox") }
                 HowItDecidesCard()
                 if (activity.isNotEmpty() && !demoMode) TextButton(onClick = { app.thehro.data.ActivityLog.clear(ctx) }, modifier = Modifier.fillMaxWidth()) { Text("Clear activity") }
             }
@@ -1148,12 +1150,23 @@ private fun FinalistHomeScreen(
                 SettingsSection("Protection") {
                     SettingsRow("Call protection", if (callScreeningEnabled) "On" else "Off", if (callScreeningEnabled) null else onRequestRole)
                     SettingsRow("SMS & WhatsApp checks", if (messageMonitoringEnabled) "On" else "Off", onSetupMessageMonitoring)
-                    SettingsRow("Keep running in background", if (batteryFree) "On" else "Off",
-                        if (batteryFree) null else { { ctx.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))) } })
+                    SettingsRow("Allow running in background", "Open") { openBackgroundSettings(ctx) }
                     SettingsRow("Warning notifications", if (messageAlertsEnabled) "On" else "Off", if (messageAlertsEnabled) null else onSetupMessageAlerts)
                 }
                 SettingsSection("Trusted person") {
                     SettingsRow(trustedName.ifBlank { "Not chosen yet" }, trustedPhone.ifBlank { "Choose" }) { onScreenChange("guardian") }
+                }
+                var aiOn by remember { mutableStateOf(app.thehro.data.MessageInbox.aiEnabled(ctx)) }
+                SettingsSection("AI check") {
+                    SettingsRow("AI reads every new message", if (aiOn) "On" else "Off") { aiOn = !aiOn; app.thehro.data.MessageInbox.setAiEnabled(ctx, aiOn) }
+                    Text("Gemini (Groq as backup) reads new messages with numbers like OTPs and account numbers masked. It can only add a warning, never remove one.",
+                        style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                }
+                val trustedSenders = remember { mutableStateOf(app.thehro.data.MessageInbox.trustedSenders(ctx)) }
+                if (trustedSenders.value.isNotEmpty()) SettingsSection("Senders you trust") {
+                    trustedSenders.value.sorted().forEach { sender ->
+                        SettingsRow(sender, "Remove") { app.thehro.data.MessageInbox.setTrusted(ctx, sender, false); trustedSenders.value = app.thehro.data.MessageInbox.trustedSenders(ctx) }
+                    }
                 }
                 SettingsSection("Learn") {
                     Button(onClick = onStartDemo, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) { Text("See the demo · 1 minute, no real money") }
@@ -1166,13 +1179,13 @@ private fun FinalistHomeScreen(
                 SettingsSection("Privacy & security") {
                     listOf(
                         "Messages and calls are checked on this phone. Nothing is uploaded.",
-                        "Message text is never saved, only the warning signs found.",
+                        "Messages stay on this phone for 7 days. If AI check is on, new message text (numbers masked) is sent to Gemini or Groq to judge.",
                         "Payment screens are hidden from screenshots and screen-sharing apps like AnyDesk.",
                         "The trusted-person secret is encrypted with Android's hardware keystore.",
                         "Thehro never sees your UPI PIN and never holds your money."
                     ).forEach { Text("✓  $it", style = MaterialTheme.typography.bodyMedium, color = ink) }
                     SettingsRow("Forget payees Thehro has seen", "") { onForgetPayees() }
-                    SettingsRow("Clear activity history", "") { app.thehro.data.ActivityLog.clear(ctx) }
+                    SettingsRow("Clear activity and messages", "") { app.thehro.data.ActivityLog.clear(ctx); app.thehro.data.MessageInbox.clear(ctx) }
                 }
                 Text("Thehro ${runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty()} · made in Chennai", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085), modifier = Modifier.align(Alignment.CenterHorizontally))
             }
@@ -1196,34 +1209,18 @@ private fun FinalistHomeScreen(
             }
             "message" -> {
                 Text("Messages", style = MaterialTheme.typography.headlineSmall, color = ink, fontWeight = FontWeight.SemiBold)
-                val lastMessage = activity.firstOrNull { it.kind != "call" }
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = if (messageMonitoringEnabled || demoMode) Color(0xFFE6F4EC) else Color(0xFFFFF0C7)), shape = RoundedCornerShape(22.dp)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(if (messageMonitoringEnabled || demoMode) "Automatic checks are on" else "Automatic checks are off", style = MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.SemiBold)
-                        Text("Every SMS and WhatsApp message is checked the moment it arrives. You get an alert only when one looks like a scam; normal messages are listed quietly in Activity.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF384660))
-                        Text(if (lastMessage == null) "No message has arrived since this was turned on." else "Last checked: ${lastMessage.title} · ${relativeTime(lastMessage.at)}", style = MaterialTheme.typography.labelLarge, color = Color(0xFF1E7A4F))
-                        if (!messageMonitoringEnabled && !demoMode) Button(onClick = onSetupMessageMonitoring) { Text("Turn on") }
-                    }
-                }
-                Text("Check one yourself", style = MaterialTheme.typography.titleMedium, color = ink, modifier = Modifier.padding(top = 6.dp))
-                Text("For a message from Telegram, email or anywhere else: paste it below, or long-press it and Share → Thehro.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
-                if (message.isBlank() && automaticMessageSignal != null) {
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3D4)), shape = RoundedCornerShape(18.dp)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Recent ${automaticMessageSignal.source} preview", style = MaterialTheme.typography.titleMedium, color = ink)
-                            Text("${automaticMessageSignal.findings.take(3).joinToString("; ")}. Thehro kept these warning categories, not the message text. This can be unrelated to a payment.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
-                            if (!automaticMessageSignal.linkedVpa.isNullOrBlank()) {
-                                Text("Linked to ${automaticMessageSignal.linkedVpa} · expires after 10 minutes", style = MaterialTheme.typography.labelLarge, color = Color(0xFF1E7A4F))
-                            } else if (automaticMessageSignal.linkedToNextPayment) {
-                                Text("Armed for the next payment review · expires after 10 minutes", style = MaterialTheme.typography.labelLarge, color = Color(0xFF1E7A4F))
-                            } else {
-                                OutlinedButton(onClick = onLinkMessageSignal, modifier = Modifier.fillMaxWidth()) { Text("Use with my next payment review") }
-                            }
-                            TextButton(onClick = onForgetMessageSignal, modifier = Modifier.fillMaxWidth()) { Text("Forget this signal") }
+                if (!messageMonitoringEnabled && !demoMode) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0C7)), shape = RoundedCornerShape(22.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Automatic checks are off", style = MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.SemiBold)
+                            Text("Allow notification access so Thehro can check every SMS and WhatsApp message as it arrives.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF384660))
+                            Button(onClick = onSetupMessageMonitoring) { Text("Turn on") }
                         }
                     }
-                    Text("To inspect exact wording, open the original app and share the message here. Hidden notification previews cannot be checked.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
                 }
+                InboxSection(demoMode)
+                Text("Check one yourself", style = MaterialTheme.typography.titleMedium, color = ink, modifier = Modifier.padding(top = 6.dp))
+                Text("For a message from Telegram, email or anywhere else: paste it below, or long-press it and Share → Thehro.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
                 OutlinedTextField(value = message, onValueChange = onMessageChange, label = { Text("Message text") }, placeholder = { Text("Paste only the message you want checked") }, modifier = Modifier.fillMaxWidth(), minLines = 4)
                 Button(onClick = { if (gemmaAvailable) onAnalyze() else onCheckMessage() }, enabled = message.isNotBlank() && !gemmaBusy, modifier = Modifier.fillMaxWidth()) {
                     Text(if (gemmaBusy) "Checking message…" else if (gemmaAvailable) "Check with on-device Gemma" else "Check message wording")
@@ -1430,6 +1427,149 @@ private fun FinalistHomeScreen(
     }
 }
 
+// Honor, Huawei and Xiaomi stop background apps on their own; send the user to the screen that allows Thehro to keep running.
+private fun openBackgroundSettings(ctx: Context) {
+    listOf(
+        Intent("hihonor.intent.action.HSM_STARTUPAPP_MANAGER"),
+        Intent("huawei.intent.action.HSM_STARTUPAPP_MANAGER"),
+        Intent().setComponent(android.content.ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
+        Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))
+    ).firstOrNull { runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
+    Toast.makeText(ctx, "Find Thehro and allow it to launch and run in the background.", Toast.LENGTH_LONG).show()
+}
+
+@Composable
+private fun InboxSection(demoMode: Boolean) {
+    val ctx = LocalContext.current
+    if (demoMode) {
+        Text("Your real messages are hidden during the demo.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF667085))
+        return
+    }
+    var messages by remember { mutableStateOf(app.thehro.data.MessageInbox.load(ctx)) }
+    DisposableEffect(Unit) {
+        val prefs = ctx.getSharedPreferences(app.thehro.data.MessageInbox.PREFS, Context.MODE_PRIVATE)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> messages = app.thehro.data.MessageInbox.load(ctx) }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    var filter by remember { mutableStateOf("all") }
+    var open by remember { mutableStateOf<Long?>(null) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("all" to "All", "whatsapp" to "WhatsApp", "sms" to "SMS").forEach { (key, label) ->
+            val n = messages.count { key == "all" || it.source == key }
+            Box(Modifier.background(if (filter == key) Color(0xFF14213D) else Color.White, RoundedCornerShape(50.dp)).clickable { filter = key }.padding(horizontal = 16.dp, vertical = 9.dp)) {
+                Text("$label  $n", color = if (filter == key) Color.White else Color(0xFF14213D), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+    val shown = messages.filter { filter == "all" || it.source == filter }
+    if (shown.isEmpty()) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
+            Text("No messages yet. Every SMS and WhatsApp message that arrives shows up here within seconds, with Thehro's verdict. They stay on this phone for 7 days.",
+                Modifier.padding(18.dp), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF667085))
+        }
+    }
+    shown.take(60).forEach { m -> InboxMessageCard(m, open == m.id) { open = if (open == m.id) null else m.id } }
+}
+
+@Composable
+private fun InboxMessageCard(m: app.thehro.data.InboxMessage, expanded: Boolean, onToggle: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val alert = m.score >= app.thehro.core.AutomaticMessageMonitor.ALERT_THRESHOLD
+    val (badge, badgeColor) = when {
+        m.verdict == "scam" -> "You marked: scam" to Color(0xFFB42318)
+        m.verdict == "safe" || m.verdict == "trusted" -> "Not a scam" to Color(0xFF1E7A4F)
+        alert -> "Looks like a scam" to Color(0xFFB42318)
+        m.findings.isNotEmpty() -> "Be careful" to Color(0xFF8A5A00)
+        else -> "Looks normal" to Color(0xFF1E7A4F)
+    }
+    val number = app.thehro.data.MessageInbox.phoneNumber(m.sender)
+    Card(Modifier.fillMaxWidth().clickable(onClick = onToggle), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(42.dp).background(badgeColor.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
+                    Text(m.sender.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?", color = badgeColor, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(m.sender, style = MaterialTheme.typography.titleMedium, color = Color(0xFF14213D), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${if (m.source == "whatsapp") "WhatsApp" else "SMS"} · ${relativeTime(m.at)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF98A2B3))
+                }
+                Text(badge, style = MaterialTheme.typography.labelMedium, color = badgeColor, fontWeight = FontWeight.SemiBold)
+            }
+            Text(m.text, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF384660), maxLines = if (expanded) 30 else 3, overflow = TextOverflow.Ellipsis)
+            if (m.ai != null) Text("AI: ${when (m.ai) { "scam" -> "looks like a scam"; "suspicious" -> "be careful"; else -> "looks safe" }}. ${m.aiReason.orEmpty()}",
+                style = MaterialTheme.typography.bodySmall, color = if (m.ai == "safe") Color(0xFF1E7A4F) else Color(0xFFB42318), maxLines = if (expanded) 8 else 2, overflow = TextOverflow.Ellipsis)
+            if (!expanded) return@Column
+            if (m.findings.isNotEmpty()) m.findings.forEach { Text("⚠  $it", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8A5A00)) }
+            var aiAnswer by remember(m.id) { mutableStateOf<String?>(null) }
+            if (m.ai != null) Unit else if (aiAnswer == null) {
+                TextButton(onClick = {
+                    aiAnswer = "Asking Gemini…"
+                    scope.launch {
+                        val r = app.thehro.data.CommunityReports.explain(ctx, app.thehro.data.MessageInbox.maskNumbers(m.text))
+                        aiAnswer = if (r == null) "AI couldn't answer right now (offline or busy). Thehro's own check above still stands."
+                            else "AI says ${r.optString("verdict").uppercase()}: ${r.optString("reason")}\nTip: ${r.optString("tip")}"
+                    }
+                }) { Text("Ask AI to explain this message") }
+            } else {
+                Text(aiAnswer!!, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF14213D), modifier = Modifier.background(Color(0xFFEEF2FF), RoundedCornerShape(14.dp)).padding(12.dp))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    app.thehro.data.MessageInbox.mark(ctx, m.id, "scam")
+                    app.thehro.data.MessageInbox.setTrusted(ctx, m.sender, false)
+                    // A message the user calls a scam counts in their next payments, like an automatic alert.
+                    val vpas = app.thehro.core.MessageHeuristics.analyze(m.text).vpas
+                    app.thehro.data.AutomaticMessageSignalStore.save(ctx, m.source, app.thehro.core.MessageCheck(.8, (m.findings + "You marked this message as a scam").distinct(), vpas))
+                }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318))) { Text("It's a scam") }
+                OutlinedButton(onClick = {
+                    app.thehro.data.MessageInbox.mark(ctx, m.id, "safe")
+                    app.thehro.data.MessageInbox.setTrusted(ctx, m.sender, true)
+                    if (alert) app.thehro.data.AutomaticMessageSignalStore.consume(ctx)
+                    Toast.makeText(ctx, "Thehro will trust ${m.sender} from now on. Undo in Settings.", Toast.LENGTH_LONG).show()
+                }, modifier = Modifier.weight(1f)) { Text("Not a scam") }
+            }
+            if (m.verdict == "scam") {
+                Text("Block", style = MaterialTheme.typography.labelLarge, color = Color(0xFF667085))
+                if (number != null) {
+                    OutlinedButton(onClick = {
+                        app.thehro.data.MessageInbox.setBlocked(ctx, number, true)
+                        Toast.makeText(ctx, "Thehro will reject calls from this number. Block their texts in Messages too.", Toast.LENGTH_LONG).show()
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$number"))) }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(if (app.thehro.data.MessageInbox.isBlocked(ctx, number)) "Blocked in Thehro · open chat to block texts" else "Block calls from this number") }
+                } else {
+                    OutlinedButton(onClick = {
+                        val pkg = if (m.source == "whatsapp") "com.whatsapp" else null
+                        val intent = pkg?.let { ctx.packageManager.getLaunchIntentForPackage(it) } ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING)
+                        runCatching { ctx.startActivity(intent) }
+                        Toast.makeText(ctx, "Open the chat with ${m.sender}, tap their name and choose Block.", Toast.LENGTH_LONG).show()
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Block ${m.sender} in ${if (m.source == "whatsapp") "WhatsApp" else "Messages"}") }
+                }
+                Text("Report a complaint", style = MaterialTheme.typography.labelLarge, color = Color(0xFF667085))
+                val details = "Sender: ${m.sender}\nReceived: ${java.time.Instant.ofEpochMilli(m.at).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a"))}\nVia: ${if (m.source == "whatsapp") "WhatsApp" else "SMS"}\nMessage: ${m.text}"
+                fun copyAndOpen(url: String) {
+                    ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Scam message details", details))
+                    Toast.makeText(ctx, "Message details copied. Paste them into the form.", Toast.LENGTH_LONG).show()
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                }
+                Button(onClick = { copyAndOpen("https://sancharsaathi.gov.in/sfc/") }, modifier = Modifier.fillMaxWidth()) { Text("Report to Govt (Sanchar Saathi Chakshu)") }
+                OutlinedButton(onClick = { copyAndOpen("https://cybercrime.gov.in/") }, modifier = Modifier.fillMaxWidth()) { Text("File a cybercrime complaint") }
+                OutlinedButton(onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:1930"))) } }, modifier = Modifier.fillMaxWidth()) { Text("Lost money? Call 1930 now") }
+                TextButton(onClick = {
+                    scope.launch {
+                        val targets = app.thehro.core.MessageHeuristics.analyze(m.text).vpas.map { it to "upi" } + listOfNotNull(number?.let { it to "phone" })
+                        val ok = targets.isNotEmpty() && targets.all { (value, kind) -> app.thehro.data.CommunityReports.report(ctx, value, kind) }
+                        Toast.makeText(ctx, when { targets.isEmpty() -> "This message has no number or UPI ID to share."; ok -> "Thanks. Other Thehro users will be warned."; else -> "Couldn't send the report. Check your internet." }, Toast.LENGTH_LONG).show()
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Warn other Thehro users") }
+            } else if (m.verdict == "safe" || m.verdict == "trusted") {
+                Text("Thehro won't warn you about ${m.sender} again.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF1E7A4F))
+            }
+        }
+    }
+}
+
 @Composable
 private fun ShieldCard(onCall: Boolean, allOn: Boolean, title: String, subtitle: String, stats: List<Pair<String, String>>, rows: @Composable () -> Unit) {
     val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "shield")
@@ -1585,7 +1725,7 @@ private fun WelcomeScreen(onDemo: () -> Unit, onReal: () -> Unit) {
         Page(Color(0xFFF2A900), Color(0xFF20180A), "⏸", "Scammers keep you on the call.\nThehro waits it out.", "Risky payments pause while the call is on, and stay paused for 30 minutes after you hang up. If they call back, the clock restarts."),
         Page(Color(0xFF1B2A4A), Color.White, "📞💬", "Calls, messages and QR codes,\nchecked together.", "A fake \"RBI officer\" message during a call, then a new UPI ID to pay? Thehro connects the dots that a scammer hopes you won't."),
         Page(Color(0xFFE1F1E8), Color(0xFF12402B), "🤝", "Your people, one tap away.", "Pick someone you trust. When pressure hits, Thehro puts them on speed dial and shows you the truth about the trick being used."),
-        Page(Color.White, Color(0xFF1B2A4A), "🔒", "Private by design.", "Everything is checked on your phone. Thehro never hears your calls, never stores your messages, and never touches your UPI PIN or money.")
+        Page(Color.White, Color(0xFF1B2A4A), "🔒", "Private by design.", "Everything is checked on your phone. Thehro never hears your calls and never touches your UPI PIN or money.")
     )
     val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { pages.size + 1 })
     val scope = rememberCoroutineScope()

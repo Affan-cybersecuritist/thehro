@@ -26,6 +26,8 @@ class ThehroMessageListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
         connected = true
         if (Build.VERSION.SDK_INT >= 31) getSystemService(android.media.AudioManager::class.java).addOnModeChangedListener(mainExecutor, audioModeListener)
+        // Messages that arrived while the phone had stopped Thehro are still in the shade: check them now.
+        runCatching { activeNotifications }.getOrNull()?.forEach { onNotificationPosted(it) }
     }
     override fun onListenerDisconnected() {
         connected = false
@@ -41,6 +43,8 @@ class ThehroMessageListenerService : NotificationListenerService() {
         if (sbn.notification.visibility == Notification.VISIBILITY_SECRET) return
 
         val extras = sbn.notification.extras ?: return
+        // Only chats: skips the apps' own alerts such as WhatsApp's "Couldn't complete backup".
+        if (sbn.notification.category != Notification.CATEGORY_MESSAGE && !extras.containsKey(Notification.EXTRA_MESSAGES)) return
         // BIG_TEXT is the expanded version of TEXT on many apps. Prefer it instead of
         // concatenating both copies and inflating phrase counts.
         val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
@@ -57,9 +61,9 @@ class ThehroMessageListenerService : NotificationListenerService() {
         val check = MessageHeuristics.analyze(text, scamTextModel())
         val source = if (sbn.packageName == AutomaticMessageMonitor.WHATSAPP ||
             sbn.packageName == AutomaticMessageMonitor.WHATSAPP_BUSINESS) "whatsapp" else "sms"
-        app.thehro.data.ActivityLog.message(this, source, check, AutomaticMessageMonitor.ALERT_THRESHOLD)
-        // A single vague urgency phrase is too noisy for a background alert.
-        if (check.score < AutomaticMessageMonitor.ALERT_THRESHOLD) return
+        val sender = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        // Records every message; alerts only for scam-style ones from senders the user has not trusted.
+        if (!app.thehro.data.MessageInbox.receive(this, source, sender, text, check, sbn.postTime)) return
         AutomaticMessageSignalStore.save(this, source, check)
         postReviewAlert(if (source == "whatsapp") "WhatsApp message" else "SMS", check.findings.size)
     }

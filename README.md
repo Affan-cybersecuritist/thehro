@@ -104,6 +104,17 @@ docs/                      one-pager, native plan, web app notes, screenshots
 - **GitHub authorship:** commits must use `Affan-cybersecuritist` and its GitHub no-reply email, with no co-author trailers. Enable the repository hooks after cloning with `git config core.hooksPath .githooks`; GitHub Actions checks every pushed commit as well.
 - **Vercel (optional):** import this repository in Vercel as a static site with no build command. It serves the same files.
 
+## Message inbox and AI check
+
+Every SMS and WhatsApp chat message lands in Thehro's Messages inbox within seconds, with the sender and a verdict. Messages are kept on the phone for 7 days. For each message you can:
+
+- Mark it **Not a scam**. Thehro then trusts that sender (for example `VM-AIRTEL-S`) and stops warning about them; undo in Settings.
+- Mark it **It's a scam**. Thehro then counts it in your next payment checks, can reject calls from that number, opens the chat so you can block the sender, copies the details and opens the government Chakshu or cybercrime.gov.in form, offers a one-tap call to 1930, and lets you warn other Thehro users.
+
+New messages are also read by AI through a Supabase Edge Function (`supabase/functions/explain`): Gemini first, with Groq as the backup when Gemini is out of quota. Runs of 4 or more digits (OTPs, account numbers) are masked before the text leaves the phone. The AI can only add a warning, never remove one, so a scammer cannot talk it out of an alert, and Thehro's fixed rules still make every payment decision. Without internet, the on-phone rules and trained model still run. The AI check can be turned off in Settings.
+
+Honor, Huawei and Xiaomi phones stop background apps on their own. If Home shows "Paused by phone", tap Fix and allow Thehro to launch and run in the background.
+
 ## Community scam reports (Supabase)
 
 Users can report a UPI ID as a scam from the payment check screen. Every payment check asks Supabase how many different Thehro users reported that UPI ID in the last 180 days. One or two reports add a warning; three or more can hold a payment to a new payee. Only a SHA-256 hash of the UPI ID is sent. Row-level security lets nobody list reports or see who reported (`supabase/schema.sql`). Each phone signs in anonymously and can file at most 20 reports a day. Offline, the check is skipped and everything else still works on the phone.

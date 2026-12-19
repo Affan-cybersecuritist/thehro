@@ -9,6 +9,13 @@ import android.telecom.CallScreeningService
 
 class ThehroCallScreeningService : CallScreeningService() {
     override fun onScreenCall(callDetails: Call.Details) {
+        val number0 = callDetails.handle?.takeIf { it.scheme == "tel" }?.schemeSpecificPart
+        // The user blocked this number from a scam message in Thehro: reject the call, keep it in the call log.
+        if (number0 != null && app.thehro.data.MessageInbox.isBlocked(this, number0)) {
+            respondToCall(callDetails, CallResponse.Builder().setDisallowCall(true).setRejectCall(true).build())
+            app.thehro.data.ActivityLog.add(this, "call", true, "Blocked a call from a scam sender", "You blocked this number in Thehro")
+            return
+        }
         try {
             val number = callDetails.handle?.takeIf { it.scheme == "tel" }?.schemeSpecificPart
             val prefs = getSharedPreferences("call_context", MODE_PRIVATE).edit().putLong("observed_at", System.currentTimeMillis()).remove("contact_name")
