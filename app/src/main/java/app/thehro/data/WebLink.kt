@@ -30,15 +30,28 @@ object WebLink {
         val key = keyOf(raw) ?: return false
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("key", app.thehro.security.SecretVault().encrypt(key)).putLong("linked_at", System.currentTimeMillis()).apply()
-        val items = JSONArray()
-        val worth = ActivityLog.load(context).filter(::worthSending)
-        (worth.take(12) + worth.filter { it.kind == "payment" }.take(8)).distinct().sortedByDescending { it.at }.forEach {
-            items.put(JSONObject().put("at", it.at).put("kind", it.kind).put("warning", it.warning).put("title", it.title).put("detail", it.detail.take(160)))
+        val hello = JSONObject().put("device", android.os.Build.MODEL).put("calls", callsOn).put("messages", messagesOn).put("trusted", trusted ?: "")
+        return CommunityReports.sendLocked(context, key, "hello", "Linked to ${android.os.Build.MODEL}", "", hello) && sendHistory(context, key)
+    }
+
+    /** The phone's whole Activity, in as many rows as it takes (the server caps a row at 4000 characters). Blocking. */
+    private fun sendHistory(context: Context, key: ByteArray): Boolean {
+        val rows = mutableListOf(JSONArray())
+        ActivityLog.load(context).forEach {
+            val item = JSONObject().put("at", it.at).put("kind", it.kind).put("warning", it.warning).put("title", it.title).put("detail", it.detail.take(160))
+            if (rows.last().length() > 0 && rows.last().toString().length + item.toString().length > 2400) rows += JSONArray()
+            rows.last().put(item)
         }
-        // One row holds the backlog: drop the oldest items until it fits the server's size limit.
-        while (items.length() > 0 && items.toString().length > 2400) items.remove(items.length() - 1)
-        val hello = JSONObject().put("device", android.os.Build.MODEL).put("calls", callsOn).put("messages", messagesOn).put("trusted", trusted ?: "").put("items", items)
-        return CommunityReports.sendLocked(context, key, "hello", "Linked to ${android.os.Build.MODEL}", "", hello)
+        val ok = rows.filter { it.length() > 0 }.all { CommunityReports.sendLocked(context, key, "history", "", "", JSONObject().put("items", it)) }
+        if (ok) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("history_sent", true).apply()
+        return ok
+    }
+
+    /** Browsers linked before the history was sent get it once. Blocking. */
+    fun sendHistoryOnce(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean("history_sent", false)) return
+        sendHistory(context, key(context) ?: return)
     }
 
     fun unlink(context: Context) {

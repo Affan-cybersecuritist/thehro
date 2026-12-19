@@ -56,10 +56,11 @@ let linkBeforeDemo = null;
 
 // Signed in with the phone: the key this browser made, and what the phone told us when it scanned it.
 const LINK_STORE = 'thehro-link-v1';
+const FEED_STORE = 'thehro-phone-feed-v1';
 // The phone only accepts codes that start with this address, whichever copy of the site made them.
 const LINK_PREFIX = 'https://affan-cybersecuritist.github.io/thehro/#link=';
 let link = (() => { try { return JSON.parse(localStorage.getItem(LINK_STORE)); } catch { return null; } })();
-let phoneFeed = [];
+let phoneFeed = (() => { try { return (link && JSON.parse(localStorage.getItem(FEED_STORE))) || []; } catch { return []; } })();
 let linkKey = null;
 let camera = null;
 let lastPhase = null;
@@ -787,12 +788,21 @@ async function loadAlerts(secretText) {
 function feedOf(rows) {
   const items = [];
   for (const r of rows) {
-    if (r.kind === 'hello') items.push(...(r.items || []));
+    if (r.kind === 'hello' || r.kind === 'history') items.push(...(r.items || []));
     else if (r.kind !== 'unlinked') items.push(r);
   }
   items.sort((a, b) => b.at - a.at);
   // One SMS can be reported twice seconds apart (receiver, then notification): keep the newest, as the phone does.
   return items.filter((e, i) => !items.slice(0, i).some((n) => n.kind === e.kind && (n.at === e.at || (e.kind !== 'call' && n.at - e.at < 15000))));
+}
+
+// The server keeps a week (60 rows), so this browser keeps what it has seen; cleared on sign-out.
+function keepFeed(rows) {
+  let old = [];
+  try { old = JSON.parse(localStorage.getItem(FEED_STORE)) || []; } catch {}
+  const next = feedOf([...rows, { kind: 'history', items: old }]).slice(0, 200);
+  localStorage.setItem(FEED_STORE, JSON.stringify(next));
+  return next;
 }
 
 // Not a phone or tablet: no UPI app here (touch laptops included), so the phone finishes the payment.
@@ -810,7 +820,7 @@ function signOut(tellPhone) {
     tellPhone = false;
   }
   if (tellPhone && link) sendToPhone(link.key, { kind: 'unlinked', by: 'web', at: Date.now() }).catch(() => {});
-  link = null; phoneFeed = []; linkKey = null; localStorage.removeItem(LINK_STORE);
+  link = null; phoneFeed = []; linkKey = null; localStorage.removeItem(LINK_STORE); localStorage.removeItem(FEED_STORE);
   previousStateBeforeDemo = null;
   Object.assign(state, { signedIn: false, phone: calmPhone(), hold: null, draft: null, released: null });
   setPanel(false); save();
@@ -843,7 +853,8 @@ async function pollPhone() {
     link = { key, device: hello.device || '', calls: !!hello.calls, messages: !!hello.messages, trusted: hello.trusted || '' };
     localStorage.setItem(LINK_STORE, JSON.stringify(link));
     linkKey = null;
-    phoneFeed = feedOf(rows);
+    localStorage.removeItem(FEED_STORE);
+    phoneFeed = keepFeed(rows);
     // Nothing from the demo or the practice panel may follow into the real, phone-backed view.
     if (state.mode === 'demo') state = previousStateBeforeDemo || freshState();
     previousStateBeforeDemo = null;
@@ -862,7 +873,7 @@ async function pollPhone() {
     Object.assign(link, { device: hello.device || link.device, calls: !!hello.calls, messages: !!hello.messages, trusted: hello.trusted || '' });
     localStorage.setItem(LINK_STORE, JSON.stringify(link));
   }
-  const next = feedOf(rows);
+  const next = keepFeed(rows);
   const changed = JSON.stringify(next) !== JSON.stringify(phoneFeed);
   phoneFeed = next;
   if (changed && ['home', 'record'].includes(state.screen)) render();
@@ -893,8 +904,11 @@ async function renderAlerts(paired) {
     if (!slot) return;
     try {
       const list = await loadAlerts(paired.secret);
-      slot.innerHTML = list.length ? list.map((a) => `<div class="card"><b>${esc(a.title)}</b><p class="hint">${esc(new Date(a.at).toLocaleString())}</p><p>${esc(a.detail).replace(/\n/g, '<br>')}</p>${a.kind === 'hold' ? `<p><b>${esc(t(l, 'alertsCallHold', who))}</b></p>` : `<p>${esc(t(l, 'alertsCallMsg', who))}</p>`}</div>`).join('')
+      // One card per held payment: the newest alert about it carries the details to make its code.
+      const shown = list.filter((a, i) => !a.req?.id || list.findIndex((b) => b.req?.id === a.req.id) === i);
+      slot.innerHTML = shown.length ? shown.map((a, i) => `<div class="card"><b>${esc(a.title)}</b><p class="hint">${esc(new Date(a.at).toLocaleString())}</p><p>${esc(a.detail).replace(/\n/g, '<br>')}</p>${a.kind === 'hold' ? `<p><b>${esc(t(l, 'alertsCallHold', who))}</b></p>` : `<p>${esc(t(l, 'alertsCallMsg', who))}</p>`}${a.req ? `<button class="btn primary" data-req="${i}">${esc(t(l, 'alertsGiveOk', who))}</button>` : ''}</div>`).join('')
         : `<p class="hint">${esc(t(l, 'alertsNone'))}</p>`;
+      slot.querySelectorAll('[data-req]').forEach((b) => b.addEventListener('click', () => renderHelper(shown[b.dataset.req].req, paired.secret, paired.elder || shown[b.dataset.req].req.by, false)));
     } catch {
       slot.innerHTML = `<p class="error">${esc(t(l, 'alertsError'))}</p>`;
     }

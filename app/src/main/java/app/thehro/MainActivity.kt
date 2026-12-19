@@ -224,6 +224,7 @@ class MainActivity : ComponentActivity() {
         refreshCallAndMessageAccess()
         registerCallObserver()
         remoteApp.value = installedRemoteApp()
+        Thread { app.thehro.data.WebLink.sendHistoryOnce(applicationContext) }.start()
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
             callStateKnown.value = false
             observedCall.value = CallSignal(CallSignal.Kind.NONE)
@@ -554,9 +555,11 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     val messageFindings = if (messageChecked) messageCheck.findings else emptyList()
     var communityReports by remember { mutableStateOf(0) }
     var reportedVpa by remember { mutableStateOf<String?>(null) }
+    var communityChecked by remember { mutableStateOf(false) }
     LaunchedEffect(payment.vpa, demoMode) {
         communityReports = 0
-        if (!demoMode && RiskEngine.isVpa(payment.vpa)) communityReports = app.thehro.data.CommunityReports.count(payment.vpa) ?: 0
+        communityChecked = false
+        if (!demoMode && RiskEngine.isVpa(payment.vpa)) app.thehro.data.CommunityReports.count(payment.vpa).let { communityReports = it ?: 0; communityChecked = it != null }
     }
     val payeeIsCaller = !demoMode && app.thehro.telephony.CallGuard.recentUnknownCaller(context)?.let { payment.vpa.substringBefore('@').filter(Char::isDigit).contains(it) } == true
     val assessment = RiskEngine.assess(payment, PhoneSignals(payeeIsCaller = payeeIsCaller, communityReports = communityReports, call = call, remoteApp = if (demoMode) null else remoteApp, messageScore = messageScore, messageFindings = paymentMessageFindings,
@@ -708,6 +711,10 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         }
     }
 
+    // What the trusted person's page needs to show the payment and make its code; it travels only inside the encrypted alert.
+    fun holdRequest() = org.json.JSONObject().put("id", requestId).put("vpa", payment.vpa).put("name", payment.name).put("amount", "%.2f".format(java.util.Locale.US, payment.amount))
+        .put("newPayee", store.history().none { it.vpa.equals(payment.vpa, true) }).put("by", context.getSharedPreferences("thehro_intro", Context.MODE_PRIVATE).getString("user_name", "").orEmpty().ifBlank { "Your family member" })
+
     fun beginHold() {
         holdHidden = false
         val newSecret = secret ?: pairingSecret ?: ReleaseCode.randomSecret()
@@ -721,7 +728,8 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
             app.thehro.data.ActivityLog.add(context, "payment", true, "Held Rs ${"%.2f".format(Locale.US, payment.amount)} to ${payment.name.ifBlank { payment.vpa }}",
                 assessment.reasons.maxByOrNull { it.points }?.text.orEmpty())
             scope.launch { app.thehro.data.CommunityReports.alertTrusted(context, "hold", "Payment stopped: Rs ${"%.2f".format(Locale.US, payment.amount)} to ${payment.name}",
-                "${payment.vpa}\n" + assessment.reasons.sortedByDescending { it.points }.take(2).joinToString("\n") { it.text }) }
+                "${payment.vpa}\n" + assessment.reasons.sortedByDescending { it.points }.take(2).joinToString("\n") { it.text },
+                if (pairingSecret != null && pairingSecret.contentEquals(newSecret)) org.json.JSONObject().put("req", holdRequest()) else null) }
             if (riskMessageSignal != null) {
                 app.thehro.data.AutomaticMessageSignalStore.consume(context)
                 automaticMessageSignal = null
@@ -733,7 +741,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         }
     }
 
-    fun openUpiApp(): Boolean {
+    fun openUpiApp(how: String = "Checked by Thehro, then opened in your UPI app · ${payment.vpa}"): Boolean {
         if (demoMode) {
             Toast.makeText(context, "This is a simulated demo. No UPI app will open.", Toast.LENGTH_LONG).show()
             return false
@@ -756,8 +764,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
             }
             store.recordHandoff(payment)
             // Thehro only sees the hand-off to the UPI app, not whether the PIN was entered, so it says exactly that.
-            app.thehro.data.ActivityLog.add(context, "payment", false, "Rs ${"%.2f".format(Locale.US, payment.amount)} to ${payment.name.ifBlank { payment.vpa }}",
-                "Checked by Thehro, then opened in your UPI app · ${payment.vpa}")
+            app.thehro.data.ActivityLog.add(context, "payment", false, "Rs ${"%.2f".format(Locale.US, payment.amount)} to ${payment.name.ifBlank { payment.vpa }}", how)
             if (riskMessageSignal != null) {
                 app.thehro.data.AutomaticMessageSignalStore.consume(context)
                 automaticMessageSignal = null
@@ -785,6 +792,19 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         if (pairedHold && enteredCode != ReleaseCode.generate(secret!!, requestId, payment)) return
         if (!openUpiApp()) return
         app.thehro.data.ActivityLog.add(context, "payment", false, "Payment to ${payment.name.ifBlank { payment.vpa }} continued", if (pairedHold) "Your trusted person gave the code" else "After the wait")
+        hold = HoldState.Released
+        holdTimingPrefs.edit().remove("started_at").apply()
+        store.clearHold()
+        heldAssessment = null
+    }
+
+    // The person's own call, after hanging up and calling back. Their trusted person hears about it; it is never silent.
+    fun payAnyway() {
+        val pairedHold = pairingSecret != null && secret != null && pairingSecret.contentEquals(secret)
+        val amount = "%.2f".format(Locale.US, payment.amount)
+        if (!openUpiApp("You paid anyway after Thehro held it: you said you called them back · ${payment.vpa}")) return
+        if (pairedHold) scope.launch { app.thehro.data.CommunityReports.alertTrusted(context, "override", "Paid anyway: Rs $amount to ${payment.name.ifBlank { payment.vpa }}",
+            "${payment.vpa}\nThehro held this payment. They said they called the person back and paid anyway. Please check on them.") }
         hold = HoldState.Released
         holdTimingPrefs.edit().remove("started_at").apply()
         store.clearHold()
@@ -819,16 +839,19 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
             return
         }
         val pairedHold = pairingSecret != null && secret != null && pairingSecret.contentEquals(secret)
-        val amount = "%.2f".format(java.util.Locale.US, payment.amount)
-        val details = if (pairedHold) {
-            val req = org.json.JSONObject().put("id", requestId).put("vpa", payment.vpa).put("name", payment.name).put("amount", amount)
-                .put("newPayee", store.history().none { it.vpa.equals(payment.vpa, true) }).put("by", context.getSharedPreferences("thehro_intro", Context.MODE_PRIVATE).getString("user_name", "").orEmpty().ifBlank { "Your family member" })
-            "Thehro stopped a payment of Rs $amount I was about to make to ${payment.name}. Please call me first. If you agree it's safe, get the code here: ${pairUrl("help", req)}"
-        } else "Thehro stopped a payment of Rs $amount I was about to make to ${payment.name}. Please call me before I continue."
-        if (trustedPhone.isNotBlank()) {
-            context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(trustedPhone)}")).putExtra("sms_body", details))
-        } else {
-            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, details) }, "Ask someone I trust"))
+        val amount = "%.2f".format(Locale.US, payment.amount)
+        val ask = "Thehro stopped a payment of Rs $amount I was about to make to ${payment.name.ifBlank { payment.vpa }}. Please call me before I continue."
+        scope.launch {
+            // Paired: the details reach their Thehro page encrypted, so the SMS stays one short line. The long link is only the offline fallback.
+            val sent = pairedHold && app.thehro.data.CommunityReports.alertTrusted(context, "hold", "Asks for your OK: Rs $amount to ${payment.name.ifBlank { payment.vpa }}",
+                "${payment.vpa}\nCall them first. Only give the code if they really want this.", org.json.JSONObject().put("req", holdRequest()))
+            val details = when {
+                sent -> "$ask If you agree, your code is on your Thehro page: https://affan-cybersecuritist.github.io/thehro/"
+                pairedHold -> "$ask If you agree it's safe, get the code here: ${pairUrl("help", holdRequest())}"
+                else -> ask
+            }
+            if (trustedPhone.isNotBlank()) context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(trustedPhone)}")).putExtra("sms_body", details))
+            else context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, details) }, "Ask someone I trust"))
         }
     }
 
@@ -859,6 +882,13 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
                 hold = HoldState.Releasable
             },
             speak = { speak(humanWarning(payment, heldAssessment ?: assessment)) },
+            requestId = requestId,
+            onScam = {
+                val vpa = payment.vpa
+                scope.launch { app.thehro.data.CommunityReports.report(context, vpa) }
+                cancelHold()
+            },
+            onOverride = ::payAnyway,
             onLeave = { holdHidden = true }
         )
         return
@@ -959,7 +989,9 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         },
         internetCall = call.kind == CallSignal.Kind.INTERNET,
         callAnswers = callAnswers,
+        communityChecked = communityChecked,
         onToggleCallAnswer = { id -> callAnswers = if (id in callAnswers) callAnswers - id else callAnswers + id },
+        onSetCallAnswers = { callAnswers = it },
         assessment = assessment,
         callActive = callActive,
         callRinging = call.kind == CallSignal.Kind.RINGING,
@@ -1014,7 +1046,9 @@ private fun FinalistHomeScreen(
     onForgetPayees: () -> Unit = {},
     internetCall: Boolean = false,
     callAnswers: Set<String> = emptySet(),
+    communityChecked: Boolean = false,
     onToggleCallAnswer: (String) -> Unit = {},
+    onSetCallAnswers: (Set<String>) -> Unit = {},
     screen: String,
     demoMode: Boolean,
     hold: HoldState?,
@@ -1312,6 +1346,7 @@ private fun FinalistHomeScreen(
                 Text("Pay safely", style = MaterialTheme.typography.headlineSmall, color = ink, fontWeight = FontWeight.SemiBold)
                 Text("Thehro checks who you are paying, and what is happening on your phone, before your UPI app opens.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
                 QuickAction("Scan a QR code", "Camera, or a photo from your gallery", R.drawable.ic_nav_scan, Color(0xFFF2A900), Color(0xFF20180A), Modifier.fillMaxWidth(), onScan)
+                QuickAction("Check a call", if (callActive) "On a call and they want money? Tell Thehro what they said" else "Someone called asking for money? Check it here", R.drawable.ic_shield, Color(0xFF1B2A4A), Color.White, Modifier.fillMaxWidth()) { onScreenChange("callcheck") }
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(24.dp)) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Or pay a UPI ID", style = MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.SemiBold)
@@ -1327,6 +1362,9 @@ private fun FinalistHomeScreen(
                 }
             }
             "calls" -> CallsSection(demoMode)
+            "callcheck" -> CallCheckSection(callActive, demoMode, callAnswers, payment.vpa.isNotBlank()) {
+                onSetCallAnswers(it); onScreenChange(if (payment.vpa.isNotBlank()) "review" else "scan")
+            }
             "payments" -> {
                 Text("Payments", style = MaterialTheme.typography.headlineSmall, color = ink, fontWeight = FontWeight.SemiBold)
                 Text("Every payment Thehro checked: held, released, cancelled or paid.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
@@ -1440,6 +1478,26 @@ private fun FinalistHomeScreen(
                         OutlinedButton(onClick = onScan, modifier = Modifier.fillMaxWidth()) { Text("Scan a different QR") }
                     }
                 }
+                if (payment.amount > 0) {
+                    // Every check Thehro ran on this payee, passed or not, so the person sees the QR was actually examined.
+                    val ids = assessment.reasons.associateBy { it.id }
+                    val checks = buildList {
+                        add(("new-payee" !in ids) to if ("new-payee" in ids) "First time you pay this UPI ID" else "You have paid this UPI ID before")
+                        add(("qr-swap" !in ids) to (ids["qr-swap"]?.text ?: "Not a lookalike of anyone you paid before (swapped-sticker check)"))
+                        if (communityChecked || "community" in ids) add(("community" !in ids) to (ids["community"]?.text ?: "No Thehro user has reported this UPI ID"))
+                        add(("impersonation" !in ids) to if ("impersonation" in ids) "The name sounds official. Real offices never collect money on a personal UPI ID." else "The name doesn't pretend to be a bank, police or government")
+                        add(("vpa-in-message" !in ids) to if ("vpa-in-message" in ids) "This UPI ID was in a scam-style message you got" else "Not in any scam message Thehro saw")
+                        if ("receive-trap" in ids) add(false to (ids["receive-trap"]!!.text))
+                    }
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(20.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Payee checks", style = MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.SemiBold)
+                            checks.forEach { (ok, text) -> Text("${if (ok) "✓" else "⚠"}  $text", style = MaterialTheme.typography.bodyMedium, color = if (ok) Color(0xFF1E7A4F) else Color(0xFFB42318)) }
+                            Text("When your UPI app opens, it shows the name the bank has for this account. If it isn't ${payment.name.ifBlank { "who you expect" }}, stop: a QR can say any name.",
+                                style = MaterialTheme.typography.bodyMedium, color = Color(0xFF8A5A00))
+                        }
+                    }
+                }
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = when {
                     payment.amount <= 0 -> surface
                     assessment.level == app.thehro.core.Level.HOLD || assessment.level == app.thehro.core.Level.BLOCK -> Color(0xFFFFEAE6)
@@ -1489,15 +1547,8 @@ private fun FinalistHomeScreen(
                             else -> "Call detection is off. If you're on a call, tap below."
                         }, style = MaterialTheme.typography.bodyMedium, color = ink)
                         if (callActive) {
-                            Text("Quick check about this call", style = MaterialTheme.typography.titleMedium, color = ink)
-                            listOf("asks-pay" to "The caller is asking me to make this payment", "authority" to "They claim to be police, bank, RBI or a court",
-                                "stay-on" to "They told me not to hang up or tell anyone").forEach { (id, label) ->
-                                Row(Modifier.fillMaxWidth().toggleable(value = id in callAnswers, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { onToggleCallAnswer(id) }),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(checked = id in callAnswers, onCheckedChange = null)
-                                    Text(label, style = MaterialTheme.typography.bodyMedium, color = ink)
-                                }
-                            }
+                            if (callAnswers.isNotEmpty()) Text("You told Thehro: " + callAnswers.joinToString(", ") { mapOf("asks-pay" to "they want money", "authority" to "they claim to be police or a bank", "stay-on" to "they told you not to hang up")[it] ?: it } + ".", style = MaterialTheme.typography.bodyMedium, color = ink)
+                            Button(onClick = { onScreenChange("callcheck") }, modifier = Modifier.fillMaxWidth()) { Text(if (callAnswers.isEmpty()) "Check this call: who is it, what do they want?" else "Change what you told Thehro") }
                         }
                         TextButton(onClick = onToggleCall, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text(if (manualCallActive) "Clear manual signal" else "Add manual call context") }
                     }
@@ -1541,7 +1592,7 @@ private fun FinalistHomeScreen(
        Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
            val recentWarning = activity.any { it.warning && System.currentTimeMillis() - it.at < 60 * 60_000 }
            listOf(Triple(R.drawable.ic_nav_home, "Home", "home"), Triple(R.drawable.ic_nav_scan, "Pay", "scan"), Triple(R.drawable.ic_nav_activity, "Activity", "activity"), Triple(R.drawable.ic_nav_settings, "Settings", "settings")).forEach { (icon, label, destination) ->
-               val selected = when (destination) { "scan" -> screen in setOf("scan", "review", "upi"); "home" -> screen in setOf("home", "guide"); "settings" -> screen in setOf("settings", "guardian"); "activity" -> screen in setOf("activity", "message", "calls", "payments"); else -> false }
+               val selected = when (destination) { "scan" -> screen in setOf("scan", "review", "upi", "callcheck"); "home" -> screen in setOf("home", "guide"); "settings" -> screen in setOf("settings", "guardian"); "activity" -> screen in setOf("activity", "message", "calls", "payments"); else -> false }
                Column(
                    Modifier.weight(1f).clickable { onScreenChange(destination) }.padding(vertical = 2.dp).semantics { contentDescription = label },
                    horizontalAlignment = Alignment.CenterHorizontally,
@@ -2117,6 +2168,9 @@ private fun HoldInterventionScreen(
     onCancel: () -> Unit,
     onSkipDemoWait: () -> Unit,
     speak: () -> Unit,
+    requestId: String = "",
+    onScam: () -> Unit = {},
+    onOverride: () -> Unit = {},
     onLeave: () -> Unit = {}
 ) {
     val amber = Color(0xFFF2A900)
@@ -2162,20 +2216,86 @@ private fun HoldInterventionScreen(
                 }
             }
             val ids = assessment.reasons.map { it.id }.toSet()
-            val truths = buildList {
-                if (ids.any { it in setOf("caller-authority", "impersonation") } || assessment.reasons.any { "authority" in it.text })
+            // Built from what this phone actually saw, so the person reads their own situation, not a leaflet.
+            val caller = remember { if (demoMode) null else app.thehro.telephony.CallGuard.recentCaller(holdContext) }
+            val message = remember { if (demoMode) null else app.thehro.data.MessageInbox.load(holdContext).firstOrNull {
+                System.currentTimeMillis() - it.at < 60 * 60_000 && it.verdict != "safe" &&
+                    (it.score >= app.thehro.core.AutomaticMessageMonitor.ALERT_THRESHOLD || it.ai == "scam" || it.ai == "suspicious") } }
+            val who = caller?.label?.ifBlank { null }
+            val payee = payment.name.ifBlank { payment.vpa }
+            val notToCaller = who != null && !payee.contains(who.substringBefore(' '), ignoreCase = true)
+            val story = buildList {
+                if (who != null) add(if (callActive) "You are on a call with $who, ${if (caller!!.saved) "who is saved in your contacts" else "a number you haven't saved"}."
+                    else "$who (${if (caller!!.saved) "saved in your contacts" else "not in your contacts"}) called you in the last hour.")
+                if (message != null) {
+                    val same = caller != null && app.thehro.data.MessageInbox.senderKey(message.sender) in caller.keys
+                    val text = app.thehro.data.MessageInbox.maskNumbers(message.text).let { if (it.length > 110) it.take(110) + "…" else it }
+                    add("${if (same) "Then they" else message.sender.ifBlank { "Someone" }} sent you a ${if (message.source == "whatsapp") "WhatsApp" else "SMS"}: \u201C$text\u201D")
+                }
+                add("Now ₹${"%,.0f".format(payment.amount)} would go to $payee (${payment.vpa})${if ("new-payee" in ids) ", someone you have never paid through Thehro" else ""}.")
+                if (notToCaller) add("That money would not go to $who. It would go to $payee.")
+            }
+            val advice = buildList {
+                if (who != null && caller!!.saved) add("$who is in your contacts, but WhatsApp accounts and SIM cards do get taken over. Hang up, call $who back on the number saved in your phone, and ask something only the real $who would know.")
+                if (who != null && !caller!!.saved) add("You don't know this caller. Nobody genuine needs you to pay while they stay on the line.")
+                if (notToCaller) add("Ask why the money can't go to $who's own UPI ID.")
+                if (ids.any { it in setOf("caller-authority", "impersonation") })
                     add("There is no \"digital arrest\" in Indian law. Police, CBI, RBI and customs never ask you to pay, or to stay on a video call.")
+                if ("receive-trap" in ids) add("Scanning a QR or entering your PIN only ever sends money. You never need either to receive money.")
+                if ("qr-swap" in ids) add("Ask the shop to read out their UPI ID before you pay. A sticker can be pasted over their real QR.")
                 if ("vpa-in-message" in ids || "scam-words" in ids) add("No real bank or government office sends a personal UPI ID to \"verify\" or \"protect\" your money.")
-                if ("caller-stay-on" in ids || "call-context" in ids) add("You are allowed to hang up. \"Don't disconnect, don't tell anyone\" is the scammer's main trick.")
+                if ("caller-stay-on" in ids) add("You are allowed to hang up. \"Don't disconnect, don't tell anyone\" is the scammer's main trick.")
                 if ("remote" in ids) add("Uninstall any screen-sharing app a stranger asked you to install.")
-                if (isEmpty()) add("Anyone genuine will wait. A payment that cannot wait 30 minutes is a warning sign.")
+                if (isEmpty()) add("Anyone genuine will wait. A payment that cannot wait ${(state as? HoldState.Cooling)?.let { "30 minutes" } ?: "a little while"} is a warning sign.")
             }
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("The truth", style = MaterialTheme.typography.titleLarge, color = ink)
-                    truths.take(3).forEach { Text("✓  $it", style = MaterialTheme.typography.bodyLarge, color = ink) }
-                    if (!demoMode) TextButton(onClick = { holdContext.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:1930"))) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                        Text("Report it: call 1930, the national cyber-fraud helpline")
+                    Text("What is happening", style = MaterialTheme.typography.titleLarge, color = ink)
+                    story.forEach { Text(it, style = MaterialTheme.typography.bodyLarge, color = ink) }
+                    Text("What to do now", style = MaterialTheme.typography.titleLarge, color = ink, modifier = Modifier.padding(top = 6.dp))
+                    advice.take(3).forEach { Text("✓  $it", style = MaterialTheme.typography.bodyLarge, color = ink) }
+                    // AI reads the same facts and explains them; it can't release or block anything.
+                    if (!demoMode) {
+                        val aiPrefs = holdContext.getSharedPreferences("thehro_call_hold", Context.MODE_PRIVATE)
+                        var aiRead by remember(requestId) { mutableStateOf(aiPrefs.getString("ai_$requestId", null)) }
+                        LaunchedEffect(requestId) {
+                            if (aiRead != null || requestId.isBlank()) return@LaunchedEffect
+                            val facts = "Not a message: this is what happened on the user's phone before Thehro paused a payment. " + story.joinToString(" ") +
+                                " Explain the risk to this person and what they should do."
+                            val r = app.thehro.data.CommunityReports.explain(holdContext, app.thehro.data.MessageInbox.maskNumbers(facts))
+                            if (r != null) { aiRead = "${r.optString("reason")} ${r.optString("tip")}".trim(); aiPrefs.edit().putString("ai_$requestId", aiRead).apply() }
+                        }
+                        aiRead?.takeIf { it.isNotBlank() }?.let {
+                            Text("Thehro AI: $it", style = MaterialTheme.typography.bodyMedium, color = ink, modifier = Modifier.background(Color(0xFFFFF6D9), RoundedCornerShape(14.dp)).padding(12.dp))
+                        }
+                        TextButton(onClick = { holdContext.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:1930"))) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                            Text("Report it: call 1930, the national cyber-fraud helpline")
+                        }
+                    }
+                }
+            }
+            if (!demoMode) {
+                var knowThem by remember { mutableStateOf(false) }
+                var calledBack by remember { mutableStateOf(false) }
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Is this a scam?", style = MaterialTheme.typography.titleLarge, color = ink)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = onScam, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318), contentColor = Color.White)) { Text("It's a scam") }
+                            OutlinedButton(onClick = { knowThem = !knowThem }, modifier = Modifier.weight(1f), colors = ButtonDefaults.outlinedButtonColors(contentColor = ink)) { Text("I know them") }
+                        }
+                        Text("\"It's a scam\" cancels the payment and warns other Thehro users about $payee.", style = MaterialTheme.typography.bodySmall, color = ink)
+                        if (knowThem) {
+                            if (callActive) Text("Hang up first. Then call ${who ?: "them"} back on the number saved in your phone, not on WhatsApp.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB42318))
+                            else {
+                                Row(Modifier.fillMaxWidth().toggleable(value = calledBack, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { calledBack = it }), verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(checked = calledBack, onCheckedChange = null)
+                                    Text("I called ${who ?: "them"} back on the number saved in my phone, and they asked for this money themselves.", style = MaterialTheme.typography.bodyMedium, color = ink)
+                                }
+                                Button(onClick = onOverride, enabled = calledBack, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Color.White)) { Text("Pay anyway") }
+                                Text(if (paired) "${trustedName.ifBlank { "Your trusted person" }} will be told you paid anyway." else "Thehro keeps a note that you paid anyway.", style = MaterialTheme.typography.bodySmall, color = ink)
+                            }
+                        }
                     }
                 }
             }
@@ -2248,3 +2368,81 @@ private fun upiIntents(context: Context, link: Uri): List<Intent> =
     (listOf(link) + listOf("tez://upi/pay", "phonepe://pay", "paytmmp://pay").map { Uri.parse("$it?${link.encodedQuery}") })
         .map { Intent(Intent.ACTION_VIEW, it) }
         .filter { intent -> context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).any { it.activityInfo.packageName != context.packageName } }
+
+/** "Someone on the phone wants money": the person says who the caller claims to be and what they want, and gets a straight answer. */
+@Composable
+private fun CallCheckSection(callActive: Boolean, demoMode: Boolean, answers: Set<String>, hasPayment: Boolean, onUse: (Set<String>) -> Unit) {
+    val ink = Color(0xFF14213D)
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val caller = remember { if (demoMode) null else app.thehro.telephony.CallGuard.recentCaller(ctx) }
+    val name = caller?.label?.ifBlank { null }
+    var who by remember { mutableStateOf(if ("authority" in answers) "police" else "") }
+    var asks by remember { mutableStateOf(answers.intersect(setOf("asks-pay", "stay-on"))) }
+    var said by remember { mutableStateOf("") }
+    var ai by remember { mutableStateOf<String?>(null) }
+    Text("Check a call", style = MaterialTheme.typography.headlineSmall, color = ink, fontWeight = FontWeight.SemiBold)
+    Text(when {
+        name != null && callActive -> "You're on a call with $name${if (caller!!.saved) "" else ", a number you haven't saved"}. Tell Thehro what they want. Thehro never hears the call."
+        callActive -> "You're on a call. Tell Thehro what the caller wants. Thehro never hears the call."
+        else -> "Someone called and wants money? Tell Thehro what they said."
+    }, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Who do they say they are?", style = MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.SemiBold)
+            listOf("police" to "Police, CBI, customs or a court", "bank" to "A bank, RBI, KYC or customer care", "family" to "Family or a friend",
+                "company" to "A company: job, delivery, refund, prize", "stranger" to "I don't know who they are").forEach { (id, label) ->
+                Row(Modifier.fillMaxWidth().toggleable(value = who == id, role = androidx.compose.ui.semantics.Role.RadioButton, onValueChange = { who = id; ai = null }), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.RadioButton(selected = who == id, onClick = null)
+                    Text(label, style = MaterialTheme.typography.bodyLarge, color = ink, modifier = Modifier.padding(start = 6.dp, top = 10.dp, bottom = 10.dp))
+                }
+            }
+            Text("What are they asking you to do?", style = MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+            listOf("asks-pay" to "Pay or send money", "safe" to "Move my money to a \"safe account\"", "otp" to "Tell them an OTP or PIN",
+                "app" to "Install an app or share my screen", "stay-on" to "Stay on the call and tell no one").forEach { (id, label) ->
+                Row(Modifier.fillMaxWidth().toggleable(value = id in asks, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { asks = if (id in asks) asks - id else asks + id }), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = id in asks, onCheckedChange = null)
+                    Text(label, style = MaterialTheme.typography.bodyLarge, color = ink, modifier = Modifier.padding(start = 6.dp, top = 10.dp, bottom = 10.dp))
+                }
+            }
+            OutlinedTextField(value = said, onValueChange = { said = it.take(500); ai = null }, label = { Text("What did they say? (optional)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), minLines = 2)
+        }
+    }
+    val them = name ?: "them"
+    val lines = buildList {
+        if (who == "police") add("Police, CBI, customs and courts never ask for money or for you to stay on a call. There is no \"digital arrest\" in Indian law. Hang up.")
+        if (who == "bank") add("Banks and RBI never ask you to pay, or for your OTP or PIN, on a call. Hang up and call the number printed on your card.")
+        if ("safe" in asks) add("There is no \"safe account\". Money you move there is gone.")
+        if ("otp" in asks) add("Never tell anyone an OTP or PIN. It lets them take money out, not check anything.")
+        if ("app" in asks) add("Don't install anything a caller asks for. Screen-sharing apps let them watch you type your PIN.")
+        if ("stay-on" in asks) add("\"Don't hang up, don't tell anyone\" is the main trick. Hang up and tell someone you trust.")
+        if (who == "family" && ("asks-pay" in asks || "safe" in asks)) add("Hang up and call $them back on the number saved in your phone, not on WhatsApp. Ask something only the real person would know. Accounts get hacked and voices can be faked.")
+        if (who == "company") add("Real companies never ask for a fee to give you a job, a refund, a parcel or a prize.")
+        if (who == "stranger" && "asks-pay" in asks) add("You can't check who they are. Don't pay someone you can't check.")
+    }
+    val danger = who == "police" || who == "bank" || asks.any { it in setOf("safe", "otp", "app", "stay-on") }
+    if (who.isNotBlank() || asks.isNotEmpty()) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = if (danger) Color(0xFFFFEAE6) else Color(0xFFFFF6D9)), shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (danger) "This is how scams work. Hang up." else if (lines.isEmpty()) "Nothing here sounds wrong yet" else "Check before you pay",
+                    style = MaterialTheme.typography.titleLarge, color = if (danger) Color(0xFFB42318) else Color(0xFF8A5A00), fontWeight = FontWeight.Bold)
+                lines.forEach { Text("•  $it", style = MaterialTheme.typography.bodyLarge, color = ink) }
+                if (lines.isEmpty()) Text("Still, never pay someone just because they are on the phone with you.", style = MaterialTheme.typography.bodyMedium, color = ink)
+                if (!demoMode && said.isNotBlank()) {
+                    if (ai == null) TextButton(onClick = {
+                        ai = "Asking Thehro AI…"
+                        scope.launch {
+                            val r = app.thehro.data.CommunityReports.explain(ctx, app.thehro.data.MessageInbox.maskNumbers("A caller who says they are ${who.ifBlank { "someone" }} told the user on the phone: $said"))
+                            ai = if (r == null) "AI couldn't answer right now. The advice above still stands." else "${r.optString("reason")} ${r.optString("tip")}".trim()
+                        }
+                    }) { Text("Ask Thehro AI about what they said") }
+                    else Text("Thehro AI: $ai", style = MaterialTheme.typography.bodyMedium, color = ink, modifier = Modifier.background(Color.White, RoundedCornerShape(14.dp)).padding(12.dp))
+                }
+                if (callActive) Button(onClick = {
+                    onUse(buildSet { if ("asks-pay" in asks || "safe" in asks) add("asks-pay"); if (who == "police" || who == "bank") add("authority"); if ("stay-on" in asks) add("stay-on") })
+                }, modifier = Modifier.fillMaxWidth()) { Text(if (hasPayment) "Add this to my payment check" else "Remember this when I pay") }
+                OutlinedButton(onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:1930"))) } }, modifier = Modifier.fillMaxWidth()) { Text("Report a fraud call: 1930") }
+            }
+        }
+    }
+}

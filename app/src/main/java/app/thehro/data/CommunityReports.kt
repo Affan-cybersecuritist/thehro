@@ -66,10 +66,10 @@ object CommunityReports {
     fun pairId(secret: ByteArray): String = MessageDigest.getInstance("SHA-256").digest("thehro-pair|".toByteArray() + secret).joinToString("") { "%02x".format(it) }
 
     /** Sends the paired trusted person an alert, encrypted on this phone (AES-GCM); Supabase only ever stores ciphertext. */
-    suspend fun alertTrusted(context: Context, kind: String, title: String, detail: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun alertTrusted(context: Context, kind: String, title: String, detail: String, extra: JSONObject? = null): Boolean = withContext(Dispatchers.IO) {
         val stored = context.getSharedPreferences("trusted_person", Context.MODE_PRIVATE).getString("pair_secret", null) ?: return@withContext false
         val secret = runCatching { app.thehro.security.SecretVault().decrypt(stored) }.getOrNull() ?: return@withContext false
-        sendLocked(context, secret, kind, title, detail)
+        sendLocked(context, secret, kind, title, detail, extra)
     }
 
     /** Posts {at, kind, title, detail, ...extra} locked with a key only the paired page holds. Blocking: call off the main thread. */
