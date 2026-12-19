@@ -687,7 +687,8 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         }
     }
 
-    LaunchedEffect(hold, call.kind, assessment.holdMinutes) {
+    // callStateKnown is a key too: returning to Thehro re-registers the call listener, and a hang-up seen in that gap must still start the wait.
+    LaunchedEffect(hold, call.kind, assessment.holdMinutes, callStateKnown) {
         val next = when {
             callStateKnown && hold == HoldState.OnCall && !callActive && call.kind != CallSignal.Kind.RINGING ->
                 run {
