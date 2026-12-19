@@ -3,6 +3,8 @@ package app.thehro.core
 import app.thehro.data.MessageInbox
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class MessageInboxTest {
@@ -28,5 +30,16 @@ class MessageInboxTest {
         assertEquals(true, MessageInbox.needsAi(true, "Send 5000 to this UPI urgently", none))
         assertEquals(true, MessageInbox.needsAi(true, "check this www.sbi-kyc.co/update", none))
         assertEquals(true, MessageInbox.needsAi(false, "Coming for dinner tonight?", none))
+    }
+
+    @Test
+    fun whatsappRepostsOfAnOldMessageAreNotCountedAgain() {
+        val old = app.thehro.data.InboxMessage(1, 0, "whatsapp", "+919843468599", "You will receive 1lakh", .75, emptyList(), null)
+        val halfHour = 30 * 60_000L
+        assertTrue(app.thehro.data.MessageInbox.isRepeat(listOf(old), "whatsapp", "+91 98434 68599", "You will receive 1lakh", halfHour))
+        assertFalse(app.thehro.data.MessageInbox.isRepeat(listOf(old), "whatsapp", "Nani", "You will receive 1lakh", halfHour))
+        assertFalse(app.thehro.data.MessageInbox.isRepeat(listOf(old), "whatsapp", "+919843468599", "You will receive 1lakh", 2 * 24 * 60 * 60_000L))
+        // One SMS seen as a number by the receiver and as a contact name by the Messages app.
+        assertTrue(app.thehro.data.MessageInbox.isRepeat(listOf(old.copy(source = "sms")), "sms", "Affan", "You will receive 1lakh", 60_000))
     }
 }

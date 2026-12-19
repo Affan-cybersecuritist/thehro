@@ -1572,7 +1572,7 @@ private fun InboxMessageCard(m: app.thehro.data.InboxMessage, expanded: Boolean,
             if (m.ai != null) Text("AI: ${when (m.ai) { "scam" -> "looks like a scam"; "suspicious" -> "be careful"; else -> "looks safe" }}. ${m.aiReason.orEmpty()}",
                 style = MaterialTheme.typography.bodySmall, color = if (m.ai == "safe") Color(0xFF1E7A4F) else Color(0xFFB42318), maxLines = if (expanded) 8 else 2, overflow = TextOverflow.Ellipsis)
             if (!expanded) return@Column
-            m.findings.filterNot { it.startsWith("AI review: ") }.forEach { Text("⚠  $it", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8A5A00)) }
+            m.findings.filterNot { it.startsWith("Thehro's AI: ") }.forEach { Text("⚠  $it", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8A5A00)) }
             var aiAnswer by remember(m.id) { mutableStateOf<String?>(null) }
             if (m.ai != null) Unit else if (aiAnswer == null) {
                 TextButton(onClick = {
@@ -1959,7 +1959,7 @@ private fun HoldInterventionScreen(
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(if (demoMode) "DEMO · SIMULATED HOLD" else "PAYMENT ON HOLD", style = MaterialTheme.typography.labelLarge, color = ink)
-                Text(if (callActive) "●  CALL STILL ON" else "●  COOLING OFF", style = MaterialTheme.typography.labelLarge, color = ink)
+                Text(when { callActive -> "●  CALL STILL ON"; state is HoldState.Releasable -> "●  READY TO DECIDE"; else -> "●  COOLING OFF" }, style = MaterialTheme.typography.labelLarge, color = ink)
             }
             val holdName = LocalContext.current.getSharedPreferences("thehro_intro", Context.MODE_PRIVATE).getString("user_name", "").orEmpty()
             Text(when {

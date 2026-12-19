@@ -56,6 +56,13 @@ object MessageInbox {
 
     /** Records the message and returns true when the user should be alerted. */
     @Synchronized
+    /** The SMS receiver and the Messages app both report one SMS (as number and as contact name), and WhatsApp
+     *  re-posts old messages whenever a new one arrives in any chat: same sender and text within a day is one message. */
+    fun isRepeat(list: List<InboxMessage>, source: String, sender: String, text: String, now: Long): Boolean = list.any {
+        val age = kotlin.math.abs(now - it.at)
+        it.source == source && it.text == text && (age < 2 * 60_000 || age < 24 * 60 * 60_000 && senderKey(it.sender) == senderKey(sender.ifBlank { "Unknown sender" }))
+    }
+
     fun receive(context: Context, source: String, sender: String, text: String, ruleCheck: MessageCheck, now: Long = System.currentTimeMillis()): Boolean {
         // A message from the unknown number that just called you, asking for anything, is the classic call-then-text scam.
         val fromCaller = app.thehro.telephony.CallGuard.recentUnknownCaller(context, now) == senderKey(sender)
@@ -64,8 +71,7 @@ object MessageInbox {
         if (System.currentTimeMillis() - now > KEEP_MS) return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val list = load(context, now).toMutableList()
-        // The SMS receiver and the Messages app notification report the same SMS.
-        if (list.any { it.source == source && it.text == text && kotlin.math.abs(now - it.at) < 2 * 60_000 }) return false
+        if (isRepeat(list, source, sender, text, now)) return false
         val trusted = isTrusted(context, sender)
         list.add(0, InboxMessage(now, now, source, sender.ifBlank { "Unknown sender" }, text, check.score, check.findings, if (trusted) "trusted" else null))
         prefs.edit().putString("messages", toJson(list.take(150))).apply()
@@ -92,7 +98,7 @@ object MessageInbox {
         val verdict = r.optString("verdict")
         val reason = r.optString("reason").trim().trimEnd('.')
         val raise = verdict == "scam" && check.score < AutomaticMessageMonitor.ALERT_THRESHOLD
-        val raised = MessageCheck(.75, check.findings + "AI review: $reason", check.vpas)
+        val raised = MessageCheck(.75, check.findings + "Thehro's AI: $reason", check.vpas)
         update(context, id) { if (raise) it.copy(ai = verdict, aiReason = reason, score = raised.score, findings = raised.findings) else it.copy(ai = verdict, aiReason = reason) }
         if (!raise) return
         AutomaticMessageSignalStore.save(context, source, raised)

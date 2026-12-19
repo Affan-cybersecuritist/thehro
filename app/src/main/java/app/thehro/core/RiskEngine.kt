@@ -71,8 +71,8 @@ object RiskEngine {
         if (phone.screenRecorded) add("screen", 30, "Your screen is being shared or recorded.")
         phone.remoteApp?.let { add("remote", 20, "$it can let another person see or control your screen.") }
         // Rule findings read as "shows: X"; the AI's finding is already a full sentence.
-        val rules = phone.messageFindings.filterNot { it.startsWith("AI review: ") }.take(2).joinToString("; ")
-        val ai = phone.messageFindings.firstOrNull { it.startsWith("AI review: ") }?.removePrefix("AI review: ")
+        val rules = phone.messageFindings.filterNot { it.startsWith("Thehro's AI: ") }.take(2).joinToString("; ")
+        val ai = phone.messageFindings.firstOrNull { it.startsWith("Thehro's AI: ") }?.removePrefix("Thehro's AI: ")
         fun messageReason(fallback: String) = when {
             rules.isNotBlank() -> "A message you got shows: $rules."
             ai != null -> "Thehro's AI checked a message you got: $ai."
