@@ -116,6 +116,7 @@ const STRINGS = {
     scanSub: 'Point the camera at the QR. Thehro looks at it before your UPI app opens.',
     startingCamera: 'Starting the camera',
     orSampleQr: 'Or try a sample QR',
+    qrPhoto: 'Choose a QR photo or screenshot',
     noCamera: 'No camera here. Use a sample QR below.',
     notUpiQr: 'That QR code is not a UPI payment code.',
     cameraBlocked: 'The camera is blocked or missing. Use a sample QR below.',

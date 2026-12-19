@@ -1800,8 +1800,8 @@ private fun WelcomeScreen(onDemo: () -> Unit, onReal: () -> Unit) {
     val pages = listOf(
         Page(Color(0xFFF2A900), Color(0xFF20180A), "⏸", "Scammers keep you on the call.\nThehro waits it out.", "Risky payments pause while the call is on, and stay paused for 30 minutes after you hang up. If they call back, the clock restarts."),
         Page(Color(0xFF1B2A4A), Color.White, "📞💬", "Calls, messages and QR codes,\nchecked together.", "A fake \"RBI officer\" message during a call, then a new UPI ID to pay? Thehro connects the dots that a scammer hopes you won't."),
-        Page(Color(0xFFE1F1E8), Color(0xFF12402B), "🤝", "Your people, one tap away.", "Pick someone you trust. When pressure hits, Thehro puts them on speed dial and shows you the truth about the trick being used."),
-        Page(Color.White, Color(0xFF1B2A4A), "🔒", "Private by design.", "Everything is checked on your phone. Thehro never hears your calls and never touches your UPI PIN or money.")
+        Page(Color(0xFFE1F1E8), Color(0xFF12402B), "🤝", "Someone you trust has to agree.", "If Thehro stops a risky payment, your trusted person gets the details. Only their phone can give the code that lets it through, so a scammer on the line can't rush you."),
+        Page(Color.White, Color(0xFF1B2A4A), "🔒", "Private by design.", "Checks run on your phone first. Only messages that need a second look go to AI, with numbers hidden. Thehro never hears your calls and never touches your UPI PIN or money.")
     )
     val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { pages.size + 1 })
     val scope = rememberCoroutineScope()

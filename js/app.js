@@ -315,6 +315,7 @@ const screens = {
       <div class="screen-head">${back()}<h1>${esc(t(l, 'scanTitle'))}</h1><p class="lede">${esc(t(l, 'scanSub'))}</p></div>
       <div class="scan-grid">
         <div class="viewfinder" id="viewfinder"><span class="scanline" aria-hidden="true"></span><span id="cam-msg">${esc(t(l, 'startingCamera'))}</span></div>
+        <label class="btn quiet">${esc(t(l, 'qrPhoto'))}<input type="file" accept="image/*" id="qr-file" hidden></label>
         <div>
           <h2>${esc(t(l, 'orSampleQr'))}</h2>
           <div class="samples">${SAMPLES.map((s, i) => `
@@ -1132,4 +1133,18 @@ function boot() {
 
 boot();
 // A second help or pairing link opened in the same tab changes only the #part; load it properly.
+// A QR forwarded as a photo or screenshot: decode it the same way as a camera frame.
+globalThis.document?.addEventListener('change', async (e) => {
+  if (e.target.id !== 'qr-file' || !e.target.files[0]) return;
+  const msg = $('#cam-msg');
+  try {
+    const bmp = await createImageBitmap(e.target.files[0]);
+    const canvas = document.createElement('canvas');
+    canvas.width = bmp.width; canvas.height = bmp.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(bmp, 0, 0);
+    const p = parseUpi(window.jsQR(ctx.getImageData(0, 0, bmp.width, bmp.height).data, bmp.width, bmp.height)?.data || '');
+    if (p) { stopCamera(); startPayment(p, true); } else if (msg) msg.textContent = t(lang(), 'notUpiQr');
+  } catch { if (msg) msg.textContent = t(lang(), 'notUpiQr'); }
+});
 globalThis.addEventListener?.('hashchange', () => { if (/^#(help=|pair=|alerts$|demo$)/.test(location.hash)) location.reload(); });
