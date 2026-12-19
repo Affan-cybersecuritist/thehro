@@ -439,6 +439,8 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         }
     }
     var hold by remember { mutableStateOf(stored?.state) }
+    // The user can step away from a held payment to use the rest of Thehro; the hold keeps running.
+    var holdHidden by remember { mutableStateOf(false) }
     var holdCoolingMinutes by remember { mutableStateOf(stored?.coolingMinutes ?: 30) }
     var heldAssessment by remember { mutableStateOf(stored?.assessment) }
     var requestId by remember { mutableStateOf(stored?.requestId ?: "") }
@@ -541,6 +543,11 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         messageVpas = (riskMessageSignal?.vpas.orEmpty() + (if (messageChecked) messageCheck.vpas else emptyList())).toSet(), qrFromImage = qrFromImage), paymentHistory)
 
     fun startDemo() {
+        // The demo replaces the on-screen payment and pauses message checks: never while a real payment is held.
+        if (!demoMode && (hold is HoldState.OnCall || hold is HoldState.Cooling || hold is HoldState.Releasable)) {
+            Toast.makeText(context, "Finish or cancel the payment on hold first, then try the demo.", Toast.LENGTH_LONG).show()
+            return
+        }
         demoMode = true
         context.getSharedPreferences("thehro_mode", Context.MODE_PRIVATE).edit().putBoolean("demo_active", true).apply()
         payment = Payment("sample.refund@upi", "Sample refund desk", 4_999.0)
@@ -680,6 +687,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     }
 
     fun beginHold() {
+        holdHidden = false
         val newSecret = secret ?: pairingSecret ?: ReleaseCode.randomSecret()
         val newRequest = requestId.ifBlank { java.util.UUID.randomUUID().toString().take(12) }
         holdCoolingMinutes = assessment.holdMinutes.coerceIn(1, 60)
@@ -688,6 +696,8 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         secret = newSecret; requestId = newRequest; hold = initialHold; heldAssessment = assessment
         if (!demoMode) {
             store.saveHold(payment, newRequest, newSecret, initialHold, holdCoolingMinutes, heldAssessment)
+            app.thehro.data.ActivityLog.add(context, "payment", true, "Held Rs ${"%.2f".format(Locale.US, payment.amount)} to ${payment.name.ifBlank { payment.vpa }}",
+                assessment.reasons.maxByOrNull { it.points }?.text.orEmpty())
             scope.launch { app.thehro.data.CommunityReports.alertTrusted(context, "hold", "Payment stopped: Rs ${"%.2f".format(Locale.US, payment.amount)} to ${payment.name}",
                 "${payment.vpa}\n" + assessment.reasons.sortedByDescending { it.points }.take(2).joinToString("\n") { it.text }) }
             if (riskMessageSignal != null) {
@@ -749,6 +759,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         val pairedHold = pairingSecret != null && secret != null && pairingSecret.contentEquals(secret)
         if (pairedHold && enteredCode != ReleaseCode.generate(secret!!, requestId, payment)) return
         if (!openUpiApp()) return
+        app.thehro.data.ActivityLog.add(context, "payment", false, "Payment to ${payment.name.ifBlank { payment.vpa }} continued", if (pairedHold) "Your trusted person gave the code" else "After the wait")
         hold = HoldState.Released
         holdTimingPrefs.edit().remove("started_at").apply()
         store.clearHold()
@@ -758,7 +769,10 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     fun cancelHold() {
         hold = HoldState.Cancelled
         holdTimingPrefs.edit().remove("started_at").apply()
-        if (!demoMode) store.clearHold()
+        if (!demoMode) {
+            store.clearHold()
+            app.thehro.data.ActivityLog.add(context, "payment", false, "Cancelled the payment to ${payment.name.ifBlank { payment.vpa }}", "Good call. Nothing was paid.")
+        }
         heldAssessment = null
     }
 
@@ -793,7 +807,8 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         }
     }
 
-    if (hold is HoldState.OnCall || hold is HoldState.Cooling || hold is HoldState.Releasable) {
+    val holdActive = hold is HoldState.OnCall || hold is HoldState.Cooling || hold is HoldState.Releasable
+    if (holdActive && !holdHidden) {
         HoldInterventionScreen(
             trustedName = if (demoMode) "Priya" else trustedName,
             trustedPhone = if (demoMode) "" else trustedPhone,
@@ -818,7 +833,8 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
                 demoCall = CallSignal(CallSignal.Kind.NONE)
                 hold = HoldState.Releasable
             },
-            speak = { speak(humanWarning(payment, heldAssessment ?: assessment)) }
+            speak = { speak(humanWarning(payment, heldAssessment ?: assessment)) },
+            onLeave = { holdHidden = true }
         )
         return
     }
@@ -845,7 +861,11 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         hold = hold,
         onStartDemo = ::startDemo,
         onExitDemo = ::exitDemo,
+        heldNote = if (holdActive && !demoMode) "Rs ${"%.2f".format(Locale.US, payment.amount)} to ${payment.name} is on hold" else null,
+        onOpenHold = { holdHidden = false },
         onScreenChange = { destination ->
+            // Starting another payment while one is held would replace it: show the held one instead.
+            if (holdActive && destination in setOf("scan", "upi", "review")) { holdHidden = false; return@FinalistHomeScreen }
             if (destination == "message") messageReturnScreen = if (productScreen == "review") "review" else "scan"
             productScreen = destination
         },
@@ -973,6 +993,8 @@ private fun FinalistHomeScreen(
     screen: String,
     demoMode: Boolean,
     hold: HoldState?,
+    heldNote: String? = null,
+    onOpenHold: () -> Unit = {},
     onStartDemo: () -> Unit,
     onExitDemo: () -> Unit,
     onScreenChange: (String) -> Unit,
@@ -1081,6 +1103,9 @@ private fun FinalistHomeScreen(
                 Button(onClick = { onScreenChange("home") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)) { Text("Back to Home") }
             }
             "home" -> {
+                if (heldNote != null) Card(onClick = onOpenHold, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE8A3))) {
+                    Column(Modifier.padding(16.dp)) { Text(heldNote, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text("Tap to see the wait and ask your trusted person.") }
+                }
                 val ctx = LocalContext.current
                 val namePrefs = remember { ctx.getSharedPreferences("thehro_intro", Context.MODE_PRIVATE) }
                 var userName by remember { mutableStateOf(namePrefs.getString("user_name", "").orEmpty()) }
@@ -1114,7 +1139,7 @@ private fun FinalistHomeScreen(
                         allOn -> "Every SMS, WhatsApp message and call on this phone is being checked."
                         else -> "Turn on the missing checks below so Thehro can see scams coming."
                     },
-                    stats = listOf("${today.count { it.kind != "call" }}" to "messages", "${today.count { it.kind == "call" }}" to "calls", "${today.count { it.warning }}" to "warnings")
+                    stats = listOf("${today.count { it.kind == "sms" || it.kind == "whatsapp" }}" to "messages", "${today.count { it.kind == "call" }}" to "calls", "${today.count { it.warning }}" to "warnings")
                 ) {
                     MonitorRow("Calls", when { callActive -> "Live now"; callRinging -> "Ringing"; callScreeningEnabled -> "Watching"; else -> "Off" }, callScreeningEnabled || demoMode, if (demoMode) null else onRequestRole)
                     var listenerLive by remember { mutableStateOf(app.thehro.messages.ThehroMessageListenerService.connected) }
@@ -1191,11 +1216,11 @@ private fun FinalistHomeScreen(
                 }
                 var aiOn by remember { mutableStateOf(app.thehro.data.MessageInbox.aiEnabled(ctx)) }
                 SettingsSection("AI check") {
-                    SettingsRow("AI reads every new message", if (aiOn) "On" else "Off") { aiOn = !aiOn; app.thehro.data.MessageInbox.setAiEnabled(ctx, aiOn) }
+                    SettingsRow("AI checks messages that need it", if (aiOn) "On" else "Off") { aiOn = !aiOn; app.thehro.data.MessageInbox.setAiEnabled(ctx, aiOn) }
                     app.thehro.data.CommunityReports.aiStatus(ctx)?.takeIf { aiOn }?.let { status ->
                         Text("Status: $status", style = MaterialTheme.typography.bodySmall, color = Color(0xFF384660), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                     }
-                    Text("Gemini (Groq as backup) reads new messages with numbers like OTPs and account numbers masked. It can only add a warning, never remove one. Each phone gets up to 100 AI checks a day.",
+                    Text("Gemini (Groq as backup) reads new messages with numbers like OTPs and account numbers masked. Everyday chats from your saved contacts are skipped unless they mention money, links or OTPs. It can only add a warning, never remove one. Each phone gets up to 100 AI checks a day.",
                         style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
                 val trustedSenders = remember { mutableStateOf(app.thehro.data.MessageInbox.trustedSenders(ctx)) }
@@ -1214,10 +1239,11 @@ private fun FinalistHomeScreen(
                 }
                 SettingsSection("Privacy & security") {
                     listOf(
-                        "Messages and calls are checked on this phone. Nothing is uploaded.",
+                        "Messages and calls are checked on this phone first. Ordinary messages never leave it.",
                         "Messages stay on this phone for 7 days. If AI check is on, new message text (numbers masked) is sent to Gemini or Groq to judge.",
                         "Payment screens are hidden from screenshots and screen-sharing apps like AnyDesk.",
                         "The trusted-person secret is encrypted with Android's hardware keystore.",
+                        "Scam alerts and held payments go to your trusted person locked, so only their paired phone can read them.",
                         "Thehro never sees your UPI PIN and never holds your money."
                     ).forEach { Text("✓  $it", style = MaterialTheme.typography.bodyMedium, color = ink) }
                     SettingsRow("Forget payees Thehro has seen", "") { onForgetPayees() }
@@ -1436,7 +1462,7 @@ private fun FinalistHomeScreen(
                             Button(onClick = onSelectTrusted, modifier = Modifier.fillMaxWidth()) { Text(if (trustedName.isBlank()) "Choose from contacts" else "Change trusted person") }
                             if (trustedPhone.isNotBlank()) {
                                 OutlinedButton(onClick = onPairTrusted, modifier = Modifier.fillMaxWidth()) { Text(if (trustedPaired) "Send the setup link again" else "Send ${trustedName.substringBefore(' ')} the setup link") }
-                                Text(if (trustedPaired) "Set up: once they opened the link, only their phone can approve your held payments." else "Not set up yet. Until they open the link, you can release a held payment yourself after the wait.",
+                                Text(if (trustedPaired) "Link sent. Once they open it, only their phone can approve your held payments, and that page shows them your scam alerts." else "Not set up yet. Until they open the link, you can release a held payment yourself after the wait.",
                                     style = MaterialTheme.typography.bodySmall, color = if (trustedPaired) Color(0xFF1E7A4F) else Color(0xFF8A5A00))
                             }
                         }
@@ -1445,7 +1471,7 @@ private fun FinalistHomeScreen(
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3E9F2)), shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text("What happens next", style = MaterialTheme.typography.titleMedium, color = Color(0xFF1B2A4A))
-                        Text("1. Send the setup link once. Your trusted person opens it on their phone; no app needed.\n2. If Thehro stops a risky payment, call them and tap \"Send the details\".\n3. If they agree, their phone shows a 6-digit code. You type it in to continue.\nYour phone never shows the code, so nobody on a call can rush you past this step.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF53627C))
+                        Text("1. Send the setup link once. Your trusted person opens it on their phone; no app needed.\n2. If Thehro stops a risky payment, call them and tap \"Send the details\".\n3. If they agree, their phone shows a 6-digit code. You type it in to continue.\nThat page also shows them when Thehro flags a scam message or stops a payment, without the rest of your messages.\nYour phone never shows the code, so nobody on a call can rush you past this step.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF53627C))
                     }
                 }
             }
@@ -1546,7 +1572,7 @@ private fun InboxMessageCard(m: app.thehro.data.InboxMessage, expanded: Boolean,
             if (m.ai != null) Text("AI: ${when (m.ai) { "scam" -> "looks like a scam"; "suspicious" -> "be careful"; else -> "looks safe" }}. ${m.aiReason.orEmpty()}",
                 style = MaterialTheme.typography.bodySmall, color = if (m.ai == "safe") Color(0xFF1E7A4F) else Color(0xFFB42318), maxLines = if (expanded) 8 else 2, overflow = TextOverflow.Ellipsis)
             if (!expanded) return@Column
-            if (m.findings.isNotEmpty()) m.findings.forEach { Text("⚠  $it", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8A5A00)) }
+            m.findings.filterNot { it.startsWith("AI review: ") }.forEach { Text("⚠  $it", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8A5A00)) }
             var aiAnswer by remember(m.id) { mutableStateOf<String?>(null) }
             if (m.ai != null) Unit else if (aiAnswer == null) {
                 TextButton(onClick = {
@@ -1706,7 +1732,7 @@ private fun ActivityCard(events: List<app.thehro.data.ActivityEvent>, demoMode: 
             else events.forEach { e ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(38.dp).background(if (e.warning) Color(0xFFFFE4E0) else Color(0xFFE6F4EC), CircleShape), contentAlignment = Alignment.Center) {
-                        Text(when (e.kind) { "call" -> "☎"; "whatsapp" -> "W"; else -> "✉" }, color = if (e.warning) Color(0xFFB42318) else Color(0xFF1E7A4F), fontWeight = FontWeight.Bold)
+                        Text(when (e.kind) { "call" -> "☎"; "whatsapp" -> "W"; "payment" -> "₹"; else -> "✉" }, color = if (e.warning) Color(0xFFB42318) else Color(0xFF1E7A4F), fontWeight = FontWeight.Bold)
                     }
                     Column(Modifier.weight(1f)) {
                         Text(e.title, style = MaterialTheme.typography.bodyLarge, color = if (e.warning) Color(0xFFB42318) else Color(0xFF14213D), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1918,12 +1944,14 @@ private fun HoldInterventionScreen(
     onRelease: () -> Unit,
     onCancel: () -> Unit,
     onSkipDemoWait: () -> Unit,
-    speak: () -> Unit
+    speak: () -> Unit,
+    onLeave: () -> Unit = {}
 ) {
     val amber = Color(0xFFF2A900)
     val ink = Color(0xFF20180A)
     val remainingMinutes = (remainingMs.coerceAtLeast(0) / 60_000).toInt()
     val remainingSeconds = ((remainingMs.coerceAtLeast(0) / 1_000) % 60).toInt()
+    androidx.activity.compose.BackHandler(enabled = !demoMode, onBack = onLeave)
     Surface(color = amber, modifier = Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 20.dp),
@@ -2031,6 +2059,7 @@ private fun HoldInterventionScreen(
                 Button(onClick = onCancel, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Color.White)) { Text("Cancel payment") }
                 OutlinedButton(onClick = onAskTrusted, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = ink)) { Text(if (demoMode) "Show Priya's local demo code" else "Ask someone I trust") }
             }
+            if (!demoMode) TextButton(onClick = onLeave, modifier = Modifier.fillMaxWidth()) { Text("Use Thehro while you wait. The payment stays on hold.", color = ink) }
         }
     }
 }

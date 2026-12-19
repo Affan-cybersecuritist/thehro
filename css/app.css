@@ -468,3 +468,6 @@ h2 { font-size: 20px; line-height: 1.25; font-weight: 600; }
 .rec-check { margin: 8px 0 14px; padding: 10px 14px; border-radius: 12px; font-weight: 600; }
 .rec-check.good { background: #e2f2e8; color: #1e7a4f; }
 .rec-check.bad { background: #f8e1df; color: #a8261d; }
+
+/* A trusted person's real pages: no demo navigation or demo panel. */
+body.trusted .app-nav, body.trusted #situation-toggle, body.trusted #situation { display: none; }

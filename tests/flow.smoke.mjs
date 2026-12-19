@@ -34,7 +34,7 @@ click('[data-action="scan"]'); click('[data-action="sample"][data-i="1"]');
 click('[data-action="intent"][data-intent="pay"]'); submit('#amount-form');
 expect($('.screen.hold') && /DEMO · SIMULATED/.test(text()), 'sample payment uses the same hold screen and is clearly simulated');
 click('[data-action="ask-helper"]');
-expect(/DEMO · SIMULATED/.test(text()) && /not remote approval/.test(text()), 'Ask Priya in demo stays local to the browser');
+expect(/DEMO · SIMULATED/.test(text()) && /simulated in this browser/.test(text()), 'Ask Priya in demo stays local to the browser');
 $('#spoke').click(); $('#show-code').click();
 await sleep(200);
 const demoCode = $('#code-slot .release-code').textContent.replace(/\s/g, '');
@@ -108,10 +108,10 @@ $('#vpa').value = 'selvam.plumber@oksbi'; submit('#manual-form');
 $('#amt').value = '800'; submit('#amount-form');
 expect($('.screen.hold') && /on a call while paying someone with warning signs/.test(text()), 'new payee plus active call enters hold with an explicit context reason');
 
-// 6. Tamper-proof record has the holds, releases and cancels, and checks out
+// 6. Payment history has the holds, releases and cancels, and checks out
 click('[data-nav="home"]');
 click('[data-action="record"]');
-expect(/Tamper-proof record/.test(text()) && $('.rec-list'), 'record screen lists events');
+expect(/Payment history/.test(text()) && $('.rec-list'), 'record screen lists events');
 click('[data-action="verify-record"]'); await sleep(200);
 expect(/entries match/.test(text()), 'record checks out');
 click('[data-action="tamper-record"]'); await sleep(200);

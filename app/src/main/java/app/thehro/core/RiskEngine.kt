@@ -70,16 +70,17 @@ object RiskEngine {
         if (phone.qrFromImage && !known) add("qr-image", 5, "This QR came from a saved image or screenshot, often forwarded by someone else.")
         if (phone.screenRecorded) add("screen", 30, "Your screen is being shared or recorded.")
         phone.remoteApp?.let { add("remote", 20, "$it can let another person see or control your screen.") }
-        if (phone.messageScore >= .8) {
-            val evidence = phone.messageFindings.take(2).joinToString("; ")
-            add("scam-words", 25, if (evidence.isBlank()) "A message you got looks like a scam." else "A message you got shows: $evidence.")
-        } else if (phone.messageScore >= .65) {
-            val evidence = phone.messageFindings.take(2).joinToString("; ")
-            add("odd-words", 10, if (evidence.isBlank()) "A message you got has something worth a second look." else "A message you got shows: $evidence.")
-        } else if (phone.messageScore >= .3) {
-            val evidence = phone.messageFindings.take(2).joinToString("; ")
-            add("message-caution", 5, if (evidence.isBlank()) "A message you got has something worth a second look." else "A message you got shows: $evidence.")
+        // Rule findings read as "shows: X"; the AI's finding is already a full sentence.
+        val rules = phone.messageFindings.filterNot { it.startsWith("AI review: ") }.take(2).joinToString("; ")
+        val ai = phone.messageFindings.firstOrNull { it.startsWith("AI review: ") }?.removePrefix("AI review: ")
+        fun messageReason(fallback: String) = when {
+            rules.isNotBlank() -> "A message you got shows: $rules."
+            ai != null -> "Thehro's AI checked a message you got: $ai."
+            else -> fallback
         }
+        if (phone.messageScore >= .8) add("scam-words", 25, messageReason("A message you got looks like a scam."))
+        else if (phone.messageScore >= .65) add("odd-words", 10, messageReason("A message you got has something worth a second look."))
+        else if (phone.messageScore >= .3) add("message-caution", 5, messageReason("A message you got has something worth a second look."))
         if ("asks-pay" in answers) add("caller-asks-pay", 25, "You said the caller is asking you to make this payment.")
         if ("authority" in answers) add("caller-authority", 25, "You said the caller claims to be police, a bank, RBI or another authority.")
         if ("stay-on" in answers) add("caller-stay-on", 20, "You said the caller told you not to hang up or tell anyone.")

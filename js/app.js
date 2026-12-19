@@ -565,6 +565,7 @@ function clockWhat(st) {
 
 async function renderHelper(req, secret, elderName, demo) {
   activeHelper = { req, secret, elderName, demo };
+  if (!demo) document.body.classList.add('trusted');
   const phone = $('#phone');
   const l = lang();
   phone.lang = LANGS[l].tag;
@@ -576,8 +577,8 @@ async function renderHelper(req, secret, elderName, demo) {
   const callKind = req.callKind === 'internet' ? t(l, 'callKindInternet') : t(l, 'callKindUnknown');
   const whose = demo ? state.helper.name : t(l, 'helperYour');
   const pairedText = ok ? t(l, 'helperPairedSuffix', esc(elderName)) : t(l, 'helperNotPairedSuffix');
-  phone.innerHTML = `${state.mode === 'demo' ? '<div class="mode-banner simulated"><b>DEMO · SIMULATED</b><span>Priya is a same-browser demonstration; this is not remote approval.</span></div>' : ''}<section class="screen helper">
-    <div class="helper-banner">${demo ? `<button class="back" data-action="open-hold">${icons.chevron}${esc(t(l, 'helperBack', elderName))}</button>` : ''}<span>${esc(t(l, 'helperViewing', whose, pairedText))}</span></div>
+  phone.innerHTML = `${state.mode === 'demo' ? '<div class="mode-banner simulated"><b>DEMO · SIMULATED</b><span>Here Priya is simulated in this browser. In the Android app, your trusted person uses their own phone.</span></div>' : ''}<section class="screen helper">
+    <div class="helper-banner">${demo ? `<button class="back" data-action="open-hold">${icons.chevron}${esc(t(l, 'helperBack', elderName))}</button>` : ''}<span>${esc(!demo && ok ? t(l, 'helperTrusted', elderName) : t(l, 'helperViewing', whose, pairedText))}</span></div>
     <div class="helper-grid">
       <div class="card">
         <span class="sheet-icon warn">${icons.pause}</span>
@@ -639,6 +640,7 @@ async function loadAlerts(secretText) {
 }
 
 async function renderAlerts(paired) {
+  document.body.classList.add('trusted');
   updateChrome('pair');
   $('#situation').hidden = true;
   const who = esc(paired.elder || 'your family member');
@@ -1093,6 +1095,7 @@ function boot() {
       const l = lang();
       localStorage.setItem(HELPER_STORE, JSON.stringify({ secret: p.s, elder: p.n }));
       updateChrome('pair');
+      document.body.classList.add('trusted');
       $('#phone').innerHTML = `<section class="screen done"><div class="mark">${icons.tick}</div><h1>${esc(t(l, 'pairedTitle', p.n))}</h1><p class="lede">${esc(t(l, 'pairedLede', p.n))}</p><p class="lede">Bookmark this page: it also shows ${esc(p.n)}'s scam alerts.</p><a class="btn primary" href="#alerts">See ${esc(p.n)}'s alerts</a></section>`;
       history.replaceState(null, '', baseUrl());
       $('#situation').hidden = true;
