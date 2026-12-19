@@ -176,23 +176,6 @@ function riskMeter(score, level) {
   </div>`;
 }
 
-const CAPTIONS = {
-  home: "Kamala's home screen. The card at the top shows what Thehro can see right now, such as whether a suspicious call is on. Pick a story below, then pay from the app.",
-  scan: 'Scanning a QR. Pick one of the sample codes, or allow the camera and scan a real UPI QR.',
-  intent: 'A QR from someone Kamala has never paid. Thehro asks one question, because "scan to receive money" is a common trick.',
-  manual: 'Paying a UPI ID typed in by hand.',
-  amount: 'Kamala types the amount. Thehro checks the phone only when she taps "Check and pay".',
-  check: 'Some risk, not enough to hold. Thehro explains why and makes "Pay anyway" wait five seconds.',
-  'hold:waiting-call': 'The payment is held because the call is still on, and the clock does not start until it ends. To see it start, pick "No call (hang up)" below.',
-  'hold:countdown': 'The call has ended, so the cooling-off clock is running. If the caller rings back, it starts again. Try "WhatsApp call" below.',
-  'hold:ready': 'The wait is over. Kamala can still cancel, or pay through her own UPI app.',
-  block: 'A QR code that would take money from Kamala, when she said she is receiving. Thehro blocks it.',
-  pay: "Thehro hands the payment to Kamala's own UPI app. It never touches the money itself.",
-  paid: 'Back from the UPI app, Thehro asks whether the payment went through, so it learns who Kamala pays.',
-  cancelled: 'Cancelled. Nothing was paid. Thehro shows the cyber crime helpline, 1930, in case money already went.',
-  pair: "Pairing Priya's phone, so she can make release codes for Kamala's held payments.",
-  helper: "Priya's phone. She sees the held payment and can make a 6-digit release code that only works for this payment.",
-};
 const NAV = { home: 'home', scan: 'scan', intent: 'scan', manual: 'scan', amount: 'scan', check: 'scan', record: 'record', settings: 'settings', pair: 'settings', helper: 'settings', link: 'settings' };
 const APK = 'https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk';
 let resetArmed = false;
@@ -231,10 +214,8 @@ function activityCard(events, seeAll, title, empty) {
 function setCaption(key) {
   const el = $('#caption');
   if (!el) return;
-  if (state.mode === 'demo' && key === 'home') { el.textContent = 'This is a simulated story. Pick a sample payment to see the same review and hold flow; Demo never opens UPI.'; return; }
-  if (state.mode === 'demo' && key === 'pay') { el.textContent = 'Demo complete. In real use Thehro would now hand the payment to your own UPI app; here nothing opens and no money moves.'; return; }
-  if (state.mode === 'demo' && key === 'helper') { el.textContent = "Priya's helper screen is simulated in this browser. No message is sent to another phone."; return; }
-  el.textContent = CAPTIONS[key] || CAPTIONS[key.split(':')[0]] || '';
+  const c = t(lang(), 'captions');
+  el.textContent = (state.mode === 'demo' && c[`demo:${key}`]) || c[key] || c[key.split(':')[0]] || '';
 }
 
 // Top bar title, language buttons, sidebar/bottom-nav labels, and active menu follow the screen and language.
@@ -244,7 +225,8 @@ function updateChrome(screen) {
   if (titleEl) titleEl.textContent = screenTitle(l, screen, state.helper.name);
   const tools = $('#appbar-tools');
   if (tools) tools.innerHTML = langSwitch();
-  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(l, el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n]').forEach((el) => { const [k, sub] = el.dataset.i18n.split('.'); const v = t(l, k); el.textContent = sub ? v[sub] : v; });
+  document.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = t(l, el.dataset.i18nPh); });
   document.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('active', b.dataset.nav === NAV[screen]));
   const app = $('#app');
   if (app) app.dataset.screen = screen;
@@ -535,7 +517,7 @@ const screens = {
         <div class="hold-hero">
           <div class="hold-top">${back('home', t(l, 'home'))}<span class="hold-badge"><i></i>${esc(badge)}</span></div>
           <p class="hold-title" lang="${LANGS[l].tag}">${esc(title)}</p>
-          <p class="hold-sub">${state.mode === 'demo' ? 'Sample payment only. No money moves in Demo mode.' : ready ? esc(t(l, 'holdReadySub')) : esc(t(l, 'holdSub', showINR(hd.amount), hd.name))}</p>
+          <p class="hold-sub">${state.mode === 'demo' ? esc(t(l, 'demoHoldSub')) : ready ? esc(t(l, 'holdReadySub')) : esc(t(l, 'holdSub', showINR(hd.amount), hd.name))}</p>
           <div class="timer" aria-live="off">
             <svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-track" cx="60" cy="60" r="52"/><circle class="ring-bar" id="ring-bar" cx="60" cy="60" r="52" style="stroke-dashoffset:${ringOffset(st)}"/></svg>
             <div class="timer-inner"><span class="digits" id="clock-digits">${clockDigits(st)}</span><span class="timer-unit">${esc(st.phase === 'waiting-call' ? t(l, 'timerUnitCall') : ready ? t(l, 'timerUnitDone') : t(l, 'timerUnitLeft'))}</span></div>
@@ -711,7 +693,7 @@ async function renderHelper(req, secret, elderName, demo) {
   const callKind = req.callKind === 'internet' ? t(l, 'callKindInternet') : t(l, 'callKindUnknown');
   const whose = demo ? state.helper.name : t(l, 'helperYour');
   const pairedText = ok ? t(l, 'helperPairedSuffix', esc(elderName)) : t(l, 'helperNotPairedSuffix');
-  phone.innerHTML = `${state.mode === 'demo' ? '<div class="mode-banner simulated"><b>DEMO · SIMULATED</b><span>Here Priya is simulated in this browser. In the Android app, your trusted person uses their own phone.</span></div>' : ''}<section class="screen helper">
+  phone.innerHTML = `${state.mode === 'demo' ? '<div class="mode-banner simulated"><b>DEMO · SIMULATED</b><span>' + esc(t(l, 'demoHelperBanner')) + '</span></div>' : ''}<section class="screen helper">
     <div class="helper-banner">${demo ? `<button class="back" data-action="open-hold">${icons.chevron}${esc(t(l, 'helperBack', elderName))}</button>` : ''}<span>${esc(!demo && ok ? t(l, 'helperTrusted', elderName) : t(l, 'helperViewing', whose, pairedText))}</span></div>
     <div class="helper-grid">
       <div class="card">
@@ -927,7 +909,7 @@ function render() {
   const phone = $('#phone');
   phone.lang = LANGS[lang()].tag;
   const modeBanner = state.mode === 'demo'
-    ? `<div class="mode-banner simulated"><b>DEMO · SIMULATED</b><span>No UPI app opens; demo events stay out of saved history.</span><button type="button" data-action="exit-demo">Exit</button></div>`
+    ? `<div class="mode-banner simulated"><b>DEMO · SIMULATED</b><span>${esc(t(lang(), 'demoBanner'))}</span><button type="button" data-action="exit-demo">${esc(t(lang(), 'demoExit'))}</button></div>`
     : state.mode === 'browser' && link
       ? `<div class="mode-banner linked"><b>${esc(t(lang(), 'linkedLabel'))}</b><span>${esc(t(lang(), 'linkedBanner', link.device || t(lang(), 'setPhone')))}</span></div>`
     : state.mode === 'browser'
@@ -1079,6 +1061,7 @@ document.addEventListener('click', (e) => {
         renderHelper(activeHelper.req, activeHelper.secret, activeHelper.elderName, activeHelper.demo);
       } else {
         render();
+        syncPanel();
         if (state.screen === 'hold') sayHold(false);
       }
       return;
@@ -1226,10 +1209,8 @@ function syncPanel() {
   $('#remote-app').checked = Boolean(ph.remoteApp);
   if ($('#message').value !== ph.message) $('#message').value = ph.message;
   const out = $('#model-out');
-  if (!ph.message.trim()) out.textContent = 'No message checked. Paste or share text to see local wording signals.';
-  else out.innerHTML = ph.messageTop.length
-    ? `Local demo model matched wording such as <b>${ph.messageTop.map(esc).join(', ')}</b>. The on-device model was trained on about 3,900 public and Indian example messages; it is a second opinion, not proof. Verify with the person or organization through a known channel.`
-    : `No familiar scam-script wording matched. That does not prove the sender, QR code, or payment is safe.`;
+  if (!ph.message.trim()) out.textContent = t(lang(), 'modelNone');
+  else out.innerHTML = ph.messageTop.length ? t(lang(), 'modelMatched', ph.messageTop.map(esc).join(', ')) : esc(t(lang(), 'modelNoMatch'));
   updateCallLabel();
   refreshWatch();
   save();
@@ -1237,8 +1218,8 @@ function syncPanel() {
 
 function updateCallLabel() {
   const ph = state.phone;
-  const names = { unknown: 'Unknown number', internet: 'WhatsApp call', contact: 'Saved contact' };
-  const label = ph.call.kind === 'none' ? 'Not on a call' : `${names[ph.call.kind]}, ${mmss(Date.now() - ph.call.startedAt)} so far`;
+  const names = t(lang(), 'demoCall');
+  const label = ph.call.kind === 'none' ? t(lang(), 'callNotOn') : t(lang(), 'callSoFar', names[ph.call.kind], mmss(Date.now() - ph.call.startedAt));
   $('#call-length').textContent = label;
   $('#situation-summary').textContent = ph.call.kind === 'none' ? t(lang(), 'demoNoCall') : `${t(lang(), 'demoCall')[ph.call.kind]} · ${mmss(Date.now() - ph.call.startedAt)}`;
 }
@@ -1263,7 +1244,7 @@ function wirePanel() {
     $('#situation-body').addEventListener('change', markManual, true);
     $('#situation-body').addEventListener('click', (e) => { if (e.target.closest('[data-preset],[data-call-shift]')) markManual(); }, true);
     const note = $('.situation-note');
-    if (note) note.textContent = 'In the app, Thehro reads the call and screen from this phone. Change anything here to try a made-up story instead.';
+    if (note) note.dataset.i18n = 'panelNoteNative';
   }
   document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => applyPreset(b.dataset.preset)));
   document.querySelectorAll('input[name="call"]').forEach((r) => r.addEventListener('change', () => setCall(r.value, 0)));
@@ -1319,9 +1300,13 @@ const TOURS = {
     { at: 'hold', call: 1, el: '.hold-side .card' },
     { at: 'hold', call: 1, panel: 1, el: '#call-kind label', tap: 900 },
     { at: 'hold', call: 0, el: '.timer' },
-    { at: 'hold', call: 0, el: '[data-action="helper-demo"]', tap: 400 },
-    { at: 'helper', call: 0, el: '#show-code', tap: 2600 },
-    { at: 'code', call: 0, el: '#code-form .btn', tap: 600 },
+    // The scammer rings back: the clock goes back to waiting. This is the part no warning screen does.
+    { at: 'hold', call: 0, panel: 1, el: '#call-kind label:nth-child(3)', tap: 900 },
+    { at: 'hold', call: 1, el: '.timer' },
+    { at: 'hold', call: 1, el: '[data-action="helper-demo"]', tap: 400 },
+    { at: 'helper', call: 1, el: '#show-code', tap: 2600 },
+    { at: 'code', call: 1, el: '#code-form .btn', tap: 600 },
+    { at: 'pay', novelty: 1 },
     { ...CHIPS, at: 'pay' },
   ],
   olx: [
@@ -1452,7 +1437,9 @@ function paintTour(scroll) {
   box.innerHTML = `<div class="tour-dim"></div><div class="tour-hole"></div>
     <div class="tour-tip" role="dialog" aria-label="${esc(t(l, 'pathDemo'))}">
       <div class="tour-dots" aria-hidden="true">${steps.map((_, i) => `<i class="${i === tour.i ? 'on' : i < tour.i ? 'done' : ''}"></i>`).join('')}</div>
-      <p class="tour-text" aria-live="polite">${esc(t(l, 'tourStories')[tour.story][tour.i])}</p>
+      ${step.novelty ? `<h2 class="tour-title">${esc(t(l, 'tourStories')[tour.story][tour.i])}</h2>
+      <ol class="tour-novel">${t(l, 'novelty').map((x, i) => `<li><span>${[icons.clock, icons.shield, icons.key][i]}</span><p>${esc(x)}</p></li>`).join('')}</ol>`
+      : `<p class="tour-text" aria-live="polite">${esc(t(l, 'tourStories')[tour.story][tour.i])}</p>`}
       ${step.tap ? `<p class="tour-tap">👆 ${esc(t(l, 'tourTap'))}</p>` : ''}
       <div class="tour-btns">
         ${last ? '' : `<button type="button" class="tour-skip" data-tour="skip">${esc(t(l, 'tourSkip'))}</button>`}
@@ -1473,7 +1460,7 @@ function placeTour(scroll) {
   const hole = box.querySelector('.tour-hole');
   const dim = box.querySelector('.tour-dim');
   const W = window.innerWidth, H = window.innerHeight;
-  const w = Math.min(380, W - 24);
+  const w = Math.min(step.novelty ? 520 : 380, W - 24);
   tip.style.width = `${w}px`;
   box.classList.toggle('centered', !el);
   if (!el) { dim.style.clipPath = ''; tip.style.left = `${(W - w) / 2}px`; tip.style.top = `${Math.max(12, (H - tip.offsetHeight) / 2)}px`; return; }
@@ -1484,11 +1471,19 @@ function placeTour(scroll) {
   Object.assign(hole.style, { left: `${x1}px`, top: `${y1}px`, width: `${x2 - x1}px`, height: `${y2 - y1}px` });
   dim.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${x1}px ${y1}px, ${x2}px ${y1}px, ${x2}px ${y2}px, ${x1}px ${y2}px, ${x1}px ${y1}px)`;
   const th = tip.offsetHeight;
+  const clamp = (v, lo, hi) => Math.min(Math.max(lo, v), hi);
   let top = r.bottom + 14;
+  let left = clamp(r.left + r.width / 2 - w / 2, 12, W - w - 12);
   if (top + th > H - 12) top = r.top - th - 14;
-  if (top < 12) top = H - th - 12; // no room above or below: dock it to the bottom edge
+  if (top < 12) {
+    // Too tall to go above or below: sit beside it if there is room, else dock to the bottom edge.
+    top = clamp(r.top, 12, H - th - 12);
+    if (r.left - w - 14 >= 12) left = r.left - w - 14;
+    else if (W - r.right - w - 14 >= 12) left = r.right + 14;
+    else top = H - th - 12;
+  }
   tip.style.top = `${top}px`;
-  tip.style.left = `${Math.min(Math.max(12, r.left + r.width / 2 - w / 2), W - w - 12)}px`;
+  tip.style.left = `${left}px`;
 }
 
 document.addEventListener('click', (e) => {
@@ -1503,6 +1498,12 @@ document.addEventListener('click', (e) => {
   setTimeout(() => { if (tour && tour.i === at) tourMove(1); }, step.tap);
 }, true);
 globalThis.addEventListener?.('resize', () => placeTour(false));
+document.addEventListener('keydown', (e) => {
+  if (!tour || typing(e.target)) return;
+  if (e.key === 'ArrowRight') tourMove(1);
+  else if (e.key === 'ArrowLeft') tourMove(-1);
+  else if (e.key === 'Escape') endTour();
+});
 
 /* ---------- Inside the Android app: the phone's real signals ---------- */
 

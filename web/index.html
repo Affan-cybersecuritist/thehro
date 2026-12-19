@@ -49,66 +49,66 @@
 
     <aside class="situation" id="situation" aria-label="Demo panel">
       <div class="situation-head">
-        <div><h2>Demo panel</h2><p class="situation-note">This browser demo cannot see your calls or screen; set simulated context here. Android can observe cellular call state with permission, but cannot hear or analyze the call.</p></div>
+        <div><h2 data-i18n="demoTab">Demo panel</h2><p class="situation-note" data-i18n="panelNote">This browser cannot see your calls or screen, so you set them here.</p></div>
         <button class="close" id="situation-close" aria-label="Close the demo panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div class="situation-body" id="situation-body">
-        <button class="btn quiet live-btn" id="live-signals" data-action="live-signals" hidden>Use this phone's real call and screen</button>
+        <button class="btn quiet live-btn" id="live-signals" data-action="live-signals" data-i18n="liveSignals" hidden>Use this phone's real call and screen</button>
         <div class="caption" aria-live="polite">
-          <h3>What you're seeing</h3>
+          <h3 data-i18n="panelSeeing">What you're seeing</h3>
           <p id="caption">Kamala's home screen.</p>
         </div>
 
         <fieldset>
-          <legend>Pick a story</legend>
+          <legend data-i18n="panelStories">Pick a story</legend>
           <div class="chips">
-            <button type="button" data-preset="arrest"><b>Digital arrest call</b><span>Fake police on WhatsApp</span></button>
-            <button type="button" data-preset="plumber"><b>Plumber on the phone</b><span>Unknown number, small amount</span></button>
-            <button type="button" data-preset="olx"><b>OLX buyer with a QR</b><span>"Scan to receive money"</span></button>
-            <button type="button" data-preset="quiet"><b>Quiet afternoon</b><span>No call, a normal day</span></button>
+            <button type="button" data-preset="arrest"><b data-i18n="storyArrest">Digital arrest call</b><span data-i18n="storyArrestSub">Fake police on WhatsApp</span></button>
+            <button type="button" data-preset="plumber"><b data-i18n="storyPlumber">Plumber on the phone</b><span data-i18n="storyPlumberSub">Unknown number, small amount</span></button>
+            <button type="button" data-preset="olx"><b data-i18n="storyOlx">OLX buyer with a QR</b><span data-i18n="storyOlxSub">"Scan to receive money"</span></button>
+            <button type="button" data-preset="quiet"><b data-i18n="storyQuiet">Quiet afternoon</b><span data-i18n="storyQuietSub">No call, a normal day</span></button>
           </div>
         </fieldset>
 
         <fieldset>
-          <legend>Call right now</legend>
+          <legend data-i18n="panelCall">Call right now</legend>
           <div class="seg" role="radiogroup" id="call-kind">
-            <label><input type="radio" name="call" value="none" checked> No call (hang up)</label>
-            <label><input type="radio" name="call" value="unknown"> Unknown number</label>
-            <label><input type="radio" name="call" value="internet"> WhatsApp call</label>
-            <label><input type="radio" name="call" value="contact"> Saved contact</label>
+            <label><input type="radio" name="call" value="none" checked> <span data-i18n="callNone">No call (hang up)</span></label>
+            <label><input type="radio" name="call" value="unknown"> <span data-i18n="demoCall.unknown">Unknown number</span></label>
+            <label><input type="radio" name="call" value="internet"> <span data-i18n="demoCall.internet">WhatsApp call</span></label>
+            <label><input type="radio" name="call" value="contact"> <span data-i18n="demoCall.contact">Saved contact</span></label>
           </div>
           <div class="call-length">
             <span id="call-length">Not on a call</span>
-            <button type="button" data-call-shift="-10">10 min less</button>
-            <button type="button" data-call-shift="10">10 min more</button>
+            <button type="button" data-call-shift="-10" data-i18n="callLess">10 min less</button>
+            <button type="button" data-call-shift="10" data-i18n="callMore">10 min more</button>
           </div>
         </fieldset>
 
         <fieldset>
-          <legend>Screen and apps</legend>
-          <label class="check"><input type="checkbox" id="screen-rec"> Screen is being shared or recorded</label>
-          <label class="check"><input type="checkbox" id="remote-app"> AnyDesk is installed</label>
+          <legend data-i18n="panelScreen">Screen and apps</legend>
+          <label class="check"><input type="checkbox" id="screen-rec"> <span data-i18n="screenRec">Screen is being shared or recorded</span></label>
+          <label class="check"><input type="checkbox" id="remote-app"> <span data-i18n="remoteAppLabel">AnyDesk is installed</span></label>
         </fieldset>
 
         <fieldset id="msg-box">
-          <legend>Message context (demo input)</legend>
-          <textarea id="message" rows="3" placeholder="Paste a message, for example one the caller sent on WhatsApp"></textarea>
-          <p class="model-out" id="model-out">No message checked. Paste or share text to see local wording signals.</p>
+          <legend data-i18n="panelMsg">Message context (demo input)</legend>
+          <textarea id="message" rows="3" data-i18n-ph="msgPlaceholder" placeholder="Paste a message, for example one the caller sent on WhatsApp"></textarea>
+          <p class="model-out" id="model-out"></p>
         </fieldset>
 
         <fieldset>
-          <legend>Demo speed</legend>
+          <legend data-i18n="panelSpeed">Demo speed</legend>
           <div class="seg" role="radiogroup" id="speed">
-            <label><input type="radio" name="speed" value="1"> Real time</label>
-            <label><input type="radio" name="speed" value="60" checked> 1 minute per second</label>
+            <label><input type="radio" name="speed" value="1"> <span data-i18n="speedReal">Real time</span></label>
+            <label><input type="radio" name="speed" value="60" checked> <span data-i18n="speedFast">1 minute per second</span></label>
           </div>
         </fieldset>
 
-        <button type="button" class="reset" id="reset">Start the demo again</button>
+        <button type="button" class="reset" id="reset" data-i18n="panelReset">Start the demo again</button>
 
         <div class="panel-apk">
-          <a class="get-apk" href="https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span><b>Get the Android beta</b><small>Installable test build · Android 10+</small></span></a>
-          <p class="apk-note">Thehro can use cellular call state and user-shared text as context. It does not record cellular calls, read WhatsApp automatically, or confirm that a UPI transfer completed. Phone testing is still required.</p>
+          <a class="get-apk" href="https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span><b data-i18n="panelApk">Get the Android beta</b><small data-i18n="panelApkSub">Installable test build · Android 10+</small></span></a>
+          <p class="apk-note" data-i18n="apkNote"></p>
         </div>
       </div>
     </aside>
