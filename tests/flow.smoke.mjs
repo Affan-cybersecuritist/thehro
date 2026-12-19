@@ -139,6 +139,20 @@ $('#vpa').value = 'selvam.plumber@oksbi'; submit('#manual-form');
 $('#amt').value = '800'; submit('#amount-form');
 expect($('.screen.hold') && /on a call while paying someone with warning signs/.test(text()), 'new payee plus active call enters hold with an explicit context reason');
 
+// 5c. The scammer hangs up first and the payment comes after: the call that just ended still counts
+click('[data-action="cancel"]');
+click('[data-preset="quiet"]');
+const ring = w.document.querySelector('input[name="call"][value="unknown"]');
+ring.checked = true; ring.dispatchEvent(new w.Event('change', { bubbles: true }));
+const hang = w.document.querySelector('input[name="call"][value="none"]');
+hang.checked = true; hang.dispatchEvent(new w.Event('change', { bubbles: true }));
+click('[data-nav="home"]');
+click('[data-action="manual"]');
+$('#vpa').value = 'sbi.kyc.refund@sbirefund'; submit('#manual-form');
+$('#amt').value = '2500'; submit('#amount-form');
+expect(/called you just now/.test(text()) && /looks made up to sound like a bank/.test(text()) && $('.screen.hold'),
+  'after hang-up, a new look-alike payee is still held because the call just ended');
+
 // 6. Payment history has the holds, releases and cancels, and checks out
 click('[data-nav="home"]');
 click('[data-action="record"]');

@@ -19,7 +19,7 @@
 ## Verified on this workstation
 
 ```text
-npm test                         13 passing
+node --test tests/*.test.mjs    19 passing (plus tests/flow.smoke.mjs click-through)
 ./gradlew testDebugUnitTest     passing
 ./gradlew assembleDebug         passing
 ```
@@ -28,7 +28,7 @@ The APK is produced at `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Still required before claiming a finished competition demo
 
-No Android device was connected during validation. On a real Android 12+ phone:
+Tested by the builder on one Honor phone (Android 13): SMS, WhatsApp messages and calls, phone calls with call-back reset, QR camera and gallery, computer sign-in and sign-out. To repeat on another Android 12+ phone:
 
 1. Enable Developer options and USB debugging.
 2. Connect the phone and verify `adb devices` shows it as `device`.
