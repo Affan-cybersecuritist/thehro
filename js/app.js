@@ -279,7 +279,7 @@ const screens = {
     const msg = recordCheck ? `<p class="rec-check ${recordCheck.ok ? 'good' : 'bad'}" role="status">${esc(msgText)}</p>` : '';
     return `<section class="screen home">
       <div class="hello"><h1>${esc(t(l, 'navActivity'))}</h1><p class="lede">${esc(t(l, 'activitySub'))}</p></div>
-      ${activityCard(log.slice().reverse(), false)}
+      <div class="home-grid even"><div class="col">${activityCard(log.slice().reverse(), false)}</div>
       <section class="panel">
         <div class="panel-title"><h2>${esc(t(l, 'recordTitle'))}</h2><span>${esc(t(l, 'recordLede'))}</span></div>
         ${log.length ? `<ol class="rec-list">${rows}</ol>` : `<p class="hint">${esc(t(l, 'recordEmpty'))}</p>`}
@@ -288,7 +288,7 @@ const screens = {
           <button class="btn quiet" data-action="verify-record"${log.length ? '' : ' disabled'}>${esc(t(l, 'recordCheckBtn'))}</button>
           <button class="btn quiet" data-action="tamper-record"${log.length ? '' : ' disabled'}>${esc(t(l, 'recordTamperBtn'))}</button>
         </div>
-      </section>
+      </section></div>
     </section>`;
   },
 
@@ -307,6 +307,7 @@ const screens = {
     return `<section class="screen home">
       ${pending}
       <div class="hello"><h1>${esc(t(l, 'namaste', state.user.name))}</h1></div>
+      <div class="home-grid"><div class="col">
       <div class="shield-card">
         ${watchCard()}
         <small>${esc(t(l, 'checkedToday'))}</small>
@@ -323,6 +324,7 @@ const screens = {
           <button class="sa" data-action="pair"><span>${esc(h.name[0])}</span>${esc(t(l, 'rowTrusted'))}</button>
         </div>
       </div>
+      </div><div class="col">
       ${activityCard(log.slice(0, 4), true)}
       <section class="panel">
         <div class="panel-title"><h2>${esc(t(l, 'peoplePaid'))}</h2><span>${esc(t(l, 'peoplePaidSub'))}</span></div>
@@ -338,6 +340,7 @@ const screens = {
           <li><span class="how-icon">${icons.key}</span><span>${esc(t(l, 'how3', h.name))}</span></li>
         </ul>
       </section>
+      </div></div>
     </section>`;
   },
 
@@ -349,6 +352,7 @@ const screens = {
       : `<${action ? `button data-action="${action}"` : 'div'} class="set-row"><span>${esc(label)}</span><b>${esc(value)}${action ? ' ›' : ''}</b></${action ? 'button' : 'div'}>`;
     return `<section class="screen home settings">
       <div class="hello"><h1>${esc(t(l, 'navSettings'))}</h1></div>
+      <div class="home-grid even"><div class="col">
       <h3 class="set-head">${esc(t(l, 'setYou'))}</h3>
       <div class="panel">
         <label class="field"><span>${esc(t(l, 'setName'))}</span><input id="set-name" maxlength="24" value="${esc(state.user.name === 'You' ? '' : state.user.name)}" placeholder="${esc(t(l, 'setName'))}"${demo ? ' disabled' : ''}></label>
@@ -361,6 +365,7 @@ const screens = {
         ${r(t(l, 'rowMessages'), demo ? t(l, 'rowSimulated') : t(l, 'setCallsVal'), null, demo ? null : APK)}
         ${r(t(l, 'setDemoPanel'), t(l, 'setOpen'), 'open-panel')}
       </div>
+      </div><div class="col">
       <h3 class="set-head">${esc(t(l, 'rowTrusted'))}</h3>
       <div class="panel">${r(state.helper.name, t(l, 'pairHelperPhone', state.helper.name), 'pair')}</div>
       <h3 class="set-head">${esc(t(l, 'setApp'))}</h3>
@@ -373,6 +378,7 @@ const screens = {
         <p>✓ ${esc(t(l, 'setPriv1'))}</p><p>✓ ${esc(t(l, 'setPriv2'))}</p><p>✓ ${esc(t(l, 'setPriv3'))}</p>
       </div>
       ${demo ? '' : `<button class="btn quiet danger" data-action="reset-all">${esc(t(l, resetArmed ? 'setResetAgain' : 'setReset'))}</button>`}
+      </div></div>
     </section>`;
   },
 
