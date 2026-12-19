@@ -100,7 +100,7 @@ object MessageInbox {
         val firstSeen = if (inBook) ContactBook.firstSeen(context, sender) else null
         val chosen = isTrusted(context, sender)
         val saved = ContactTrust.trusted(chosen, inBook, firstSeen, trustContacts(context), now)
-        val check = linkToCall(SenderCheck.apply(ruleCheck, SenderFacts(sender, saved, newContact = !chosen && inBook && ContactTrust.isNew(firstSeen, now)), text),
+        val check = linkToCall(SenderCheck.apply(ruleCheck, SenderFacts(sender, saved, newContact = !chosen && inBook && ContactTrust.isNew(firstSeen, now), inContacts = inBook), text),
             sender, text, app.thehro.telephony.CallGuard.recentCaller(context, now))
         if (System.currentTimeMillis() - now > KEEP_MS) return null
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -181,6 +181,29 @@ object MessageInbox {
     fun isTrusted(context: Context, sender: String) = senderKey(sender) in set(context, "trusted")
     fun setTrusted(context: Context, sender: String, trusted: Boolean) = update(context, "trusted", senderKey(sender), trusted)
     fun trustedSenders(context: Context): Set<String> = set(context, "trusted")
+
+    // One picked person is two keys (SMS shows the number, WhatsApp the saved name); the pair lets Settings show and remove them as one.
+    fun trustPerson(context: Context, number: String, name: String) {
+        listOf(number, name).filter { it.isNotBlank() }.forEach { setTrusted(context, it, true) }
+        if (number.isNotBlank() && name.isNotBlank()) update(context, "trusted_pairs", "${senderKey(name)}|${senderKey(number)}", true)
+    }
+
+    fun forgetPerson(context: Context, keys: List<String>) {
+        keys.forEach { setTrusted(context, it, false) }
+        set(context, "trusted_pairs").filter { it.split("|").any(keys::contains) }.forEach { update(context, "trusted_pairs", it, false) }
+    }
+
+    fun trustedPeople(context: Context) = groupTrusted(trustedSenders(context), set(context, "trusted_pairs"))
+
+    /** Each row is (label, keys): a paired name and number become one "Name · number" row. */
+    fun groupTrusted(keys: Set<String>, pairs: Set<String>): List<Pair<String, List<String>>> {
+        val rows = mutableListOf<Pair<String, List<String>>>(); val used = mutableSetOf<String>()
+        pairs.mapNotNull { it.split("|").takeIf { p -> p.size == 2 && p[0] in keys && p[1] in keys } }.sortedBy { it[0] }.forEach { (name, number) ->
+            if (name !in used && number !in used) { rows += "${name.lowercase().split(" ").joinToString(" ") { w -> w.replaceFirstChar(Char::uppercase) }} · $number" to listOf(name, number); used += name; used += number }
+        }
+        (keys - used).sorted().forEach { rows += it to listOf(it) }
+        return rows
+    }
     fun isBlocked(context: Context, number: String) = senderKey(number) in set(context, "blocked")
     fun setBlocked(context: Context, sender: String, blocked: Boolean) = update(context, "blocked", senderKey(sender), blocked)
 

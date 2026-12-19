@@ -58,4 +58,16 @@ class SenderCheckTest {
         assertEquals(0.0, r.score, 0.0)
         assertFalse(r.findings.warnings().isNotEmpty())
     }
+
+    @Test
+    fun aContactNotPickedIsCheckedNotAlertedForWordingAlone() {
+        val text = "Hi, we have received your enquiry for Free Vedantu's Grade 8 course, worth Rs 999. Join here: https://chat.whatsapp.com/BQbXBr01"
+        val wordy = MessageCheck(.7, listOf("Wording closely matches known scam messages"), emptyList())
+        val r = SenderCheck.apply(wordy, SenderFacts("Vedantu", inContacts = true), text)
+        assertTrue(r.score < AutomaticMessageMonitor.ALERT_THRESHOLD)
+        // Same words from a stranger still alert; an OTP ask from a contact not picked still alerts.
+        assertTrue(SenderCheck.apply(wordy, SenderFacts("Vedantu"), text).score >= AutomaticMessageMonitor.ALERT_THRESHOLD)
+        val otp = MessageCheck(.7, listOf("A request for an OTP or PIN"), emptyList())
+        assertTrue(SenderCheck.apply(otp, SenderFacts("Vedantu", inContacts = true), "send me the OTP").score >= AutomaticMessageMonitor.ALERT_THRESHOLD)
+    }
 }

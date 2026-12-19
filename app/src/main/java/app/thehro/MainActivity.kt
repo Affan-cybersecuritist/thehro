@@ -1397,7 +1397,7 @@ private fun FinalistHomeScreen(
                     Text(s(R.string.ai_explain),
                         style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
-                val trustedSenders = remember { mutableStateOf(app.thehro.data.MessageInbox.trustedSenders(ctx)) }
+                val trustedSenders = remember { mutableStateOf(app.thehro.data.MessageInbox.trustedPeople(ctx)) }
                 var trustContacts by remember { mutableStateOf(app.thehro.data.MessageInbox.trustContacts(ctx)) }
                 // Android's own picker: Thehro reads only the one person chosen, no contacts permission needed.
                 val pickTrusted = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -1406,13 +1406,12 @@ private fun FinalistHomeScreen(
                         ctx.contentResolver.query(uri, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME), null, null, null)?.use { c ->
                             if (c.moveToFirst()) {
                                 val number = c.getString(0).orEmpty(); val person = c.getString(1).orEmpty()
-                                // Both: SMS shows the number, WhatsApp shows the saved name.
-                                listOf(number, person).filter { it.isNotBlank() }.forEach { app.thehro.data.MessageInbox.setTrusted(ctx, it, true) }
+                                app.thehro.data.MessageInbox.trustPerson(ctx, number, person)
                                 Toast.makeText(ctx, ctx.getString(R.string.trusted_added, person.ifBlank { number }), Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
-                    trustedSenders.value = app.thehro.data.MessageInbox.trustedSenders(ctx)
+                    trustedSenders.value = app.thehro.data.MessageInbox.trustedPeople(ctx)
                 }
                 SettingsSection(s(R.string.trusted_senders)) {
                     SettingsRow(s(R.string.choose_trusted_row), s(R.string.choose)) {
@@ -1421,8 +1420,8 @@ private fun FinalistHomeScreen(
                     SettingsRow(s(R.string.trust_contacts_row), onOff(trustContacts)) { trustContacts = !trustContacts; app.thehro.data.MessageInbox.setTrustContacts(ctx, trustContacts) }
                     Text(s(R.string.trust_contacts_explain), style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                     if (trustedSenders.value.isEmpty()) Text(s(R.string.trusted_senders_empty), style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                    trustedSenders.value.sorted().forEach { sender ->
-                        SettingsRow(sender, s(R.string.remove)) { app.thehro.data.MessageInbox.setTrusted(ctx, sender, false); trustedSenders.value = app.thehro.data.MessageInbox.trustedSenders(ctx) }
+                    trustedSenders.value.forEach { (label, keys) ->
+                        SettingsRow(label, s(R.string.remove)) { app.thehro.data.MessageInbox.forgetPerson(ctx, keys); trustedSenders.value = app.thehro.data.MessageInbox.trustedPeople(ctx) }
                     }
                 }
                 SettingsSection(s(R.string.section_learn)) {

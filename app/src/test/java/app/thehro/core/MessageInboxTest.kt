@@ -79,4 +79,13 @@ class MessageInboxTest {
         assertEquals("known", app.thehro.data.CallBook.level(call.copy(saved = true), emptyList(), reports = 0))
         assertEquals("scam", app.thehro.data.CallBook.level(call.copy(saved = true), emptyList(), reports = 2))
     }
+
+    @Test
+    fun aPickedPersonIsOneRowNotTwo() {
+        val name = MessageInbox.senderKey("Amma"); val number = MessageInbox.senderKey("+91 98765 43210")
+        val rows = MessageInbox.groupTrusted(setOf(name, number, "VM-HDFCBK"), setOf("$name|$number"))
+        assertEquals(listOf("Amma · 9876543210" to listOf(name, number), "VM-HDFCBK" to listOf("VM-HDFCBK")), rows)
+        // Half removed earlier: the leftover key still shows on its own.
+        assertEquals(listOf(number to listOf(number)), MessageInbox.groupTrusted(setOf(number), setOf("$name|$number")))
+    }
 }

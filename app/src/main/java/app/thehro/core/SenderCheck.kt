@@ -9,6 +9,8 @@ data class SenderFacts(
     val reports: Int = 0,
     /** In the address book, but saved or first seen less than a week ago. */
     val newContact: Boolean = false,
+    /** In the address book even if not trusted (the "Trust my saved contacts" switch is Off and not picked). */
+    val inContacts: Boolean = false,
 )
 
 /** Words alone are not proof: the same sentence means different things from a friend, a bank's registered ID or a stranger. */
@@ -81,6 +83,11 @@ object SenderCheck {
                 if (isForeign(name) && check.findings.isNotEmpty()) {
                     findings += "Sent from a foreign number"
                     score = maxOf(score, .65)
+                }
+                // Saved but not chosen: scam-like wording alone is a "check", not an alert; a concrete dangerous ask still alerts.
+                if (sender.inContacts && !sender.newContact && score < .8 && !asksForSomethingDangerous(check, text) && findings.none { it.startsWith("A request") || it.startsWith("Claims to be") }) {
+                    if (findings.warnings().isNotEmpty()) findings += "$NOTE$name is in your contacts. The wording looks like scam messages, but it doesn't ask for an OTP, a PIN, money, screen sharing or an app install."
+                    score = minOf(score, .5)
                 }
             }
         }
