@@ -179,6 +179,8 @@ function riskMeter(score, level) {
 const NAV = { home: 'home', scan: 'scan', intent: 'scan', manual: 'scan', amount: 'scan', check: 'scan', record: 'record', settings: 'settings', pair: 'settings', helper: 'settings', link: 'settings' };
 const APK = 'https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk';
 let resetArmed = false;
+// The welcome screen's clock: a scam call 52 minutes in, still running, so the wait never starts.
+const HERO_CALL_FROM = Date.now() - 52 * MIN;
 
 function ago(at) {
   const l = lang();
@@ -243,14 +245,22 @@ async function logEvent(event, src, note) {
 const screens = {
   login() {
     const cur = lang();
-    const beat = (cls, icon, key) => `<li class="${cls}"><span>${icon}</span><b>${esc(t(cur, key))}</b></li>`;
     return `<section class="screen sheet welcome">
       <div class="sheet-card welcome-card">
         <div class="hero">
-          <img src="icons/icon.svg" alt="" width="52" height="52">
-          <h1>${esc(t(cur, 'pathTitle'))}</h1>
-          <p>${esc(t(cur, 'pathLede'))}</p>
-          <ol class="hero-flow">${beat('f-call', icons.phone, 'heroStep1')}${beat('f-hold', icons.pause, 'heroStep2')}${beat('f-key', icons.key, 'heroStep3')}</ol>
+          <div class="hero-text">
+            <img src="icons/icon.svg" alt="" width="48" height="48">
+            <h1>${esc(t(cur, 'pathTitle'))}</h1>
+            <p>${esc(t(cur, 'pathLede'))}</p>
+          </div>
+          <div class="hero-clock" aria-hidden="true">
+            <svg viewBox="0 0 120 120"><circle class="hc-track" cx="60" cy="60" r="52"/><circle class="hc-bar" cx="60" cy="60" r="52"/></svg>
+            <div><i></i><b id="hero-clock">${mmss(Date.now() - HERO_CALL_FROM)}</b><small>${esc(t(cur, 'heroClock'))}</small></div>
+          </div>
+          <ul class="hero-duo">
+            <li><span>${icons.clock}</span><div><s>${esc(t(cur, 'heroHurry'))}</s><b>${esc(t(cur, 'heroHurrySub'))}</b></div></li>
+            <li><span>${icons.key}</span><div><s>${esc(t(cur, 'heroSecrecy'))}</s><b>${esc(t(cur, 'heroSecrecySub'))}</b></div></li>
+          </ul>
         </div>
         <button class="btn primary big-cta" type="button" data-action="enter-demo"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>${esc(t(cur, 'pathDemo'))}<small>${esc(t(cur, 'pathDemoNote'))}</small></span></button>
         <div class="alt-paths">
@@ -1440,7 +1450,7 @@ function paintTour(scroll) {
     <div class="tour-tip" role="dialog" aria-label="${esc(t(l, 'pathDemo'))}">
       <div class="tour-dots" aria-hidden="true">${steps.map((_, i) => `<i class="${i === tour.i ? 'on' : i < tour.i ? 'done' : ''}"></i>`).join('')}</div>
       ${step.novelty ? `<h2 class="tour-title">${esc(t(l, 'tourStories')[tour.story][tour.i])}</h2>
-      <ol class="tour-novel">${t(l, 'novelty').map((x, i) => `<li><span>${[icons.clock, icons.shield, icons.key][i]}</span><p>${esc(x)}</p></li>`).join('')}</ol>`
+      <ol class="tour-novel">${t(l, 'novelty').map((x, i) => `<li><span>${[icons.clock, icons.key, icons.shield][i]}</span><p>${esc(x)}</p></li>`).join('')}</ol>`
       : `<p class="tour-text" aria-live="polite">${esc(t(l, 'tourStories')[tour.story][tour.i])}</p>`}
       ${step.tap ? `<p class="tour-tap">👆 ${esc(t(l, 'tourTap'))}</p>` : ''}
       <div class="tour-btns">
@@ -1566,6 +1576,8 @@ setInterval(() => {
 
 // Moves the hold ring smoothly and keeps the call timer on the home card live.
 setInterval(() => {
+  const hc = $('#hero-clock');
+  if (hc) hc.textContent = mmss(Date.now() - HERO_CALL_FROM);
   const t = $('#watch-timer');
   if (t && state.phone.call.startedAt) t.textContent = mmss(Date.now() - state.phone.call.startedAt);
   if (state.hold && state.screen === 'hold') {
