@@ -574,9 +574,15 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     // Any warning message seen in the last 30 minutes applies automatically; no manual linking step.
     val riskMessageSignal = automaticMessageSignal?.takeIf { !demoMode }
     // The call that just ended, for half an hour: "pay before I call back" is part of the same scam.
-    val recentCall = remember(clockNow / 15_000, callActive, demoMode) { if (demoMode || callActive) null else app.thehro.telephony.CallGuard.lastCall(context, clockNow) }
+    val recentCall = remember(clockNow / 5_000, callActive, demoMode) { if (demoMode || callActive) null else app.thehro.telephony.CallGuard.lastCall(context, clockNow) }
     // What the user told Thehro about the caller still holds right after hang-up; it is forgotten once that call is half an hour old.
-    LaunchedEffect(callActive, recentCall == null) { if (!callActive && recentCall == null) callAnswers = emptySet() }
+    // The hang-up is recorded by a receiver a moment after the screen sees it, so wait before deciding there is no recent call.
+    LaunchedEffect(callActive, demoMode) {
+        if (callActive) return@LaunchedEffect
+        delay(20_000)
+        while (!demoMode && app.thehro.telephony.CallGuard.lastCall(context) != null) delay(60_000)
+        callAnswers = emptySet()
+    }
     val messageScore = maxOf(if (sharedMessageLinkedToPayment) messageCheck.score else 0.0, riskMessageSignal?.score ?: 0.0)
     // This UPI ID turned up in any scam-style message of the last 7 days, not only the latest one.
     val inboxScamVpa = remember(payment.vpa, demoMode) {
