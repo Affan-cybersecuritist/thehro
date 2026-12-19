@@ -1262,7 +1262,7 @@ private fun FinalistHomeScreen(
                     app.thehro.data.CommunityReports.aiStatus(ctx)?.takeIf { aiOn }?.let { status ->
                         Text("Status: $status", style = MaterialTheme.typography.bodySmall, color = Color(0xFF384660), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                     }
-                    Text("Gemini (Groq as backup) reads new messages with numbers like OTPs and account numbers masked. Everyday chats from your saved contacts are skipped unless they mention money, links or OTPs. It can only add a warning, never remove one. Each phone gets up to 100 AI checks a day.",
+                    Text("Thehro's own checks run on every message. Gemini (Groq as backup) is asked only about messages the checks aren't sure of: money, links, payment or OTP talk that isn't already flagged. Bank and operator texts from registered senders, ordinary chats and clear scams skip it. Numbers like OTPs and account numbers are masked first. It can only add a warning, never remove one. Each phone gets up to 100 AI checks a day.",
                         style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
                 val trustedSenders = remember { mutableStateOf(app.thehro.data.MessageInbox.trustedSenders(ctx)) }

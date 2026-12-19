@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries>
+        <!-- Lets Thehro see which app is the default SMS app (Android 11+ hides it otherwise), so SMS notifications are checked. -->
+        <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="smsto" /></intent>
         <package android:name="com.anydesk.anydeskandroid" />
         <package android:name="com.teamviewer.quicksupport.market" />
         <package android:name="com.teamviewer.teamviewer.market.mobile" />

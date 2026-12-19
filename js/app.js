@@ -1115,8 +1115,14 @@ async function startCamera() {
     msg.textContent = t(lang(), 'cameraBlocked');
   }
 }
+// Another tab or a minimised window shouldn't keep the camera light on.
+globalThis.document?.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') stopCamera();
+  else if (state.screen === 'scan' && !camera) startCamera();
+});
 function stopCamera() {
   cameraTurn++;
+  globalThis.document?.querySelectorAll('#viewfinder video').forEach((v) => v.remove());
   if (!camera) return;
   clearInterval(camera.timer);
   camera.stream.getTracks().forEach((t) => t.stop());

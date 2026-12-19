@@ -24,12 +24,19 @@ class MessageInboxTest {
     }
 
     @Test
-    fun aiSkipsOrdinaryChatsFromContactsButNotMoneyTalk() {
+    fun aiRunsOnlyWhereItCanChangeTheAnswer() {
         val none = app.thehro.core.MessageCheck(0.0, emptyList())
-        assertEquals(false, MessageInbox.needsAi(true, "Coming for dinner tonight?", none))
-        assertEquals(true, MessageInbox.needsAi(true, "Send 5000 to this UPI urgently", none))
-        assertEquals(true, MessageInbox.needsAi(true, "check this www.sbi-kyc.co/update", none))
-        assertEquals(true, MessageInbox.needsAi(false, "Coming for dinner tonight?", none))
+        assertEquals(false, MessageInbox.needsAi("Amma", "Coming for dinner tonight?", none))
+        assertEquals(false, MessageInbox.needsAi("+919876543210", "Hi how are you", none))
+        assertEquals(true, MessageInbox.needsAi("Amma", "Send 5000 to this UPI urgently", none))
+        assertEquals(true, MessageInbox.needsAi("+919876543210", "check this www.sbi-kyc.co/update", none))
+        // Registered business senders: bank OTPs and operator promos skip AI unless the rules saw a scam sign.
+        assertEquals(false, MessageInbox.needsAi("AT-650025-P", "Recharge now: https://i.airtel.in/ZeroFee", none))
+        assertEquals(false, MessageInbox.needsAi("VM-HDFCBK", "482913 is your OTP for Rs 450", none))
+        assertEquals(true, MessageInbox.needsAi("VM-HDFCBK", "KYC expired, update at bit.ly/x", app.thehro.core.MessageCheck(0.3, listOf("Asks you to update KYC"))))
+        // The rules already warn: AI cannot remove a warning, so it is not asked.
+        assertEquals(false, MessageInbox.needsAi("+919876543210", "Send 10k or I'll call the police", app.thehro.core.MessageCheck(0.9, listOf("Threatens police action"))))
+        assertEquals(false, MessageInbox.isBusinessSender("+91 98765 43210"))
     }
 
     @Test
@@ -41,6 +48,9 @@ class MessageInboxTest {
         assertFalse(app.thehro.data.MessageInbox.isRepeat(listOf(old), "whatsapp", "+919843468599", "You will receive 1lakh", 2 * 24 * 60 * 60_000L))
         // One SMS seen as a number by the receiver and as a contact name by the Messages app.
         assertTrue(app.thehro.data.MessageInbox.isRepeat(listOf(old.copy(source = "sms")), "sms", "Affan", "You will receive 1lakh", 60_000))
+        // The SMS receiver's copy keeps a trailing space; the notification's copy (named by contact) does not.
+        val sms = listOf(app.thehro.data.InboxMessage(1_000, 1_000, "sms", "+919500464771", "Hi how are you ", 0.0, emptyList(), null))
+        assertTrue(MessageInbox.isRepeat(sms, "sms", "Affan 95004 64771", "Hi how are you", 1_500))
     }
 
     @Test

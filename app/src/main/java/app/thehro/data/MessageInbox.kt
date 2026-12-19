@@ -48,9 +48,18 @@ object MessageInbox {
         return runCatching { context.contentResolver.query(uri, arrayOf(android.provider.ContactsContract.PhoneLookup._ID), null, null, null)?.use { it.moveToFirst() } == true }.getOrDefault(false)
     }
 
-    /** AI is spent only where it can help: unknown senders, or a contact's message about money, links or OTPs. */
-    fun needsAi(fromContact: Boolean, text: String, check: MessageCheck) =
-        !fromContact || check.findings.isNotEmpty() || check.vpas.isNotEmpty() || riskyContent.containsMatchIn(text)
+    /** AI is spent only where it can change the answer:
+     *  no money, link, payment or OTP talk means nothing to steal; a rules alert already stands (AI can't remove one);
+     *  a registered business sender (DLT header like AX-HDFCBK) gets AI only if the rules already saw a scam sign. */
+    fun needsAi(sender: String, text: String, check: MessageCheck): Boolean {
+        if (check.score >= AutomaticMessageMonitor.ALERT_THRESHOLD) return false
+        if (check.findings.isEmpty() && check.vpas.isEmpty() && !riskyContent.containsMatchIn(text)) return false
+        return !isBusinessSender(sender) || check.findings.isNotEmpty()
+    }
+
+    // TRAI DLT headers: two letters, a dash, the brand or a 6-digit id, and an optional -P/-S/-T/-G type, e.g. AT-650025-P.
+    private val businessHeader = Regex("^[A-Z]{2}-[A-Z0-9]{3,9}(-[PSTG])?$", RegexOption.IGNORE_CASE)
+    fun isBusinessSender(sender: String) = businessHeader.matches(sender.trim())
 
     fun phoneNumber(sender: String): String? = senderKey(sender).takeIf { it.length == 10 && it.all(Char::isDigit) }
 
@@ -60,7 +69,8 @@ object MessageInbox {
      *  re-posts old messages whenever a new one arrives in any chat: same sender and text within a day is one message. */
     fun isRepeat(list: List<InboxMessage>, source: String, sender: String, text: String, now: Long): Boolean = list.any {
         val age = kotlin.math.abs(now - it.at)
-        it.source == source && it.text == text && (age < 2 * 60_000 || age < 24 * 60 * 60_000 && senderKey(it.sender) == senderKey(sender.ifBlank { "Unknown sender" }))
+        // The SMS itself can end in a space the notification trims away.
+        it.source == source && it.text.trim() == text.trim() && (age < 2 * 60_000 || age < 24 * 60 * 60_000 && senderKey(it.sender) == senderKey(sender.ifBlank { "Unknown sender" }))
     }
 
     /** Call-then-text is how most UPI scams run. A stranger who called and now asks for money, a link or an OTP is flagged;
@@ -80,6 +90,7 @@ object MessageInbox {
         if (isRepeat(list, source, sender, text, now)) return false
         val trusted = isTrusted(context, sender)
         list.add(0, InboxMessage(now, now, source, sender.ifBlank { "Unknown sender" }, text, check.score, check.findings, if (trusted) "trusted" else null))
+        list.sortByDescending { it.at } // A message caught up after a restart goes where it belongs in time.
         prefs.edit().putString("messages", toJson(list.take(150))).apply()
         val label = if (source == "whatsapp") "WhatsApp" else "SMS"
         if (trusted) {
@@ -87,7 +98,7 @@ object MessageInbox {
             return false
         }
         ActivityLog.message(context, source, check, AutomaticMessageMonitor.ALERT_THRESHOLD)
-        if (aiEnabled(context) && needsAi(fromSavedContact(context, sender, source), text, check)) aiScope.launch { aiReview(context.applicationContext, now, source, sender, label, text, check) }
+        if (aiEnabled(context) && needsAi(sender, text, check)) aiScope.launch { aiReview(context.applicationContext, now, source, sender, label, text, check) }
         val alert = check.score >= AutomaticMessageMonitor.ALERT_THRESHOLD
         if (alert) tellTrusted(context, label, sender, text, check.findings)
         return alert
