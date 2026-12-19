@@ -86,14 +86,15 @@ returns table (iv text, data text, created_at timestamptz)
 language sql stable security definer set search_path = public as $$
   select iv, data, created_at from pair_alerts
   where pair_id = p_pair and created_at > now() - interval '7 days'
-  order by created_at desc limit 30
+  order by created_at desc limit 60
 $$;
 grant execute on function public.pair_alerts_for(text) to anon, authenticated;
 
 create or replace function public.limit_pair_alerts() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if (select count(*) from pair_alerts where sender = new.sender and created_at > now() - interval '1 day') >= 50 then
+  -- Counted per link, so a signed-in computer can never use up the trusted person's alerts.
+  if (select count(*) from pair_alerts where sender = new.sender and pair_id = new.pair_id and created_at > now() - interval '1 day') >= 100 then
     raise exception 'daily alert limit';
   end if;
   return new;

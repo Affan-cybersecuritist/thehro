@@ -529,3 +529,13 @@ button.set-row, a.set-row { cursor: pointer; }
 .field span { font-size: 14px; color: var(--ink-soft); }
 .field input { font: inherit; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
 .btn.danger { color: var(--stop); }
+
+/* ---------- Sign in with your phone ---------- */
+.link-card h1 { margin-bottom: 4px; }
+.link-grid { display: grid; gap: 20px; align-items: center; justify-items: center; }
+.link-qr { width: 220px; height: 220px; padding: 10px; background: #fff; border-radius: 18px; border: 1px solid var(--line); image-rendering: pixelated; }
+.link-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; font-size: 17px; }
+.spinner { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--ink); animation: spin 1s linear infinite; vertical-align: -1px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.mode-banner.linked b { color: #1e7a4f; }
+@media (min-width: 720px) { .link-grid { grid-template-columns: auto 1fr; justify-items: start; } }

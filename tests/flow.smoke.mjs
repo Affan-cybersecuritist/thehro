@@ -97,6 +97,14 @@ expect(/1930/.test(text()), 'cancel screen gives the 1930 helpline');
 
 // 6. Everyday payment to the usual shop
 click('[data-preset="quiet"]');
+// A real browser starts with no payees: pay the shop once, then it is a known shop.
+click('[data-nav="home"]'); click('[data-action="manual"]');
+$('#vpa').value = 'ravikirana@okaxis'; submit('#manual-form');
+$('#amt').value = '600'; submit('#amount-form');
+expect(/haven't paid this UPI ID through Thehro before/.test(text()), 'first payment to a new shop asks for a look first');
+await sleep(5200); click('#pay-anyway');
+$('[data-action="opened-upi"]').addEventListener('click', (e) => e.preventDefault()); click('[data-action="opened-upi"]'); await sleep(500);
+click('[data-action="paid-yes"]');
 click('[data-action="pay-known"][data-vpa="ravikirana@okaxis"]');
 $('#amt').value = '450'; submit('#amount-form');
 expect(/Ready to pay/.test(text()) && /Nothing on your phone/.test(text()), 'known shop goes straight to the UPI app');

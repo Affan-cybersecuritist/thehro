@@ -67,19 +67,25 @@ object CommunityReports {
 
     /** Sends the paired trusted person an alert, encrypted on this phone (AES-GCM); Supabase only ever stores ciphertext. */
     suspend fun alertTrusted(context: Context, kind: String, title: String, detail: String): Boolean = withContext(Dispatchers.IO) {
+        val stored = context.getSharedPreferences("trusted_person", Context.MODE_PRIVATE).getString("pair_secret", null) ?: return@withContext false
+        val secret = runCatching { app.thehro.security.SecretVault().decrypt(stored) }.getOrNull() ?: return@withContext false
+        sendLocked(context, secret, kind, title, detail)
+    }
+
+    /** Posts {at, kind, title, detail, ...extra} locked with a key only the paired page holds. Blocking: call off the main thread. */
+    fun sendLocked(context: Context, secret: ByteArray, kind: String, title: String, detail: String, extra: JSONObject? = null): Boolean =
         runCatching {
-            val stored = context.getSharedPreferences("trusted_person", Context.MODE_PRIVATE).getString("pair_secret", null) ?: return@runCatching false
-            val secret = app.thehro.security.SecretVault().decrypt(stored)
             val token = token(context) ?: return@runCatching false
             val iv = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
             val key = javax.crypto.spec.SecretKeySpec(MessageDigest.getInstance("SHA-256").digest("thehro-alerts|".toByteArray() + secret), "AES")
             val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").apply { init(javax.crypto.Cipher.ENCRYPT_MODE, key, javax.crypto.spec.GCMParameterSpec(128, iv)) }
-            val plain = JSONObject().put("at", System.currentTimeMillis()).put("kind", kind).put("title", title).put("detail", detail.take(400)).toString()
+            val json = extra ?: JSONObject()
+            if (!json.has("at")) json.put("at", System.currentTimeMillis())
+            val plain = json.put("kind", kind).put("title", title).put("detail", detail.take(400)).toString()
             val b64 = { b: ByteArray -> android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING) }
             val body = JSONObject().put("pair_id", pairId(secret)).put("iv", b64(iv)).put("data", b64(cipher.doFinal(plain.toByteArray()))).toString()
             post("/rest/v1/pair_alerts", body, token).first == 201
         }.getOrDefault(false)
-    }
 
     // An anonymous Supabase user per install: no sign-up screen, but one vote per phone.
     private fun token(context: Context): String? {

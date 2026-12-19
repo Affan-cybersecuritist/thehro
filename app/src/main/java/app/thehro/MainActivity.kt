@@ -430,7 +430,9 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     var amountInput by remember { mutableStateOf(payment.amount.takeIf { it > 0 }?.let { "%.2f".format(Locale.US, it) } ?: "") }
     var vpaInput by remember { mutableStateOf("") }
     var qrFromImage by remember { mutableStateOf(false) }
+    var pendingLink by remember { mutableStateOf<String?>(null) }
     val qrScanner = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.data?.toString()?.takeIf(app.thehro.data.WebLink::isLink)?.let { pendingLink = it; return@rememberLauncherForActivityResult }
         result.data?.data?.let(Upi::parse)?.let {
             qrFromImage = result.data?.getBooleanExtra("from_image", false) == true
             payment = it
@@ -458,6 +460,25 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     var trustedCode by remember { mutableStateOf("") }
     var enteredCode by remember { mutableStateOf("") }
     val trustedPrefs = remember { context.getSharedPreferences("trusted_person", Context.MODE_PRIVATE) }
+    pendingLink?.let { raw ->
+        val linkScope = rememberCoroutineScope()
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingLink = null },
+            title = { Text("Sign in on this computer?") },
+            text = { Text("The computer will see your calls, held payments and scam warnings from Thehro. Only do this with your own computer in front of you.\n\nIf anyone asked you to scan this code, stop: that is a scam.") },
+            confirmButton = { Button(onClick = {
+                pendingLink = null
+                val trusted = trustedPrefs.getString("name", null)
+                linkScope.launch {
+                    val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        app.thehro.data.WebLink.link(context, raw, trusted, callScreeningEnabled, messageMonitoringEnabled)
+                    }
+                    Toast.makeText(context, if (ok) "Signed in. The computer now shows this phone's activity." else "Couldn't reach the computer. Check your internet and scan again.", Toast.LENGTH_LONG).show()
+                }
+            }) { Text("Sign in") } },
+            dismissButton = { TextButton(onClick = { pendingLink = null }) { Text("Cancel") } },
+        )
+    }
     var trustedName by remember { mutableStateOf(trustedPrefs.getString("name", "").orEmpty()) }
     var trustedPhone by remember { mutableStateOf(trustedPrefs.getString("phone", "").orEmpty()) }
     // One secret shared with the trusted person's phone through the pairing link; only their phone can then make release codes.
@@ -1216,6 +1237,24 @@ private fun FinalistHomeScreen(
                 }
                 SettingsSection("Trusted person") {
                     SettingsRow(trustedName.ifBlank { "Not chosen yet" }, trustedPhone.ifBlank { "Choose" }) { onScreenChange("guardian") }
+                }
+                var linkedAt by remember { mutableStateOf(app.thehro.data.WebLink.linkedAt(ctx)) }
+                DisposableEffect(Unit) {
+                    val linkPrefs = ctx.getSharedPreferences("web_link", Context.MODE_PRIVATE)
+                    val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> linkedAt = app.thehro.data.WebLink.linkedAt(ctx) }
+                    linkPrefs.registerOnSharedPreferenceChangeListener(listener)
+                    onDispose { linkPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+                }
+                SettingsSection("Computer") {
+                    if (linkedAt == null) {
+                        Text("See this phone's calls, held payments and scam warnings on a computer. Open affan-cybersecuritist.github.io/thehro on it, choose Sign in with your phone, and scan the code it shows.",
+                            style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
+                        SettingsRow("Sign in on a computer", "Scan code", onScan)
+                    } else {
+                        Text("A computer is signed in since ${relativeTime(linkedAt!!)}. It gets calls, held payments and warnings, locked so only that browser can read them. Ordinary messages stay on this phone.",
+                            style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
+                        SettingsRow("Sign the computer out", "Sign out") { app.thehro.data.WebLink.unlink(ctx) }
+                    }
                 }
                 var aiOn by remember { mutableStateOf(app.thehro.data.MessageInbox.aiEnabled(ctx)) }
                 SettingsSection("AI check") {

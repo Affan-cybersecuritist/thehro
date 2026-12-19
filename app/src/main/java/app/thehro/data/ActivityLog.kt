@@ -20,6 +20,7 @@ object ActivityLog {
             list.removeAt(0)
         }
         list.add(0, ActivityEvent(now, kind, warning, title, detail))
+        WebLink.mirror(context, list[0])
         val array = JSONArray()
         list.take(40).forEach { array.put(JSONObject().put("at", it.at).put("kind", it.kind).put("warning", it.warning).put("title", it.title).put("detail", it.detail)) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("events", array.toString()).apply()

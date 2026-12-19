@@ -35,12 +35,7 @@ function freshState() {
     user: { name: 'Kamala', lang: 'en' },
     mode: null,
     helper: { name: 'Priya', relation: 'daughter', secret: newSecret() },
-    history: [
-      { vpa: 'ravikirana@okaxis', name: 'Ravi Kirana Store', amount: 600 },
-      { vpa: 'murugan.milk@ybl', name: 'Murugan Milk', amount: 1860 },
-      { vpa: 'tnebbill@sbi', name: 'TNEB Electricity', amount: 1240 },
-      { vpa: 'priya.k@okhdfc', name: 'Priya', amount: 2000 },
-    ],
+    history: [],
     phone: { call: { kind: 'none', startedAt: null }, screenRecorded: false, remoteApp: null, message: '', messageScore: 0, messageTop: [] },
     speed: 60,
     screen: 'home',
@@ -57,6 +52,14 @@ function freshState() {
 
 let state = load();
 let previousStateBeforeDemo = null;
+
+// Signed in with the phone: the key this browser made, and what the phone told us when it scanned it.
+const LINK_STORE = 'thehro-link-v1';
+// The phone only accepts codes that start with this address, whichever copy of the site made them.
+const LINK_PREFIX = 'https://affan-cybersecuritist.github.io/thehro/#link=';
+let link = (() => { try { return JSON.parse(localStorage.getItem(LINK_STORE)); } catch { return null; } })();
+let phoneFeed = [];
+let linkKey = null;
 let camera = null;
 let lastPhase = null;
 
@@ -134,6 +137,9 @@ function watchState() {
   let cls = 'ok', title = t(l, 'watchOkTitle'), text = t(l, 'watchOkText');
   if (live) { cls = 'warn'; title = t(l, 'watchWarnTitle'); text = t(l, 'watchWarnText', names[ph.call.kind]); }
   else if (ph.call.kind === 'contact') text = t(l, 'watchContactText', names.contact);
+  // Signed in: the phone's latest warning from the last hour outranks a quiet browser.
+  const recent = link && !live ? phoneFeed.find((e) => e.warning && Date.now() - e.at < 60 * MIN) : null;
+  if (recent) { cls = 'warn'; title = t(l, 'watchPhoneTitle'); text = esc(t(l, 'watchPhoneText', recent.title, ago(recent.at))); }
   if (ph.screenRecorded || ph.remoteApp) {
     cls = 'warn';
     if (!live) title = t(l, 'watchScreenTitle');
@@ -185,7 +191,7 @@ const CAPTIONS = {
   pair: "Pairing Priya's phone, so she can make release codes for Kamala's held payments.",
   helper: "Priya's phone. She sees the held payment and can make a 6-digit release code that only works for this payment.",
 };
-const NAV = { home: 'home', scan: 'scan', intent: 'scan', manual: 'scan', amount: 'scan', check: 'scan', record: 'record', settings: 'settings', pair: 'settings', helper: 'settings' };
+const NAV = { home: 'home', scan: 'scan', intent: 'scan', manual: 'scan', amount: 'scan', check: 'scan', record: 'record', settings: 'settings', pair: 'settings', helper: 'settings', link: 'settings' };
 const APK = 'https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk';
 let resetArmed = false;
 
@@ -199,13 +205,20 @@ function ago(at) {
 }
 
 // Same card as the phone's "Live activity": newest first, red for a held or blocked payment.
-function activityCard(events, seeAll) {
+const KIND_ICON = { call: '☎', whatsapp: 'W', sms: '✉', payment: '₹', message: '✉' };
+
+// Browser payments and the phone's calls, payments and warnings, newest first, in one shape.
+function feedItems() {
   const l = lang();
   const labels = t(l, 'recordEvents');
-  const items = events.map((e) => {
-    const warn = e.event === 'held' || e.event === 'blocked';
-    return `<li class="act-row${warn ? ' warn' : ''}"><span class="act-icon">₹</span><span class="act-text"><b>${esc(labels[e.event] || e.event)}</b><span>${esc(t(l, 'toPayee', showINR(e.amount), e.vpa))}</span></span><small>${esc(ago(e.at))}</small></li>`;
-  }).join('');
+  const mine = (state.ledger || []).map((e) => ({ at: e.at, warning: e.event === 'held' || e.event === 'blocked', icon: '₹', title: labels[e.event] || e.event, sub: t(l, 'toPayee', showINR(e.amount), e.vpa) }));
+  const phone = link ? phoneFeed.map((e) => ({ at: e.at, warning: !!e.warning, icon: KIND_ICON[e.kind] || '•', title: e.title, sub: e.detail })) : [];
+  return [...mine, ...phone].sort((a, b) => b.at - a.at);
+}
+
+function activityCard(events, seeAll) {
+  const l = lang();
+  const items = events.map((e) => `<li class="act-row${e.warning ? ' warn' : ''}"><span class="act-icon">${esc(e.icon)}</span><span class="act-text"><b>${esc(e.title)}</b><span>${esc(e.sub)}</span></span><small>${esc(ago(e.at))}</small></li>`).join('');
   return `<section class="panel act-card">
     <div class="act-head"><h2><i></i>${esc(t(l, 'liveActivity'))}</h2>${seeAll && events.length ? `<button class="link" data-action="record">${esc(t(l, 'seeAll'))}</button>` : ''}</div>
     ${items ? `<ul class="act-list">${items}</ul>` : `<p class="hint">${esc(t(l, 'activityEmpty'))}</p>`}
@@ -255,11 +268,33 @@ const screens = {
           <ol><li>${esc(t(cur, 'pathStep1'))}</li><li>${esc(t(cur, 'pathStep2'))}</li><li>${esc(t(cur, 'pathStep3'))}</li></ol>
         </details>
         <div class="stack">
-          <button class="btn primary" type="button" data-action="enter-demo">${esc(t(cur, 'pathDemo'))}</button>
+          <button class="btn primary" type="button" data-action="sign-in-phone">${esc(t(cur, 'pathPhone'))}</button>
+          <p class="small">${esc(t(cur, 'pathPhoneNote'))}</p>
+          <button class="btn" type="button" data-action="enter-demo">${esc(t(cur, 'pathDemo'))}</button>
           <p class="small">${esc(t(cur, 'pathDemoNote'))}</p>
-          <button class="btn" type="button" data-action="enter-browser">${esc(t(cur, 'pathBrowser'))}</button>
+          <button class="btn quiet" type="button" data-action="enter-browser">${esc(t(cur, 'pathBrowser'))}</button>
           <p class="small">${esc(t(cur, 'pathBrowserNote'))}</p>
           <a class="btn quiet" href="https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk">${esc(t(cur, 'pathAndroid'))}</a>
+        </div>
+      </div>
+    </section>`;
+  },
+
+  link() {
+    const l = lang();
+    if (!linkKey) linkKey = newSecret();
+    return `<section class="screen sheet">
+      <div class="sheet-card link-card">
+        <h1>${esc(t(l, 'linkTitle'))}</h1>
+        <div class="link-grid">
+          <img class="link-qr" src="${qrDataUrl(LINK_PREFIX + linkKey, 5)}" alt="${esc(t(l, 'linkTitle'))}" width="220" height="220">
+          <ol class="link-steps"><li>${esc(t(l, 'linkStep1'))}</li><li>${esc(t(l, 'linkStep2'))}</li><li>${esc(t(l, 'linkStep3'))}</li></ol>
+        </div>
+        <p class="hint" role="status"><span class="spinner" aria-hidden="true"></span> ${esc(t(l, 'linkWaiting'))}</p>
+        <p class="small">${esc(t(l, 'linkSafety'))}</p>
+        <div class="stack">
+          <a class="btn quiet" href="${APK}">${esc(t(l, 'linkNoApp'))}</a>
+          <button class="btn quiet" type="button" data-action="link-back">${esc(t(l, 'linkBack'))}</button>
         </div>
       </div>
     </section>`;
@@ -279,7 +314,7 @@ const screens = {
     const msg = recordCheck ? `<p class="rec-check ${recordCheck.ok ? 'good' : 'bad'}" role="status">${esc(msgText)}</p>` : '';
     return `<section class="screen home">
       <div class="hello"><h1>${esc(t(l, 'navActivity'))}</h1><p class="lede">${esc(t(l, 'activitySub'))}</p></div>
-      <div class="home-grid even"><div class="col">${activityCard(log.slice().reverse(), false)}</div>
+      <div class="home-grid even"><div class="col">${activityCard(feedItems(), false)}</div>
       <section class="panel">
         <div class="panel-title"><h2>${esc(t(l, 'recordTitle'))}</h2><span>${esc(t(l, 'recordLede'))}</span></div>
         ${log.length ? `<ol class="rec-list">${rows}</ol>` : `<p class="hint">${esc(t(l, 'recordEmpty'))}</p>`}
@@ -300,8 +335,10 @@ const screens = {
     const pending = state.hold ? `<button class="pending" data-action="open-hold"><span class="pending-icon">${icons.pause}</span><span><b>${esc(t(l, 'pendingHoldTitle', showINR(state.hold.amount), state.hold.name))}</b><span>${esc(t(l, 'pendingHoldSub'))}</span></span>${icons.chevron}</button>` : '';
     const demo = state.mode === 'demo';
     // In the browser, calls and messages come only from the demo panel: say so when it is in use.
-    const simCall = demo || state.phone.call.kind !== 'none';
-    const simMsg = demo || !!state.phone.message;
+    const simCall = !link && (demo || state.phone.call.kind !== 'none');
+    const simMsg = !link && (demo || !!state.phone.message);
+    const isToday = (at) => new Date(at).toDateString() === new Date().toDateString();
+    const phoneToday = link ? phoneFeed.filter((e) => isToday(e.at)) : [];
     const row = (label, value, on, action) => `<${action ? `button data-action="${action}"` : 'div'} class="mon-row"><span><i class="${on ? 'on' : 'off'}"></i>${esc(label)}</span><b class="${on ? 'on' : 'off'}">${esc(value)}</b></${action ? 'button' : 'div'}>`;
     const stat = (n, label) => `<div><b>${n}</b><span>${esc(label)}</span></div>`;
     return `<section class="screen home">
@@ -311,33 +348,37 @@ const screens = {
       <div class="shield-card">
         ${watchCard()}
         <small>${esc(t(l, 'checkedToday'))}</small>
-        <div class="stats">${stat(today.length, t(l, 'statPayments'))}${stat(today.filter((e) => e.event === 'held').length, t(l, 'statHeld'))}${stat(today.filter((e) => e.event === 'held' || e.event === 'blocked').length, t(l, 'statWarnings'))}</div>
-        ${row(t(l, 'rowCalls'), simCall ? t(l, 'rowSimulated') : t(l, 'rowAndroidOnly'), simCall, simCall ? 'open-panel' : 'settings')}
-        ${row(t(l, 'rowMessages'), simMsg ? t(l, 'rowSimulated') : t(l, 'rowAndroidOnly'), simMsg, simMsg ? 'open-panel' : 'settings')}
-        ${row(t(l, 'rowTrusted'), h.name, true, 'pair')}
+        <div class="stats">${link
+          ? stat(phoneToday.filter((e) => e.kind === 'call').length, t(l, 'statCalls')) + stat(phoneToday.filter((e) => e.kind === 'payment' && e.warning).length + today.filter((e) => e.event === 'held').length, t(l, 'statHeld')) + stat(phoneToday.filter((e) => e.warning).length + today.filter((e) => e.event === 'held' || e.event === 'blocked').length, t(l, 'statWarnings'))
+          : stat(today.length, t(l, 'statPayments')) + stat(today.filter((e) => e.event === 'held').length, t(l, 'statHeld')) + stat(today.filter((e) => e.event === 'held' || e.event === 'blocked').length, t(l, 'statWarnings'))}</div>
+        ${link ? row(t(l, 'rowCalls'), t(l, link.calls ? 'rowOnPhone' : 'rowOffPhone'), link.calls, 'settings')
+          : row(t(l, 'rowCalls'), simCall ? t(l, 'rowSimulated') : t(l, 'rowAndroidOnly'), simCall, simCall ? 'open-panel' : 'sign-in-phone')}
+        ${link ? row(t(l, 'rowMessages'), t(l, link.messages ? 'rowOnPhone' : 'rowOffPhone'), link.messages, 'settings')
+          : row(t(l, 'rowMessages'), simMsg ? t(l, 'rowSimulated') : t(l, 'rowAndroidOnly'), simMsg, simMsg ? 'open-panel' : 'sign-in-phone')}
+        ${link ? row(t(l, 'rowTrusted'), link.trusted || t(l, 'rowNotChosen'), !!link.trusted, 'settings') : row(t(l, 'rowTrusted'), h.name, true, 'pair')}
       </div>
       ${nativeSetup()}
       <div class="quick">
         <button class="qa" data-action="scan"><span class="qa-icon">${icons.scan}</span><span><b>${esc(t(l, 'qaScan'))}</b><small>${esc(t(l, 'qaScanSub'))}</small></span></button>
         <div class="qa-side">
           <button class="sa" data-action="manual"><span>₹</span>${esc(t(l, 'navManual'))}</button>
-          <button class="sa" data-action="pair"><span>${esc(h.name[0])}</span>${esc(t(l, 'rowTrusted'))}</button>
+          ${link ? `<button class="sa" data-action="record"><span>☎</span>${esc(t(l, 'navActivity'))}</button>` : `<button class="sa" data-action="pair"><span>${esc(h.name[0])}</span>${esc(t(l, 'rowTrusted'))}</button>`}
         </div>
       </div>
       </div><div class="col">
-      ${activityCard(log.slice(0, 4), true)}
-      <section class="panel">
+      ${activityCard(feedItems().slice(0, 4), true)}
+      ${state.history.length ? `<section class="panel">
         <div class="panel-title"><h2>${esc(t(l, 'peoplePaid'))}</h2><span>${esc(t(l, 'peoplePaidSub'))}</span></div>
         <div class="list">${state.history.slice(0, 5).map((p, i) => `
           <button class="row" data-action="pay-known" data-vpa="${esc(p.vpa)}"><span class="avatar a${i % 4}" aria-hidden="true">${esc(initials(p.name))}</span><span class="who"><b>${esc(p.name)}</b><span>${esc(p.vpa)}</span></span><span class="last">${esc(t(l, 'lastPaid', showINR(p.amount)))}</span></button>`).join('')}
         </div>
-      </section>
+      </section>` : ''}
       <section class="panel how">
         <h2>${esc(t(l, 'howTitle'))}</h2>
         <ul>
           <li><span class="how-icon">${icons.phone}</span><span>${esc(t(l, 'how1'))}</span></li>
           <li><span class="how-icon">${icons.clock}</span><span>${esc(t(l, 'how2'))}</span></li>
-          <li><span class="how-icon">${icons.key}</span><span>${esc(t(l, 'how3', h.name))}</span></li>
+          <li><span class="how-icon">${icons.key}</span><span>${esc(t(l, 'how3', link ? (link.trusted || t(l, 'rowTrusted')) : h.name))}</span></li>
         </ul>
       </section>
       </div></div>
@@ -359,15 +400,20 @@ const screens = {
         <p class="hint">${esc(t(l, 'setNameHint'))}</p>
         <div class="set-row"><span>${esc(t(l, 'setLanguage'))}</span>${langSwitch()}</div>
       </div>
+      <h3 class="set-head">${esc(t(l, 'setPhone'))}</h3>
+      <div class="panel">
+        ${link ? `${r(link.device || t(l, 'setPhone'), t(l, 'setSignedIn'))}${r(t(l, 'setSignOut'), '', 'phone-sign-out')}<p class="hint">${esc(t(l, 'setSignOutHint'))}</p>`
+          : demo ? r(t(l, 'setPhone'), t(l, 'rowSimulated')) : r(t(l, 'pathPhone'), t(l, 'setSignInVal'), 'sign-in-phone')}
+      </div>
       <h3 class="set-head">${esc(t(l, 'setProtection'))}</h3>
       <div class="panel">
-        ${r(t(l, 'rowCalls'), demo ? t(l, 'rowSimulated') : t(l, 'setCallsVal'), null, demo ? null : APK)}
-        ${r(t(l, 'rowMessages'), demo ? t(l, 'rowSimulated') : t(l, 'setCallsVal'), null, demo ? null : APK)}
+        ${link ? r(t(l, 'rowCalls'), t(l, link.calls ? 'rowOnPhone' : 'rowOffPhone')) : r(t(l, 'rowCalls'), demo ? t(l, 'rowSimulated') : t(l, 'setCallsVal'), null, demo ? null : APK)}
+        ${link ? r(t(l, 'rowMessages'), t(l, link.messages ? 'rowOnPhone' : 'rowOffPhone')) : r(t(l, 'rowMessages'), demo ? t(l, 'rowSimulated') : t(l, 'setCallsVal'), null, demo ? null : APK)}
         ${r(t(l, 'setDemoPanel'), t(l, 'setOpen'), 'open-panel')}
       </div>
       </div><div class="col">
       <h3 class="set-head">${esc(t(l, 'rowTrusted'))}</h3>
-      <div class="panel">${r(state.helper.name, t(l, 'pairHelperPhone', state.helper.name), 'pair')}</div>
+      <div class="panel">${link ? r(link.trusted || t(l, 'rowNotChosen'), t(l, 'setTrustedOnPhone')) : r(state.helper.name, t(l, 'pairHelperPhone', state.helper.name), 'pair')}</div>
       <h3 class="set-head">${esc(t(l, 'setApp'))}</h3>
       <div class="panel">
         ${r(t(l, 'setGetApp'), t(l, 'setGetAppVal'), null, APK)}
@@ -714,6 +760,55 @@ async function loadAlerts(secretText) {
   return alerts;
 }
 
+// The phone's rows: a "hello" with recent activity when it signed in, then one row per call, payment or warning.
+function feedOf(rows) {
+  const items = [];
+  for (const r of rows) {
+    if (r.kind === 'hello') items.push(...(r.items || []));
+    else if (r.kind !== 'unlinked') items.push(r);
+  }
+  items.sort((a, b) => b.at - a.at);
+  // One SMS can be reported twice seconds apart (receiver, then notification): keep the newest, as the phone does.
+  return items.filter((e, i) => !items.slice(0, i).some((n) => n.kind === e.kind && (n.at === e.at || (e.kind !== 'call' && n.at - e.at < 15000))));
+}
+
+async function pollPhone() {
+  if (state.screen === 'link' && linkKey) {
+    const key = linkKey;
+    const rows = await loadAlerts(key).catch(() => []);
+    const hello = rows.find((r) => r.kind === 'hello');
+    if (!hello || linkKey !== key) return;
+    link = { key, device: hello.device || '', calls: !!hello.calls, messages: !!hello.messages, trusted: hello.trusted || '' };
+    localStorage.setItem(LINK_STORE, JSON.stringify(link));
+    linkKey = null;
+    phoneFeed = feedOf(rows);
+    if (state.mode !== 'browser') { if (state.mode == null) state.history = []; state.mode = 'browser'; state.signedIn = true; state.user.name = 'You'; }
+    return go('home');
+  }
+  if (!link) return;
+  const rows = await loadAlerts(link.key).catch(() => null);
+  if (!rows || !link) return;
+  const hello = rows.find((r) => r.kind === 'hello');
+  const out = rows.find((r) => r.kind === 'unlinked');
+  if (out && (!hello || out.at > hello.at)) { link = null; phoneFeed = []; localStorage.removeItem(LINK_STORE); return render(); }
+  if (hello) {
+    Object.assign(link, { device: hello.device || link.device, calls: !!hello.calls, messages: !!hello.messages, trusted: hello.trusted || '' });
+    localStorage.setItem(LINK_STORE, JSON.stringify(link));
+  }
+  const next = feedOf(rows);
+  const changed = JSON.stringify(next) !== JSON.stringify(phoneFeed);
+  phoneFeed = next;
+  if (changed && ['home', 'record'].includes(state.screen)) render();
+}
+
+// Every 3 s while the sign-in code is showing, every 30 s once signed in; never while the tab is hidden.
+let phoneTick = 0;
+globalThis.setInterval?.(() => {
+  if (globalThis.document?.visibilityState !== 'visible') return;
+  phoneTick++;
+  if (state.screen === 'link' || (link && phoneTick % 10 === 1)) pollPhone();
+}, 3000);
+
 async function renderAlerts(paired) {
   document.body.classList.add('trusted');
   updateChrome('pair');
@@ -756,15 +851,19 @@ function render() {
   stopCamera();
   document.documentElement.lang = lang();
   activeHelper = null;
-  if (!state.signedIn) state.screen = 'login';
+  if (!state.signedIn && state.screen !== 'link') state.screen = 'login';
   const phone = $('#phone');
   phone.lang = LANGS[lang()].tag;
   const modeBanner = state.mode === 'demo'
     ? `<div class="mode-banner simulated"><b>DEMO · SIMULATED</b><span>No UPI app opens; demo events stay out of saved history.</span><button type="button" data-action="exit-demo">Exit</button></div>`
+    : state.mode === 'browser' && link
+      ? `<div class="mode-banner linked"><b>${esc(t(lang(), 'linkedLabel'))}</b><span>${esc(t(lang(), 'linkedBanner', link.device || t(lang(), 'setPhone')))}</span></div>`
     : state.mode === 'browser'
       ? `<div class="mode-banner"><b>${esc(t(lang(), 'browserLabel'))}</b><span>${esc(t(lang(), 'browserBanner'))}</span><a href="https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk">${esc(t(lang(), 'navGetApp'))}</a></div>`
       : '';
   phone.innerHTML = modeBanner + screens[state.screen]();
+  // The demo panel is the demo's tool: real mode opens it only from Settings.
+  $('#situation-toggle').hidden = state.mode !== 'demo';
   updateChrome(state.screen);
   lastPhase = state.hold ? holdStatus(state.hold, state.phone, Date.now(), state.speed).phase : null;
   setCaption(state.screen === 'hold' && lastPhase ? `hold:${lastPhase}` : state.screen);
@@ -878,6 +977,7 @@ document.addEventListener('click', (e) => {
       go('home'); setPanel(true); document.querySelector('[data-preset="arrest"]')?.click(); return;
     }
     case 'enter-browser': {
+      if (state.mode == null) state.history = [];
       state.mode = 'browser'; state.signedIn = true; state.user.name = 'You';
       state.phone = { call: { kind: 'none', startedAt: null }, screenRecorded: false, remoteApp: null, message: '', messageScore: 0, messageTop: [] };
       state.hold = null; state.draft = null; state.released = null; return go('home');
@@ -896,10 +996,13 @@ document.addEventListener('click', (e) => {
     case 'manual': return go('manual');
     case 'pair': return go('pair');
     case 'settings': resetArmed = false; return go('settings');
+    case 'sign-in-phone': linkKey = newSecret(); return go('link');
+    case 'link-back': linkKey = null; return go(state.signedIn ? 'settings' : 'login');
+    case 'phone-sign-out': link = null; phoneFeed = []; localStorage.removeItem(LINK_STORE); return render();
     case 'open-panel': return setPanel(true);
     case 'reset-all':
       if (!resetArmed) { resetArmed = true; return render(); }
-      resetArmed = false; localStorage.clear(); state = freshState(); return render();
+      resetArmed = false; localStorage.clear(); link = null; phoneFeed = []; state = freshState(); return render();
     case 'open-hold': return go(state.hold ? 'hold' : 'home');
     case 'lang':
       state.user.lang = normalizeLang(el.dataset.lang);
@@ -972,23 +1075,28 @@ document.addEventListener('submit', async (e) => {
 
 /* ---------- Camera ---------- */
 
+let cameraTurn = 0;
 async function startCamera() {
+  const turn = ++cameraTurn;
   const msg = $('#cam-msg');
   if (!navigator.mediaDevices?.getUserMedia) { msg.textContent = t(lang(), 'noCamera'); return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-    if (state.screen !== 'scan') { stream.getTracks().forEach((t) => t.stop()); return; }
+    // Left Pay, or Pay was opened again, while the browser was still asking for the camera.
+    if (turn !== cameraTurn || state.screen !== 'scan') { stream.getTracks().forEach((t) => t.stop()); return; }
+    camera = { stream, timer: null };
     const video = document.createElement('video');
     video.setAttribute('playsinline', '');
     video.muted = true;
     video.srcObject = stream;
     $('#viewfinder').prepend(video);
     await video.play();
+    if (camera?.stream !== stream) return;
     msg.textContent = '';
     const detector = 'BarcodeDetector' in window ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    camera = { stream, timer: setInterval(async () => {
+    camera.timer = setInterval(async () => {
       let text = null;
       if (detector) {
         const codes = await detector.detect(video).catch(() => []);
@@ -1002,12 +1110,13 @@ async function startCamera() {
       if (!text) return;
       const p = parseUpi(text);
       if (p) { stopCamera(); startPayment(p, true); } else if (msg) msg.textContent = t(lang(), 'notUpiQr');
-    }, 350) };
+    }, 350);
   } catch {
     msg.textContent = t(lang(), 'cameraBlocked');
   }
 }
 function stopCamera() {
+  cameraTurn++;
   if (!camera) return;
   clearInterval(camera.timer);
   camera.stream.getTracks().forEach((t) => t.stop());
@@ -1191,6 +1300,12 @@ function boot() {
       $('#situation').hidden = true;
       return renderHelper(req, paired?.secret || null, req.by || paired?.elder || 'Your family member', false);
     }
+  }
+  if (hash.startsWith('#link=')) {
+    history.replaceState(null, '', baseUrl());
+    $('#situation').hidden = true;
+    $('#phone').innerHTML = `<section class="screen sheet"><div class="sheet-card"><h1>${esc(t(lang(), 'linkTitle'))}</h1><p class="lede">${esc(t(lang(), 'linkOpenedOnPhone'))}</p><a class="btn primary" href="${APK}">${esc(t(lang(), 'navGetApp'))}</a></div></section>`;
+    return;
   }
   // A trusted person's browser opens on their family member's alerts; #demo shows the normal demo.
   const pairedHelper = JSON.parse(localStorage.getItem(HELPER_STORE) || 'null');

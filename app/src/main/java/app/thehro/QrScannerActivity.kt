@@ -37,11 +37,10 @@ class QrScannerActivity : ComponentActivity() {
                 BarcodeScanning.getClient().process(selectedImage)
                     .addOnSuccessListener { codes ->
                         val validRaw = codes.mapNotNull { it.rawValue }.firstOrNull { raw ->
-                            runCatching { Upi.parse(android.net.Uri.parse(raw)) }.getOrNull() != null
+                            app.thehro.data.WebLink.isLink(raw) || runCatching { Upi.parse(android.net.Uri.parse(raw)) }.getOrNull() != null
                         }
                         val raw = validRaw
-                        val parsed = raw?.let { Upi.parse(android.net.Uri.parse(it)) }
-                        if (parsed != null && raw != null) {
+                        if (raw != null) {
                             resultHandled = true
                             setResult(Activity.RESULT_OK, intent.apply { data = android.net.Uri.parse(raw); putExtra("from_image", true) })
                             finish()
@@ -137,7 +136,7 @@ class QrScannerActivity : ComponentActivity() {
                 scanner.process(InputImage.fromMediaImage(image, proxy.imageInfo.rotationDegrees))
                     .addOnSuccessListener { codes ->
                         val raw = codes.mapNotNull { it.rawValue }.firstOrNull { value ->
-                            runCatching { Upi.parse(android.net.Uri.parse(value)) }.getOrNull() != null
+                            app.thehro.data.WebLink.isLink(value) || runCatching { Upi.parse(android.net.Uri.parse(value)) }.getOrNull() != null
                         }
                         if (raw != null && !resultHandled) {
                             resultHandled = true
