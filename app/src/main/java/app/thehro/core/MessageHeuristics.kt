@@ -37,6 +37,18 @@ object MessageHeuristics {
     private val localLanguageRemoteAccess = Regex("स्क्रीन शेयर|स्क्रीन साझा|रिमोट एक्सेस|anydesk|டீம் வியூவர்|திரையைப்? பகிர|தொலைநிலை அணுகல்", RegexOption.IGNORE_CASE)
     private val localLanguageMoneyMove = Regex("पैसे.{0,16}(?:भेज|ट्रांसफर)|सुरक्षित खाते|वेरिफिकेशन खाते|பணம்.{0,16}(?:அனுப்பு|மாற்று)|பாதுகாப்பான கணக்கு|சரிபார்ப்பு கணக்கு", RegexOption.IGNORE_CASE)
 
+    // Hindi and Tamil typed in English letters (Hinglish, Tanglish), the way most scam texts and WhatsApp messages are written.
+    private val romanCredentialRequest = Regex("\\b(?:otp|pin|password|cvv)\\b\\W{0,3}(?:\\w+\\s+){0,3}?(?:batao|bata\\s*do|bataiye|bhejo|bhej\\s*do|share\\s*karo|de\\s*do|dedo|bolo|sollunga|sollu|sollungal|anuppunga|anuppu|kudunga|sonna)\\b", RegexOption.IGNORE_CASE)
+    private val romanAuthority = Regex("\\b(?:police|cbi|cyber\\s*cell|crime\\s*branch|narcotics|customs|ed\\s+officer|income\\s*tax)\\b.{0,40}(?:bol\\s*raha|bol\\s*rahi|se\\s*hoon|case\\s*(?:hai|darj|file)|warrant|arrest|giraftar|fir\\b|pesuren|pesurom)", RegexOption.IGNORE_CASE)
+    private val romanUrgency = Regex("\\b(?:call\\s*mat\\s*kaat\\w*|phone\\s*mat\\s*rakh\\w*|kisi\\s*ko\\s*(?:mat|na|nahi)\\s*bata\\w*|abhi\\s*ke\\s*abhi|turant|jaldi\\s*karo|udane|udanadiyaga|yaar(?:u|i)kkum\\s*sollaa?dh\\w*|call\\s*(?:cut|kat)\\s*pannaa?dh\\w*)\\b|\\b(?:account|khata|sim|card)\\b.{0,24}\\b(?:band|block|suspend)\\b.{0,12}\\b(?:ho\\s*jayega|ho\\s*jaega|hoga|aagum|aayidum)\\b", RegexOption.IGNORE_CASE)
+    private val romanMoneyMove = Regex("\\b(?:paise|paisa|amount|rupees?)\\b.{0,24}\\b(?:bhej\\s*do|bhejo|transfer\\s*karo|daal\\s*do|anuppunga|anuppu)\\b|\\b(?:safe|secure|verification|rbi)\\s*account\\b", RegexOption.IGNORE_CASE)
+    // Banks write the same words to protect you: "OTP kisi ko mat batayein", "PIN share na karein". Those are taken out first.
+    private val romanProtective = Regex("\\b(?:otp|pin|password|cvv|code)\\b\\W{0,3}(?:\\w+\\s+){0,4}?(?:mat|na|nahi|naa|kabhi)\\s+(?:\\w+\\s+)?(?:bata\\w*|bhej\\w*|share\\w*|de\\w*|kar\\w*|sollaa?dh\\w*)", RegexOption.IGNORE_CASE)
+    // "Scan this QR to receive money": scanning a UPI QR can only ever send money.
+    private val receiveQr = Regex("\\bscan\\b.{0,30}\\b(?:to\\s*(?:receive|get)|for\\s*(?:receiving|refund|cashback|prize)|paise\\s*milenge|payment\\s*milega)|\\bqr\\b.{0,30}\\b(?:to\\s*receive|receive\\s*(?:money|payment|the\\s*payment))", RegexOption.IGNORE_CASE)
+    // An Android app sent as a file or link (APK) is how most phone takeovers start.
+    private val apkLink = Regex("\\b[\\w-]+\\.apk\\b", RegexOption.IGNORE_CASE)
+
     // A UPI ID, not an email: the handle after @ has no dot.
     private val vpaInText = Regex("[a-z0-9._-]{2,}@[a-z][a-z0-9]{1,30}(?![.\\w])", RegexOption.IGNORE_CASE)
 
@@ -55,6 +67,13 @@ object MessageHeuristics {
             if (localLanguageCredentialRequest.containsMatchIn(message) && none { it.startsWith("A request for an OTP") }) add("A request for an OTP, PIN, password, or card detail")
             if (localLanguageRemoteAccess.containsMatchIn(message) && none { it.startsWith("A request for remote") }) add("A request for remote access or screen sharing")
             if (localLanguageMoneyMove.containsMatchIn(message) && none { it.startsWith("A request to move") }) add("A request to move money or pay a fee")
+            val roman = romanProtective.replace(withoutProtectiveAdvice, " ")
+            if (romanUrgency.containsMatchIn(roman) && none { it.startsWith("Urgency") }) add("Urgency or a threat to act quickly")
+            if (romanAuthority.containsMatchIn(message) && none { it.startsWith("A claim") }) add("A claim of police or government authority")
+            if (romanCredentialRequest.containsMatchIn(roman) && none { it.startsWith("A request for an OTP") }) add("A request for an OTP, PIN, password, or card detail")
+            if (romanMoneyMove.containsMatchIn(message) && none { it.startsWith("A request to move") }) add("A request to move money or pay a fee")
+            if (receiveQr.containsMatchIn(message)) add("A request to scan a QR to receive money (scanning only ever sends money)")
+            if (apkLink.containsMatchIn(message)) add("A request to install an app from a file or link")
         }
         // The trained model is a second opinion: alone it can raise an alert only when it is very sure.
         val modelProbability = model?.probability(message) ?: 0.0

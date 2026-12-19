@@ -36,4 +36,25 @@ class MessageHeuristicsTest {
         assertTrue(result.findings.isEmpty())
         assertEquals(0.0, result.score, 0.0)
     }
+
+    // Most Indian scam texts are Hindi or Tamil typed in English letters.
+    @Test fun hinglishAndTanglishScamsAreCaughtByTheRules() {
+        for (text in listOf(
+            "Aapka bank account aaj band ho jayega. Turant KYC update karo, OTP batao",
+            "Main Mumbai police se bol raha hoon, aapke naam pe case hai, call mat kaatna aur kisi ko mat batana",
+            "Ungal bank account block aagum, udane OTP sollunga",
+            "Sir I am army officer, I will pay advance. Scan this QR to receive the payment",
+            "Download this app to get your refund: refund-help.apk",
+        )) assertTrue(text, MessageHeuristics.analyze(text).score >= AutomaticMessageMonitor.ALERT_THRESHOLD)
+    }
+
+    @Test fun banksWarningsAndEverydayHinglishAreNotFlagged() {
+        for (text in listOf(
+            "PIN kabhi share na karein, bank kabhi nahi poochta",
+            "Turant ghar aa jao, khana thanda ho raha hai",
+            "Bhai code bhejo jo kal class me likha tha",
+            "Scan the QR at the counter to pay for your order",
+        )) assertTrue(text, MessageHeuristics.analyze(text).score < AutomaticMessageMonitor.ALERT_THRESHOLD)
+        assertTrue(MessageHeuristics.analyze("OTP kisi ko mat batayein").findings.none { it.startsWith("A request for an OTP") })
+    }
 }
