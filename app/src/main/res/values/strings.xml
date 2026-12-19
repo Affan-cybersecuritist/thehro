@@ -470,6 +470,8 @@
         <item quantity="other">+ %1$d more messages checked today, nothing wrong</item>
     </plurals>
     <string name="trust_contacts_row">Trust my saved contacts</string>
-    <string name="trust_contacts_explain">A message from someone in your contacts is not called a scam for worried words alone. Thehro still warns if it asks for an OTP or PIN, screen sharing, or sends an app link, because accounts get hacked. Numbers you have not saved are also checked against scam reports from other Thehro users.</string>
-    <string name="trusted_senders_empty">No one yet. Open a message in Messages and tap Not a scam to always trust that sender.</string>
+    <string name="trust_contacts_explain">On: everyone in your contacts is trusted, except numbers saved in the last 7 days (scammers ask you to save their number). Off: only the people you choose are trusted. Trusted people are still warned about if they ask for an OTP or PIN, screen sharing, or send an app link, because accounts get hacked. Numbers you have not saved are checked against scam reports from other Thehro users.</string>
+    <string name="trusted_senders_empty">No one chosen yet. Tap Choose to pick family and friends, or tap Not a scam on a message.</string>
+    <string name="choose_trusted_row">Choose people to always trust</string>
+    <string name="trusted_added">%1$s will always be trusted</string>
 </resources>

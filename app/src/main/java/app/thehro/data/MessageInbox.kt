@@ -2,6 +2,7 @@ package app.thehro.data
 
 import android.content.Context
 import app.thehro.core.AutomaticMessageMonitor
+import app.thehro.core.ContactTrust
 import app.thehro.core.MessageCheck
 import app.thehro.core.SenderCheck
 import app.thehro.core.SenderFacts
@@ -94,17 +95,23 @@ object MessageInbox {
 
     /** Records the message; returns the sender-aware check when the user should be alerted, else null. */
     fun receive(context: Context, source: String, sender: String, text: String, ruleCheck: MessageCheck, now: Long = System.currentTimeMillis(), group: Boolean = false): MessageCheck? {
-        val saved = trustContacts(context) && fromSavedContact(context, sender, source, group)
-        val check = linkToCall(SenderCheck.apply(ruleCheck, SenderFacts(sender, saved), text), sender, text, app.thehro.telephony.CallGuard.recentCaller(context, now))
+        val inBook = fromSavedContact(context, sender, source, group)
+        if (inBook) ContactBook.refresh(context, now)
+        val firstSeen = if (inBook) ContactBook.firstSeen(context, sender) else null
+        val chosen = isTrusted(context, sender)
+        val saved = ContactTrust.trusted(chosen, inBook, firstSeen, trustContacts(context), now)
+        val check = linkToCall(SenderCheck.apply(ruleCheck, SenderFacts(sender, saved, newContact = !chosen && inBook && ContactTrust.isNew(firstSeen, now)), text),
+            sender, text, app.thehro.telephony.CallGuard.recentCaller(context, now))
         if (System.currentTimeMillis() - now > KEEP_MS) return null
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val list = load(context, now).toMutableList()
         if (isRepeat(list, source, sender, text, now)) return null
-        val trusted = isTrusted(context, sender)
+        val trusted = chosen && check.score < AutomaticMessageMonitor.ALERT_THRESHOLD
         list.add(0, InboxMessage(now, now, source, sender.ifBlank { "Unknown sender" }, text, check.score, check.findings, if (trusted) "trusted" else null))
         list.sortByDescending { it.at } // A message caught up after a restart goes where it belongs in time.
         prefs.edit().putString("messages", toJson(list.take(150))).apply()
         val label = if (source == "whatsapp") "WhatsApp" else "SMS"
+        // Someone you trust is still warned about when they ask for an OTP or screen sharing: their account may be hacked.
         if (trusted) {
             ActivityLog.add(context, source, false, "$label checked", "From ${sender.ifBlank { "a sender" }}, who you trust", now)
             return null

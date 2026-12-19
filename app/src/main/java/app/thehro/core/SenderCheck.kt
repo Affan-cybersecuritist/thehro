@@ -7,6 +7,8 @@ data class SenderFacts(
     val savedContact: Boolean = false,
     /** Thehro users who reported this number as a scam; 0 when unknown or offline. */
     val reports: Int = 0,
+    /** In the address book, but saved or first seen less than a week ago. */
+    val newContact: Boolean = false,
 )
 
 /** Words alone are not proof: the same sentence means different things from a friend, a bank's registered ID or a stranger. */
@@ -64,6 +66,10 @@ object SenderCheck {
                 score = minOf(score, .3)
             }
             else -> {
+                if (sender.newContact && findings.warnings().isNotEmpty()) {
+                    findings += "Saved to your contacts only this week. Scammers ask people to save their number so their messages look safe."
+                    score = maxOf(score, .65)
+                }
                 if (isPersonalNumber(name) && orgClaim.containsMatchIn(text)) {
                     findings += "Claims to be a bank, office or company, but comes from a personal number. Real ones send SMS from registered names like AX-HDFCBK."
                     score = maxOf(score, .7)
