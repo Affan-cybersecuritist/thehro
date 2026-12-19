@@ -1193,11 +1193,17 @@ function stopCamera() {
 /* ---------- The phone situation panel (simulated signals) ---------- */
 
 function setCall(kind, minsAgo = 0) {
+  const was = state.phone.call;
+  // Hanging up doesn't end the scam: the call stays linked to the next payment for half an hour, as on Android.
+  if (kind === 'none' && was && was.kind !== 'none' && was.startedAt) {
+    state.phone.recentCall = { endedAt: Date.now(), minutes: Math.max(0, Math.floor((Date.now() - was.startedAt) / MIN)), savedContact: was.savedContact ?? false, trust: was.trust || 'unknown', reports: was.reports || 0 };
+  } else if (kind !== 'none') state.phone.recentCall = null;
   state.phone.call = kind === 'none' ? { kind: 'none', startedAt: null } : { kind, startedAt: Date.now() - minsAgo * MIN };
   syncPanel();
 }
 
 function setMessage(text) {
+  if (text !== state.phone.message) state.phone.messageAt = text.trim() ? Date.now() : null;
   state.phone.message = text;
   if (text.trim()) {
     const p = predict(model, text);
@@ -1242,6 +1248,8 @@ function applyPreset(name) {
   if (state.mode === 'demo') { state.history = []; state.ledger = []; }
   state.phone.screenRecorded = p.screenRecorded;
   state.phone.remoteApp = p.remoteApp;
+  state.phone.recentCall = null;
+  state.phone.call = { kind: 'none', startedAt: null };
   setCall(p.call.kind, p.call.minsAgo || 0);
   setMessage(p.message);
   go('home');

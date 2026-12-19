@@ -449,6 +449,15 @@
     <string name="r_call_context">You\'re on a call while paying someone with warning signs. A call alone isn\'t a scam, but scammers keep people on the phone while they pay.</string>
     <string name="r_call_international">The call is from an international number.</string>
     <string name="r_message_during_call">A warning message arrived around the time of this call. Scammers often send fake notices while they keep you on the line.</string>
+    <string name="r_call_trusted">You\'re on a call with someone you picked in Thehro. If they are the one asking for this payment, make sure it\'s really them.</string>
+    <string name="r_call_saved">You\'re on a call with a saved contact while paying someone with warning signs. Accounts and SIMs get hijacked, so check before paying.</string>
+    <string name="r_recent_call">A number you haven\'t saved called you a few minutes ago. Scammers often hang up, send a UPI ID or QR, and say pay before they call back.</string>
+    <string name="r_recent_call_saved">A saved contact called you a few minutes ago. If that call is why you\'re paying, check with them on the number you know.</string>
+    <string name="r_message_from_caller">The message with this payment came from the number that called you. Call, then message, then pay is how most UPI scams run.</string>
+    <string name="r_call_long">The call has lasted a long time. Scammers keep people on the phone for a long time.</string>
+    <string name="r_call_reported">Several Thehro users reported the number that called you as a scam.</string>
+    <string name="r_call_reported_few">One or two Thehro users reported the number that called you. A few reports can be a mistake, so this alone doesn\'t hold your payment.</string>
+    <string name="r_call_repeat">This number has called you again and again in the last hour. Scammers keep calling back to keep up the pressure.</string>
     <string name="r_call_unknown">The caller\'s number is not saved in your contacts.</string>
     <string name="r_call_very_long">That\'s a very long call to be paying during.</string>
     <string name="qr_none_in_image">No UPI payment QR or sign-in code in that image. Nothing was opened; choose another image or scan with the camera.</string>

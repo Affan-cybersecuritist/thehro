@@ -2146,7 +2146,7 @@ private fun HowItDecidesCard() {
 
 private fun humanWarning(ctx: Context, payment: Payment, assessment: app.thehro.core.RiskAssessment): String {
     val amount = "₹${"%,.0f".format(Locale("en", "IN"), payment.amount)}"
-    val signal = assessment.reasons.firstOrNull { it.id != "call-context" }?.local(ctx) ?: ctx.getString(R.string.warn_fallback)
+    val signal = assessment.reasons.firstOrNull { it.id !in setOf("call-context", "call-trusted", "call-saved") }?.local(ctx) ?: ctx.getString(R.string.warn_fallback)
     return ctx.getString(R.string.warn_speech, amount, payment.name.ifBlank { payment.vpa }, signal)
 }
 
@@ -2164,6 +2164,9 @@ private val reasonStrings = mapOf(
     "caller-asks-pay" to R.string.r_caller_asks_pay, "caller-authority" to R.string.r_caller_authority, "caller-stay-on" to R.string.r_caller_stay_on,
     "call-context" to R.string.r_call_context, "call-international" to R.string.r_call_international, "message-during-call" to R.string.r_message_during_call,
     "call-unknown" to R.string.r_call_unknown, "call-very-long" to R.string.r_call_very_long,
+    "call-trusted" to R.string.r_call_trusted, "call-saved" to R.string.r_call_saved, "recent-call" to R.string.r_recent_call,
+    "recent-call-saved" to R.string.r_recent_call_saved, "message-from-caller" to R.string.r_message_from_caller, "call-long" to R.string.r_call_long,
+    "call-reported" to R.string.r_call_reported, "call-reported-few" to R.string.r_call_reported_few, "call-repeat" to R.string.r_call_repeat,
 )
 
 // Scam scripts in the app's language; the core keeps English for tests and as a fallback.
@@ -2178,7 +2181,9 @@ private val scriptStrings = mapOf(
     "sextortion" to Triple(R.string.script_sextortion_name, R.string.script_sextortion_ending, R.string.script_sextortion_action),
 )
 
-private fun RiskReason.local(ctx: Context): String = reasonStrings[id]?.let(ctx::getString) ?: text
+// English shows the engine's own sentence, which carries exact minutes, names and counts; Hindi and Tamil use the translated line.
+private fun RiskReason.local(ctx: Context): String =
+    if (ctx.resources.configuration.locales[0].language == "en") text else reasonStrings[id]?.let(ctx::getString) ?: text
 
 @Composable
 private fun WelcomeScreen(onDemo: () -> Unit, onReal: () -> Unit) {
@@ -2396,9 +2401,10 @@ private fun HoldInterventionScreen(
                         var aiRead by remember(requestId) { mutableStateOf(aiPrefs.getString("ai_$requestId", null)) }
                         LaunchedEffect(requestId) {
                             if (aiRead != null || requestId.isBlank()) return@LaunchedEffect
-                            val facts = "Not a message: this is what happened on the user's phone before Thehro paused a payment. " + story.joinToString(" ") +
-                                " Explain the risk to this person and what they should do."
-                            val r = app.thehro.data.CommunityReports.explain(holdContext, app.thehro.data.MessageInbox.maskNumbers(facts))
+                            val facts = org.json.JSONObject().put("pause_reasons", org.json.JSONArray(ids.toList()))
+                                .put("amount_rupees", payment.amount.toLong()).put("first_payment_to_this_upi_id", "new-payee" in ids)
+                                .put("call_live_now", callActive).put("waiting_for", if (state is HoldState.Cooling) "the wait after the call" else "the call to end")
+                            val r = app.thehro.data.CommunityReports.explain(holdContext, app.thehro.data.MessageInbox.maskNumbers(story.joinToString(" ")), "hold", facts)
                             if (r != null) { aiRead = "${r.optString("reason")} ${r.optString("tip")}".trim(); aiPrefs.edit().putString("ai_$requestId", aiRead).apply() }
                         }
                         aiRead?.takeIf { it.isNotBlank() }?.let {
@@ -2634,9 +2640,14 @@ private fun CallCheckSection(callActive: Boolean, demoMode: Boolean, answers: Se
     val askAi: () -> Unit = {
         ai = ctx.getString(R.string.asking_thehro_ai)
         scope.launch {
-            val r = app.thehro.data.CommunityReports.explain(ctx, app.thehro.data.MessageInbox.maskNumbers("A caller who says they are ${who.ifBlank { "someone" }} told the user on the phone: $said"))
+            // The caller's words go as text; who they claim to be and what they ask go as facts, so the AI reads the whole call.
+            val facts = org.json.JSONObject().put("caller_claims_to_be", who.ifBlank { "not said" })
+                .put("caller_asks", org.json.JSONArray(asks.toList())).put("call_live_now", callActive)
+            val r = app.thehro.data.CommunityReports.explain(ctx, app.thehro.data.MessageInbox.maskNumbers(said), "call", facts)
             ai = if (r == null) ctx.getString(R.string.ai_no_answer_short) else "${r.optString("reason")} ${r.optString("tip")}".trim()
-            aiScript = r?.let { app.thehro.core.ScamScripts.fromAiReading(it.optString("reason") + " " + it.optString("tip")) }
+            // The AI names the script directly; older servers don't, and then its wording is matched as before.
+            aiScript = r?.let { reply -> app.thehro.core.ScamScripts.all.firstOrNull { it.id == reply.optString("script") }
+                ?: app.thehro.core.ScamScripts.fromAiReading(reply.optString("reason") + " " + reply.optString("tip")) }
         }
     }
     LaunchedEffect(said, keywordScript) {

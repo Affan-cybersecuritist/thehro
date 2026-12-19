@@ -117,7 +117,7 @@ object MessageInbox {
             return null
         }
         ActivityLog.message(context, source, check, AutomaticMessageMonitor.ALERT_THRESHOLD)
-        if (aiEnabled(context) && needsAi(sender, text, check, saved)) aiScope.launch { aiReview(context.applicationContext, now, source, sender, label, text, check) }
+        if (aiEnabled(context) && needsAi(sender, text, check, saved)) aiScope.launch { aiReview(context.applicationContext, now, source, sender, label, text, check, aiFacts(context, source, sender, saved, inBook, check, now)) }
         // The number itself, checked against scam reports from other Thehro users (only its hash leaves the phone).
         val number = phoneNumber(sender)
         if (!saved && number != null) aiScope.launch { reportedSender(context.applicationContext, now, source, sender, number, label, text, check) }
@@ -145,12 +145,33 @@ object MessageInbox {
         aiScope.launch { CommunityReports.alertTrusted(app, "message", "Scam-style $label from ${sender.ifBlank { "an unknown sender" }}", "\"${maskNumbers(text).take(240)}\"\n${findings.take(2).joinToString("; ")}") }
     }
 
-    private suspend fun aiReview(context: Context, id: Long, source: String, sender: String, label: String, text: String, check: MessageCheck) {
-        val r = CommunityReports.explain(context, maskNumbers(text)) ?: return
+    /** What the phone knows about this message beyond its words. Only plain facts: no number, name or contact leaves the phone. */
+    fun aiFacts(context: Context, source: String, sender: String, saved: Boolean, inBook: Boolean, check: MessageCheck, now: Long = System.currentTimeMillis()): JSONObject {
+        val caller = app.thehro.telephony.CallGuard.recentCaller(context, now)
+        val fromCaller = caller != null && senderKey(sender) in caller.keys
+        val kind = when {
+            saved -> "a contact the user trusts"
+            inBook -> "in the user's contacts, saved recently or not trusted yet"
+            isBusinessSender(sender) -> "a registered business sender (DLT header)"
+            SenderCheck.isForeign(sender) -> "an unsaved foreign number"
+            phoneNumber(sender) != null -> "an unsaved Indian mobile number"
+            source == "whatsapp" -> "a WhatsApp name that is not in contacts"
+            else -> "unknown"
+        }
+        return JSONObject().put("channel", if (source == "whatsapp") "WhatsApp" else "SMS").put("sender", kind)
+            .put("sender_called_user_in_last_hour", fromCaller)
+            .put("user_on_a_call_now", app.thehro.telephony.CallGuard.isLive(context))
+            .put("contains_upi_id", check.vpas.isNotEmpty())
+            .put("rule_findings", org.json.JSONArray(check.findings.warnings().take(4)))
+    }
+
+    private suspend fun aiReview(context: Context, id: Long, source: String, sender: String, label: String, text: String, check: MessageCheck, facts: JSONObject? = null) {
+        val r = CommunityReports.explain(context, maskNumbers(text), "message", facts) ?: return
         val verdict = r.optString("verdict")
         val reason = r.optString("reason").trim().trimEnd('.')
         val raise = verdict == "scam" && check.score < AutomaticMessageMonitor.ALERT_THRESHOLD
-        val raised = MessageCheck(.75, check.findings + "Thehro's AI: $reason", check.vpas)
+        val script = app.thehro.core.ScamScripts.all.firstOrNull { it.id == r.optString("script") }
+        val raised = MessageCheck(.75, check.findings + "Thehro's AI: $reason${script?.let { " (script: ${it.name})" }.orEmpty()}", check.vpas)
         update(context, id) { if (raise) it.copy(ai = verdict, aiReason = reason, score = raised.score, findings = raised.findings) else it.copy(ai = verdict, aiReason = reason) }
         if (!raise) return
         AutomaticMessageSignalStore.save(context, source, raised, sender = sender)

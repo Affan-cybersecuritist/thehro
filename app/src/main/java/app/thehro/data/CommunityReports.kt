@@ -38,10 +38,15 @@ object CommunityReports {
     }
 
     /** Gemini's plain-words opinion through the Supabase "explain" function. Only called when the user taps; null when offline. */
-    suspend fun explain(context: Context, text: String): JSONObject? = withContext(Dispatchers.IO) {
+    /** mode: "message" (an SMS or WhatsApp text), "call" (what a caller said and asked) or "hold" (why a payment was paused).
+     *  facts: what the phone already checked (sender saved or not, called just now, reports, rule findings), so the AI judges
+     *  the situation and not the words alone. The answer comes in the app's language and names the scam script it saw. */
+    suspend fun explain(context: Context, text: String, mode: String = "message", facts: JSONObject? = null): JSONObject? = withContext(Dispatchers.IO) {
         val result = runCatching {
             val token = token(context) ?: return@runCatching "offline" to null
-            val (code, body) = post("/functions/v1/explain", JSONObject().put("text", text.take(2000)).toString(), token, 20_000)
+            val lang = context.resources.configuration.locales[0].language.takeIf { it in setOf("en", "hi", "ta") } ?: "en"
+            val request = JSONObject().put("text", text.take(2000)).put("mode", mode).put("lang", lang).apply { if (facts != null) put("facts", facts) }
+            val (code, body) = post("/functions/v1/explain", request.toString(), token, 20_000)
             when (code) { 200 -> "ok" to JSONObject(body); 429 -> "limit" to null; else -> "error" to null }
         }.getOrDefault("offline" to null)
         // Remembered quietly for Settings; the user is never interrupted about AI availability.

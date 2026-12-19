@@ -115,10 +115,10 @@ object RiskEngine {
             add("message-from-caller", 20, "The message with this payment came from the number that called you. Call, then message, then pay is how most UPI scams run.")
         if (recent != null && hasIndependentRisk && recent.trust != CallerTrust.TRUSTED) {
             val ago = max(0, (now - recent.endedAt) / 60_000)
-            val who = when { recent.trust == CallerTrust.SAVED -> recent.label?.let { "$it" } ?: "A saved contact"; recent.savedContact == true -> "A number saved only recently"; else -> "A number you haven't saved" }
+            val who = when { recent.trust == CallerTrust.SAVED -> recent.label ?: "A saved contact"; recent.savedContact == true -> "A number saved only recently"; else -> "A number you haven't saved" }
             val whenText = if (ago < 1) "just now" else "$ago minute${if (ago == 1L) "" else "s"} ago"
             if (Reports.confirmed(recent.reports)) add("call-reported", 35, "${recent.reports} Thehro users reported the number that called you $whenText as a scam.")
-            add("recent-call", if (recent.trust == CallerTrust.SAVED) 10 else 25,
+            add(if (recent.trust == CallerTrust.SAVED) "recent-call-saved" else "recent-call", if (recent.trust == CallerTrust.SAVED) 10 else 25,
                 "$who called you $whenText. Scammers often hang up, send a UPI ID or QR, and say pay before they call back.")
             if (recent.minutes >= 10) add("call-long", 10, "That call lasted ${recent.minutes} minutes.")
             if (recent.international) add("call-international", 10, "That call was from an international number.")
@@ -128,8 +128,8 @@ object RiskEngine {
             else if (Reports.hint(phone.call.reports)) add("call-reported-few", 10, "${phone.call.reports} Thehro user${if (phone.call.reports == 1) "" else "s"} reported the number you're on a call with. A few reports can be a mistake or a prank, so this alone doesn't hold your payment.")
             if (phone.call.recentCalls >= 2) add("call-repeat", 10, "This number has called you ${phone.call.recentCalls} times in the last hour. Scammers keep calling back to keep up the pressure.")
             when (phone.call.trust) {
-                CallerTrust.TRUSTED -> add("call-context", 10, "You're on a call with ${phone.call.label ?: "someone you trust"}, who you picked in Thehro. If they are the one asking for this payment, make sure it's really them.")
-                CallerTrust.SAVED -> add("call-context", 20, "You're on a call with ${phone.call.label ?: "a saved contact"} while paying someone with warning signs. Accounts and SIMs get hijacked, so check before paying.")
+                CallerTrust.TRUSTED -> add("call-trusted", 10, "You're on a call with ${phone.call.label ?: "someone you trust"}, who you picked in Thehro. If they are the one asking for this payment, make sure it's really them.")
+                CallerTrust.SAVED -> add("call-saved", 20, "You're on a call with ${phone.call.label ?: "a saved contact"} while paying someone with warning signs. Accounts and SIMs get hijacked, so check before paying.")
                 CallerTrust.UNKNOWN -> add("call-context", 30, "You're on a call while paying someone with warning signs. A call alone isn't a scam, but scammers keep people on the phone while they pay.")
             }
             if (phone.call.international) add("call-international", 10, "The call is from an international number.")

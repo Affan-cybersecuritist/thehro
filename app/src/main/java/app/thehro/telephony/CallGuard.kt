@@ -38,6 +38,8 @@ object CallGuard {
         }
     }
 
+    fun isLive(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("kind", null) != null
+
     /** Who called in the last hour (phone or WhatsApp): their number and saved name as sender keys, to link their messages. */
     data class RecentCaller(val keys: Set<String>, val saved: Boolean, val label: String)
 

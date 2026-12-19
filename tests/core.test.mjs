@@ -119,3 +119,35 @@ test('a swapped shop QR is held, the real shop is not', () => {
   assert.equal(assess({ vpa: 'ravikirana@okaxis', name: 'Ravi Kirana', amount: 600 }, calm, paid, noon).level, 'clear');
   assert.ok(!assess({ vpa: 'meena.tailor@oksbi', name: 'Meena Tailor', amount: 600 }, calm, paid, noon).reasons.some((r) => r.id === 'qr-swap'));
 });
+
+// Same rules as Android's RiskEngine: the call that just ended, the caller's message, who the caller is, and only a call back restarting the wait.
+test('a call that ended a few minutes ago still counts for a new payee', async () => {
+  const { assess } = await import('../web/js/risk.js');
+  const now = Date.now();
+  const phone = { call: { kind: 'none', startedAt: null }, messageScore: 0, recentCall: { endedAt: now - 4 * 60000, minutes: 18, savedContact: false } };
+  const r = assess({ vpa: 'newshop@okaxis', name: 'New shop', amount: 600 }, phone, [], now);
+  assert.ok(r.reasons.some((x) => x.id === 'recent-call'));
+  assert.equal(r.level, 'hold');
+  const later = assess({ vpa: 'newshop@okaxis', name: 'New shop', amount: 600 }, { ...phone, recentCall: { ...phone.recentCall, endedAt: now - 40 * 60000 } }, [], now);
+  assert.ok(!later.reasons.some((x) => x.id === 'recent-call'));
+});
+
+test('a trusted caller weighs less than a stranger, and look-alike handles are flagged', async () => {
+  const { assess, isLookAlikeHandle } = await import('../web/js/risk.js');
+  const now = Date.now();
+  const pay = { vpa: 'newshop@okaxis', name: 'New shop', amount: 600 };
+  const stranger = assess(pay, { call: { kind: 'unknown', startedAt: now, savedContact: false }, messageScore: 0 }, [], now);
+  const trusted = assess(pay, { call: { kind: 'unknown', startedAt: now, trust: 'trusted', label: 'Amma' }, messageScore: 0 }, [], now);
+  assert.equal(stranger.level, 'hold');
+  assert.equal(trusted.level, 'check');
+  assert.ok(isLookAlikeHandle('sbirefund') && !isLookAlikeHandle('oksbi') && !isLookAlikeHandle('newbankxyz'));
+});
+
+test('only a call back restarts the wait', async () => {
+  const { tickHold } = await import('../web/js/risk.js');
+  const now = Date.now();
+  const cooling = { minutes: 30, clockStartedAt: now - 5 * 60000 };
+  assert.equal(tickHold(cooling, { call: { kind: 'unknown', startedAt: now } }, now).clockStartedAt, null);
+  assert.equal(tickHold(cooling, { call: { kind: 'unknown', startedAt: now, outgoing: true } }, now).clockStartedAt, cooling.clockStartedAt);
+  assert.equal(tickHold(cooling, { call: { kind: 'internet', startedAt: now, trust: 'trusted' } }, now).clockStartedAt, cooling.clockStartedAt);
+});
