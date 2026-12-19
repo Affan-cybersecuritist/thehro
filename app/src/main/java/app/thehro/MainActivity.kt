@@ -2126,6 +2126,18 @@ private val reasonStrings = mapOf(
     "call-unknown" to R.string.r_call_unknown, "call-very-long" to R.string.r_call_very_long,
 )
 
+// Scam scripts in the app's language; the core keeps English for tests and as a fallback.
+private val scriptStrings = mapOf(
+    "digital-arrest" to Triple(R.string.script_digital_arrest_name, R.string.script_digital_arrest_ending, R.string.script_digital_arrest_action),
+    "courier" to Triple(R.string.script_courier_name, R.string.script_courier_ending, R.string.script_courier_action),
+    "kyc" to Triple(R.string.script_kyc_name, R.string.script_kyc_ending, R.string.script_kyc_action),
+    "power" to Triple(R.string.script_power_name, R.string.script_power_ending, R.string.script_power_action),
+    "buyer" to Triple(R.string.script_buyer_name, R.string.script_buyer_ending, R.string.script_buyer_action),
+    "prize" to Triple(R.string.script_prize_name, R.string.script_prize_ending, R.string.script_prize_action),
+    "job" to Triple(R.string.script_job_name, R.string.script_job_ending, R.string.script_job_action),
+    "sextortion" to Triple(R.string.script_sextortion_name, R.string.script_sextortion_ending, R.string.script_sextortion_action),
+)
+
 private fun RiskReason.local(ctx: Context): String = reasonStrings[id]?.let(ctx::getString) ?: text
 
 @Composable
@@ -2578,10 +2590,11 @@ private fun CallCheckSection(callActive: Boolean, demoMode: Boolean, answers: Se
                 Text(s(if (danger) R.string.scam_hang_up else if (lines.isEmpty()) R.string.nothing_wrong_yet else R.string.check_before_pay),
                     style = MaterialTheme.typography.titleLarge, color = if (danger) Color(0xFFB42318) else Color(0xFF8A5A00), fontWeight = FontWeight.Bold)
                 // The named script: how this exact scam usually ends, so the user sees where the call is heading.
-                if (script != null) Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(s(R.string.cc_script, script.name), style = MaterialTheme.typography.titleMedium, color = Color(0xFFB42318), fontWeight = FontWeight.Bold)
-                    Text(s(R.string.cc_how_ends) + " " + script.ending, style = MaterialTheme.typography.bodyMedium, color = ink)
-                    Text("→ " + script.action, style = MaterialTheme.typography.bodyMedium, color = ink, fontWeight = FontWeight.SemiBold)
+                val scriptText = script?.let { sc -> scriptStrings[sc.id]?.let { (n, e, a) -> Triple(s(n), s(e), s(a)) } ?: Triple(sc.name, sc.ending, sc.action) }
+                if (scriptText != null) Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(s(R.string.cc_script, scriptText.first), style = MaterialTheme.typography.titleMedium, color = Color(0xFFB42318), fontWeight = FontWeight.Bold)
+                    Text(s(R.string.cc_how_ends) + " " + scriptText.second, style = MaterialTheme.typography.bodyMedium, color = ink)
+                    Text("→ " + scriptText.third, style = MaterialTheme.typography.bodyMedium, color = ink, fontWeight = FontWeight.SemiBold)
                 }
                 lines.forEach { Text("•  $it", style = MaterialTheme.typography.bodyLarge, color = ink) }
                 if (lines.isEmpty() && script == null) Text(s(R.string.still_never_pay), style = MaterialTheme.typography.bodyMedium, color = ink)
