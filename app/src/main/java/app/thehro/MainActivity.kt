@@ -393,7 +393,8 @@ class MainActivity : ComponentActivity() {
                 val callPrefs = getSharedPreferences("call_context", MODE_PRIVATE)
                 val fresh = System.currentTimeMillis() - callPrefs.getLong("observed_at", 0L) < 120_000
                 val saved = if (fresh && callPrefs.contains("saved_contact")) callPrefs.getBoolean("saved_contact", false) else null
-                observedCall.value = CallSignal(CallSignal.Kind.UNKNOWN, activeCallStartedAt, saved, fresh && callPrefs.getBoolean("international", false))
+                observedCall.value = CallSignal(CallSignal.Kind.UNKNOWN, activeCallStartedAt, saved, fresh && callPrefs.getBoolean("international", false),
+                    if (fresh) callPrefs.getInt("reports", 0) else 0, if (fresh) callPrefs.getInt("recent_calls", 0) else 0)
             }
         }
     }
@@ -1222,7 +1223,7 @@ private fun FinalistHomeScreen(
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0C7)), shape = RoundedCornerShape(22.dp)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(s(R.string.scam_style, automaticMessageSignal.source, if (mins == 0L) s(R.string.just_now) else s(R.string.min_ago, mins.toInt())), style = MaterialTheme.typography.titleMedium, color = Color(0xFF6B4500), fontWeight = FontWeight.SemiBold)
-                            automaticMessageSignal.findings.take(3).forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF6B4500)) }
+                            automaticMessageSignal.findings.filterNot { it.startsWith(app.thehro.core.SenderCheck.NOTE) }.take(3).forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF6B4500)) }
                             Text(s(R.string.dont_pay_message), style = MaterialTheme.typography.bodySmall, color = Color(0xFF8A5A00))
                             TextButton(onClick = onForgetMessageSignal, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text(s(R.string.ignore_sender)) }
                         }
@@ -1348,7 +1349,11 @@ private fun FinalistHomeScreen(
                         style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
                 val trustedSenders = remember { mutableStateOf(app.thehro.data.MessageInbox.trustedSenders(ctx)) }
-                if (trustedSenders.value.isNotEmpty()) SettingsSection(s(R.string.trusted_senders)) {
+                var trustContacts by remember { mutableStateOf(app.thehro.data.MessageInbox.trustContacts(ctx)) }
+                SettingsSection(s(R.string.trusted_senders)) {
+                    SettingsRow(s(R.string.trust_contacts_row), onOff(trustContacts)) { trustContacts = !trustContacts; app.thehro.data.MessageInbox.setTrustContacts(ctx, trustContacts) }
+                    Text(s(R.string.trust_contacts_explain), style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    if (trustedSenders.value.isEmpty()) Text(s(R.string.trusted_senders_empty), style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                     trustedSenders.value.sorted().forEach { sender ->
                         SettingsRow(sender, s(R.string.remove)) { app.thehro.data.MessageInbox.setTrusted(ctx, sender, false); trustedSenders.value = app.thehro.data.MessageInbox.trustedSenders(ctx) }
                     }
@@ -1817,7 +1822,7 @@ private fun InboxMessageCard(m: app.thehro.data.InboxMessage, expanded: Boolean,
         m.verdict == "scam" -> s(R.string.you_marked_scam) to Color(0xFFB42318)
         m.verdict == "safe" || m.verdict == "trusted" -> s(R.string.not_scam) to Color(0xFF1E7A4F)
         alert -> s(R.string.looks_scam) to Color(0xFFB42318)
-        m.findings.isNotEmpty() -> s(R.string.be_careful) to Color(0xFF8A5A00)
+        m.findings.any { !it.startsWith(app.thehro.core.SenderCheck.NOTE) } -> s(R.string.be_careful) to Color(0xFF8A5A00)
         else -> s(R.string.looks_normal) to Color(0xFF1E7A4F)
     }
     val number = app.thehro.data.MessageInbox.phoneNumber(m.sender)
@@ -1837,7 +1842,11 @@ private fun InboxMessageCard(m: app.thehro.data.InboxMessage, expanded: Boolean,
             if (m.ai != null) Text(s(R.string.ai_line, s(when (m.ai) { "scam" -> R.string.ai_scam; "suspicious" -> R.string.ai_suspicious; else -> R.string.ai_safe }), m.aiReason.orEmpty()),
                 style = MaterialTheme.typography.bodySmall, color = if (m.ai == "safe") Color(0xFF1E7A4F) else Color(0xFFB42318), maxLines = if (expanded) 8 else 2, overflow = TextOverflow.Ellipsis)
             if (!expanded) return@Column
-            m.findings.filterNot { it.startsWith("Thehro's AI: ") }.forEach { Text("⚠  $it", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8A5A00)) }
+            m.findings.filterNot { it.startsWith("Thehro's AI: ") }.forEach {
+                // Notes about the sender explain why Thehro stayed calm; they are not warnings.
+                if (it.startsWith(app.thehro.core.SenderCheck.NOTE)) Text("✓  ${it.removePrefix(app.thehro.core.SenderCheck.NOTE)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF1E7A4F))
+                else Text("⚠  $it", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8A5A00))
+            }
             var aiAnswer by remember(m.id) { mutableStateOf<String?>(null) }
             if (m.ai != null) Unit else if (aiAnswer == null) {
                 TextButton(onClick = {

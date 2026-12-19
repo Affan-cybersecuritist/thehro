@@ -1,0 +1,61 @@
+package app.thehro.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SenderCheckTest {
+    private val alert = AutomaticMessageMonitor.ALERT_THRESHOLD
+    private fun check(text: String, sender: SenderFacts) = SenderCheck.apply(MessageHeuristics.analyze(text), sender, text)
+
+    @Test fun friendUsingWorriedWordsIsNotAScam() {
+        val text = "Urgent, call me right now, the police came to the shop"
+        assertTrue(MessageHeuristics.analyze(text).score > 0) // the words alone look worrying
+        val r = check(text, SenderFacts("Vedant", savedContact = true))
+        assertTrue(r.score < .3)
+        assertTrue(r.findings.warnings().size < r.findings.size || r.findings.isEmpty())
+        assertTrue(r.findings.warnings().none { it.contains("Vedant") })
+    }
+
+    @Test fun hackedFriendAskingForAnOtpStillAlerts() {
+        val r = check("Hey send me the OTP you just got, urgent", SenderFacts("Vedant", savedContact = true))
+        assertTrue(r.score >= alert)
+        assertTrue(r.findings.warnings().any { it.contains("Accounts get hacked") })
+    }
+
+    @Test fun friendSharingAUpiIdIsACheckNotAnAlert() {
+        val r = check("Send 500 to vedant.k@okaxis for dinner", SenderFacts("Vedant", savedContact = true))
+        assertTrue(r.score < alert)
+    }
+
+    @Test fun personalNumberPretendingToBeABankAlerts() {
+        val text = "Dear customer your SBI KYC has expired, update today"
+        val r = check(text, SenderFacts("+91 98765 43210"))
+        assertTrue(r.score >= alert)
+        assertTrue(r.findings.any { it.contains("personal number") })
+        // The same words from the bank's registered sender ID are not flagged for words alone.
+        assertTrue(check(text, SenderFacts("AX-SBIBNK-S")).score < alert)
+    }
+
+    @Test fun registeredSenderStillAlertsForAnOtpRequest() {
+        assertTrue(check("Share your OTP to stop the debit immediately", SenderFacts("VM-HDFCBK")).score >= alert)
+    }
+
+    @Test fun communityReportsAndDangerousLinksAlertEvenFromContacts() {
+        assertTrue(check("hi", SenderFacts("9876543210", reports = 2)).score >= alert)
+        val r = check("Install this http://bit.ly/x then app.apk", SenderFacts("Vedant", savedContact = true))
+        assertTrue(r.score >= alert)
+    }
+
+    @Test fun strangersShortLinkAndForeignNumberAreWarningSigns() {
+        assertTrue(check("see this bit.ly/abc", SenderFacts("9876543210")).score >= .5)
+        assertTrue(check("Work from home, earn money immediately", SenderFacts("+84 912 345 678")).score >= alert)
+    }
+
+    @Test fun ordinaryMessageFromAStrangerStaysQuiet() {
+        val r = check("Hi, is the flat still available?", SenderFacts("9876543210"))
+        assertEquals(0.0, r.score, 0.0)
+        assertFalse(r.findings.warnings().isNotEmpty())
+    }
+}

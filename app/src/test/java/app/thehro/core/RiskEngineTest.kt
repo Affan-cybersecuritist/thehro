@@ -187,4 +187,29 @@ class RiskEngineTest {
         val noCall = RiskEngine.assess(Payment(history.first().vpa, "Known", 600.0), PhoneSignals(callAnswers = setOf("asks-pay")), history, now)
         assertEquals(Level.CLEAR, noCall.level)
     }
+
+    @Test fun aReportedCallerHoldsEvenAKnownPayeeAndDoublesTheWait() {
+        // Paying someone you have paid before, while a number other users reported is on the line.
+        val reported = PhoneSignals(CallSignal(CallSignal.Kind.UNKNOWN, now - 5 * 60_000, savedContact = false, reports = 3))
+        val result = RiskEngine.assess(Payment("ravikirana@okaxis", "Ravi", 600.0), reported, history, now)
+        assertEquals(Level.HOLD, result.level)
+        assertTrue(result.reasons.any { it.id == "call-reported" })
+        assertEquals(60, result.holdMinutes)
+        // The same known payment on an ordinary call is not held.
+        val plain = PhoneSignals(CallSignal(CallSignal.Kind.UNKNOWN, now - 5 * 60_000, savedContact = false))
+        assertEquals(Level.CLEAR, RiskEngine.assess(Payment("ravikirana@okaxis", "Ravi", 600.0), plain, history, now).level)
+    }
+
+    @Test fun aStrangerCallingAgainAndAgainAddsPressure() {
+        val again = PhoneSignals(CallSignal(CallSignal.Kind.UNKNOWN, now - 60_000, savedContact = false, recentCalls = 3))
+        val result = RiskEngine.assess(Payment("new.person@ybl", "New", 900.0), again, history, now)
+        assertTrue(result.reasons.any { it.id == "call-repeat" })
+    }
+
+    @Test fun senderNotesAreNotShownAsWarningsOnThePayment() {
+        val phone = PhoneSignals(messageScore = .5, messageFindings = listOf("A request to move money or pay a fee", SenderCheck.NOTE + "Vedant is in your contacts."))
+        val text = RiskEngine.assess(Payment("new.person@ybl", "New", 900.0), phone, history, now).reasons.joinToString { it.text }
+        assertTrue(text.contains("move money"))
+        assertTrue(!text.contains("Vedant"))
+    }
 }

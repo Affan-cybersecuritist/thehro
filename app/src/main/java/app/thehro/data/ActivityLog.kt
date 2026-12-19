@@ -40,7 +40,8 @@ object ActivityLog {
         val label = if (source == "whatsapp") "WhatsApp" else "SMS"
         val kind = if (source == "whatsapp") "whatsapp" else "sms"
         if (check.score >= alertThreshold) add(context, kind, true, "Scam-style $label", check.findings.take(2).joinToString(" · "))
-        else if (check.findings.isNotEmpty()) add(context, kind, false, "$label checked · be careful", check.findings.first())
+        else if (check.findings.any { !it.startsWith(app.thehro.core.SenderCheck.NOTE) }) add(context, kind, false, "$label checked · be careful", check.findings.first { !it.startsWith(app.thehro.core.SenderCheck.NOTE) })
+        else if (check.findings.isNotEmpty()) add(context, kind, false, "$label checked", check.findings.first().removePrefix(app.thehro.core.SenderCheck.NOTE))
         else add(context, kind, false, "$label checked", "No scam signs found")
     }
 }

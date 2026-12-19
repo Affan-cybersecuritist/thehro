@@ -5,7 +5,7 @@ data class MessageCheck(val score: Double, val findings: List<String>, val vpas:
 /** Small, explainable local checks. A missing match is not evidence that a message is safe. */
 object MessageHeuristics {
     private val credentialRequest = Regex(
-        "\\b(?:send|share|tell|provide|enter|read(?:\\s+out)?|give)\\s+(?:me\\s+)?(?:your\\s+)?(?:otp|one[- ]time\\s+password|upi\\s+pin|pin|password|cvv|card\\s+details)\\b",
+        "\\b(?:send|share|tell|provide|enter|read(?:\\s+out)?|give)\\s+(?:me\\s+)?(?:your\\s+|the\\s+|that\\s+|this\\s+)?(?:otp|one[- ]time\\s+password|upi\\s+pin|pin|password|cvv|card\\s+details)\\b",
         RegexOption.IGNORE_CASE
     )
     private val protectiveAdvice = Regex(

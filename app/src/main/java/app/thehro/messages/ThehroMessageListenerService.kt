@@ -74,9 +74,10 @@ class ThehroMessageListenerService : NotificationListenerService() {
             sbn.packageName == AutomaticMessageMonitor.WHATSAPP_BUSINESS) "whatsapp" else "sms"
         val sender = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         // Records every message; alerts only for scam-style ones from senders the user has not trusted.
-        if (!app.thehro.data.MessageInbox.receive(this, source, sender, text, check, sbn.postTime)) return
-        AutomaticMessageSignalStore.save(this, source, check)
-        postReviewAlert(if (source == "whatsapp") "WhatsApp message" else "SMS", check.findings.size)
+        val group = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)
+        val alert = app.thehro.data.MessageInbox.receive(this, source, sender, text, check, sbn.postTime, group) ?: return
+        AutomaticMessageSignalStore.save(this, source, alert)
+        postReviewAlert(if (source == "whatsapp") "WhatsApp message" else "SMS", alert.findings.size)
     }
 }
 

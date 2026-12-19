@@ -21,7 +21,7 @@ object AutomaticMessageSignalStore {
     private const val MAX_AGE_MS = 30 * 60 * 1000L
 
     fun save(context: Context, source: String, check: MessageCheck, now: Long = System.currentTimeMillis()) {
-        if (check.findings.isEmpty()) return
+        if (check.findings.none { !it.startsWith(app.thehro.core.SenderCheck.NOTE) }) return
         val safeSource = if (source == "whatsapp") "WhatsApp" else "SMS"
         val reasons = JSONArray().apply { check.findings.forEach { put(it) } }.toString()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()

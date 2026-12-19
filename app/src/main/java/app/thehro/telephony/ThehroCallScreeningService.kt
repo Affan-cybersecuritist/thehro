@@ -26,8 +26,13 @@ class ThehroCallScreeningService : CallScreeningService() {
             number?.let { prefs.putString("caller_key", app.thehro.data.MessageInbox.senderKey(it)) } ?: prefs.remove("caller_key")
             // A saved contact's WhatsApp messages carry their name, not their number: keep both to link them to this call.
             if (!name.isNullOrEmpty()) prefs.putString("caller_name_key", app.thehro.data.MessageInbox.senderKey(name)) else prefs.remove("caller_name_key")
-            prefs.putString("caller_label", name?.takeIf { it.isNotEmpty() } ?: number ?: "a hidden number").remove("wa_last")
+            prefs.putString("caller_label", name?.takeIf { it.isNotEmpty() } ?: number ?: "a hidden number").remove("wa_last").remove("reports")
+            // The same stranger calling again and again is pressure, the scammer's main tool.
+            val key = number?.let(app.thehro.data.MessageInbox::senderKey)
+            val since = System.currentTimeMillis() - 60 * 60_000
+            prefs.putInt("recent_calls", if (key == null || name != "") 0 else app.thehro.data.CallBook.load(this).count { it.key == key && it.at > since && !it.saved })
             prefs.apply()
+            if (number != null && name == "") CallGuard.checkReported(this, number)
         } finally {
             // Observe metadata only; do not block, reject, or silence the call.
             respondToCall(callDetails, CallResponse.Builder().setDisallowCall(false).build())

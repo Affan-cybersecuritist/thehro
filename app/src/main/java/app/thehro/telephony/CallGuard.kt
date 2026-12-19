@@ -10,13 +10,31 @@ import android.content.pm.PackageManager
 import app.thehro.MainActivity
 import app.thehro.R
 import app.thehro.data.ActivityLog
+import kotlinx.coroutines.launch
 
 /** Makes Thehro visible during every call and records each call in the activity feed. */
 object CallGuard {
     private const val PREFS = "thehro_call_guard"
     private const val NOTIFICATION_ID = 7313
 
-    private enum class Caller { SAVED, UNKNOWN, INTERNATIONAL, OUTGOING, INTERNET, UNSURE }
+    private enum class Caller { SAVED, UNKNOWN, INTERNATIONAL, OUTGOING, INTERNET, UNSURE, REPORTED }
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    /** While an unsaved number rings, asks the community backend (by hash only) whether other users reported it, and warns at once. */
+    fun checkReported(context: Context, number: String) {
+        val appCtx = context.applicationContext
+        val key = app.thehro.data.MessageInbox.senderKey(number)
+        scope.launch {
+            val reports = app.thehro.data.CommunityReports.count(number, "phone") ?: return@launch
+            if (reports <= 0) return@launch
+            val cc = appCtx.getSharedPreferences("call_context", Context.MODE_PRIVATE)
+            if (cc.getString("caller_key", null) != key) return@launch // another call came in meanwhile
+            cc.edit().putInt("reports", reports).apply()
+            ActivityLog.add(appCtx, "call", true, "A reported scam number called you", "$reports Thehro user${if (reports == 1) "" else "s"} reported $number")
+            val live = appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("kind", null) != null
+            show(appCtx, Caller.REPORTED, ringing = !live, timeoutMs = if (live) 0 else 90_000)
+        }
+    }
 
     /** Who called in the last hour (phone or WhatsApp): their number and saved name as sender keys, to link their messages. */
     data class RecentCaller(val keys: Set<String>, val saved: Boolean, val label: String)
@@ -52,6 +70,7 @@ object CallGuard {
                 caller.trim().startsWith("+") && !caller.trim().startsWith("+91"), answered = false, minutes = 0, verdict = null))
         } else {
             show(context, if (saved) Caller.INTERNET else Caller.UNKNOWN, ringing = true, timeoutMs = 90_000)
+            if (!saved) app.thehro.data.MessageInbox.phoneNumber(caller)?.let { checkReported(context, it) }
         }
     }
 
@@ -103,8 +122,9 @@ object CallGuard {
                 if (label != null && now - cc.getLong("observed_at", 0) < 10 * 60_000 && cc.contains("wa_last")) "WhatsApp call with $label" else "WhatsApp or internet call"
             }
             Caller.UNSURE -> "Incoming call"
+            Caller.REPORTED -> "Call from a reported scam number"
         }
-        ActivityLog.add(context, "call", caller == Caller.UNKNOWN || caller == Caller.INTERNATIONAL, title,
+        ActivityLog.add(context, "call", caller == Caller.UNKNOWN || caller == Caller.INTERNATIONAL || caller == Caller.REPORTED, title,
             if (answered) "$length · payments were guarded" else length, now)
         // Incoming calls go to the call log, named when the screening service or WhatsApp told us who it was.
         val cc = context.getSharedPreferences("call_context", Context.MODE_PRIVATE)
@@ -125,6 +145,7 @@ object CallGuard {
         val p = context.getSharedPreferences("call_context", Context.MODE_PRIVATE)
         if (kotlin.math.abs(around - p.getLong("observed_at", 0)) > 2 * 60_000) return Caller.UNSURE
         return when {
+            p.getInt("reports", 0) > 0 -> Caller.REPORTED
             p.getBoolean("international", false) -> Caller.INTERNATIONAL
             !p.contains("saved_contact") -> Caller.UNSURE
             p.getBoolean("saved_contact", false) -> Caller.SAVED
@@ -136,7 +157,9 @@ object CallGuard {
         if (context.getSharedPreferences("thehro_mode", Context.MODE_PRIVATE).getBoolean("demo_active", false)) return
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        val risky = caller == Caller.UNKNOWN || caller == Caller.INTERNATIONAL
+        val risky = caller == Caller.UNKNOWN || caller == Caller.INTERNATIONAL || caller == Caller.REPORTED
+        val cc = context.getSharedPreferences("call_context", Context.MODE_PRIVATE)
+        val again = cc.getInt("recent_calls", 0)
         val manager = context.getSystemService(NotificationManager::class.java)
         val channel = if (risky) "call_guard_alert" else "call_guard"
         if (manager.getNotificationChannel(channel) == null) {
@@ -144,7 +167,11 @@ object CallGuard {
                 else NotificationChannel(channel, "Call guard", NotificationManager.IMPORTANCE_LOW))
         }
         val (title, text) = when (caller) {
-            Caller.UNKNOWN -> (if (ringing) "Unknown number calling" else "On a call with an unknown number") to
+            Caller.REPORTED -> "Reported scam number" to
+                "${cc.getInt("reports", 1)} Thehro user${if (cc.getInt("reports", 1) == 1) "" else "s"} reported this number as a scam. Don't pay or share an OTP. Hang up if in doubt."
+            Caller.UNKNOWN -> if (ringing && again >= 2) "Same unknown number, call ${again + 1}" to
+                "This number has called you $again times in the last hour. Scammers keep calling to rush you. You don't have to answer."
+            else (if (ringing) "Unknown number calling" else "On a call with an unknown number") to
                 "Banks, police and RBI never ask you to pay or share an OTP on a call. Thehro will hold risky payments."
             Caller.INTERNATIONAL -> "International call" to "Scammers often call from abroad. Don't pay or share an OTP because a caller asked."
             Caller.INTERNET -> "Thehro is guarding this WhatsApp call" to "Police and banks never do video-call 'arrests'. Hang up if anyone asks for money."

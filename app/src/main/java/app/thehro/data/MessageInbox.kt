@@ -3,6 +3,9 @@ package app.thehro.data
 import android.content.Context
 import app.thehro.core.AutomaticMessageMonitor
 import app.thehro.core.MessageCheck
+import app.thehro.core.SenderCheck
+import app.thehro.core.SenderFacts
+import app.thehro.core.warnings
 import app.thehro.messages.postReviewAlert
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +26,10 @@ object MessageInbox {
     private const val KEEP_MS = 7 * 24 * 60 * 60 * 1000L
     private val aiScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** On by default: a saved contact's chat isn't flagged for worried words, only for what a hacked account would ask. */
+    fun trustContacts(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("trust_contacts", true)
+    fun setTrustContacts(context: Context, on: Boolean) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("trust_contacts", on).apply()
+
     fun aiEnabled(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("ai", true)
     fun setAiEnabled(context: Context, on: Boolean) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("ai", on).apply()
 
@@ -41,8 +48,9 @@ object MessageInbox {
     private val riskyContent = Regex("https?://|www\\.|\\b[a-z0-9-]+\\.(?:com|in|co|xyz|top|link|site|info)/|[a-z0-9._-]+@[a-z]{2,}|₹|\\brs\\.?\\s*\\d|\\d+\\s*(?:k|lakh|lakhs|lac|crore)\\b|\\b(?:send|transfer|need|give|bhejo|chahiye)\\b[^.\\n]{0,20}\\d{3,}|\\b(?:otp|pin|upi|kyc|pay|paid|payment|transfer|send money|bhej|loan|prize|won|win|refund)\\b", RegexOption.IGNORE_CASE)
 
     /** Family and friends: a saved number, or a WhatsApp chat that shows a saved name instead of a number. */
-    fun fromSavedContact(context: Context, sender: String, source: String): Boolean {
-        val number = phoneNumber(sender) ?: return source == "whatsapp" && sender.isNotBlank() && sender.none(Char::isDigit)
+    /** In a group the title is the group's name, and "~Name" is a stranger's own profile name: neither means saved. */
+    fun fromSavedContact(context: Context, sender: String, source: String, group: Boolean = false): Boolean {
+        val number = phoneNumber(sender) ?: return source == "whatsapp" && !group && sender.isNotBlank() && sender.none(Char::isDigit) && !sender.trim().startsWith("~")
         if (context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
         val uri = android.net.Uri.withAppendedPath(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI, android.net.Uri.encode(number))
         return runCatching { context.contentResolver.query(uri, arrayOf(android.provider.ContactsContract.PhoneLookup._ID), null, null, null)?.use { it.moveToFirst() } == true }.getOrDefault(false)
@@ -51,10 +59,12 @@ object MessageInbox {
     /** AI is spent only where it can change the answer:
      *  no money, link, payment or OTP talk means nothing to steal; a rules alert already stands (AI can't remove one);
      *  a registered business sender (DLT header like AX-HDFCBK) gets AI only if the rules already saw a scam sign. */
-    fun needsAi(sender: String, text: String, check: MessageCheck): Boolean {
+    fun needsAi(sender: String, text: String, check: MessageCheck, saved: Boolean = false): Boolean {
         if (check.score >= AutomaticMessageMonitor.ALERT_THRESHOLD) return false
-        if (check.findings.isEmpty() && check.vpas.isEmpty() && !riskyContent.containsMatchIn(text)) return false
-        return !isBusinessSender(sender) || check.findings.isNotEmpty()
+        // A contact's chat that the sender check cleared is not sent to the AI, which only reads words.
+        if (saved && check.findings.warnings().isEmpty()) return false
+        if (check.findings.warnings().isEmpty() && check.vpas.isEmpty() && !riskyContent.containsMatchIn(text)) return false
+        return !isBusinessSender(sender) || check.findings.warnings().isNotEmpty()
     }
 
     // TRAI DLT headers: two letters, a dash, the brand or a 6-digit id, and an optional -P/-S/-T/-G type, e.g. AT-650025-P.
@@ -77,17 +87,19 @@ object MessageInbox {
      *  a saved contact doing the same gets a warning, because hijacked WhatsApp and SIM accounts message from known names. */
     fun linkToCall(check: MessageCheck, sender: String, text: String, caller: app.thehro.telephony.CallGuard.RecentCaller?): MessageCheck {
         if (caller == null || senderKey(sender) !in caller.keys) return check
-        if (check.findings.isEmpty() && check.vpas.isEmpty() && !riskyContent.containsMatchIn(text)) return check
+        if (check.findings.warnings().isEmpty() && check.vpas.isEmpty() && !riskyContent.containsMatchIn(text)) return check
         return if (!caller.saved) MessageCheck(maxOf(check.score, .8), check.findings + "Sent by the unknown number that just called you", check.vpas)
         else MessageCheck(maxOf(check.score, .65), check.findings + "${sender.ifBlank { "This contact" }} called you and then sent this. If it asks for money, call them back on the number you know: accounts get hacked.", check.vpas)
     }
 
-    fun receive(context: Context, source: String, sender: String, text: String, ruleCheck: MessageCheck, now: Long = System.currentTimeMillis()): Boolean {
-        val check = linkToCall(ruleCheck, sender, text, app.thehro.telephony.CallGuard.recentCaller(context, now))
-        if (System.currentTimeMillis() - now > KEEP_MS) return false
+    /** Records the message; returns the sender-aware check when the user should be alerted, else null. */
+    fun receive(context: Context, source: String, sender: String, text: String, ruleCheck: MessageCheck, now: Long = System.currentTimeMillis(), group: Boolean = false): MessageCheck? {
+        val saved = trustContacts(context) && fromSavedContact(context, sender, source, group)
+        val check = linkToCall(SenderCheck.apply(ruleCheck, SenderFacts(sender, saved), text), sender, text, app.thehro.telephony.CallGuard.recentCaller(context, now))
+        if (System.currentTimeMillis() - now > KEEP_MS) return null
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val list = load(context, now).toMutableList()
-        if (isRepeat(list, source, sender, text, now)) return false
+        if (isRepeat(list, source, sender, text, now)) return null
         val trusted = isTrusted(context, sender)
         list.add(0, InboxMessage(now, now, source, sender.ifBlank { "Unknown sender" }, text, check.score, check.findings, if (trusted) "trusted" else null))
         list.sortByDescending { it.at } // A message caught up after a restart goes where it belongs in time.
@@ -95,13 +107,28 @@ object MessageInbox {
         val label = if (source == "whatsapp") "WhatsApp" else "SMS"
         if (trusted) {
             ActivityLog.add(context, source, false, "$label checked", "From ${sender.ifBlank { "a sender" }}, who you trust", now)
-            return false
+            return null
         }
         ActivityLog.message(context, source, check, AutomaticMessageMonitor.ALERT_THRESHOLD)
-        if (aiEnabled(context) && needsAi(sender, text, check)) aiScope.launch { aiReview(context.applicationContext, now, source, sender, label, text, check) }
+        if (aiEnabled(context) && needsAi(sender, text, check, saved)) aiScope.launch { aiReview(context.applicationContext, now, source, sender, label, text, check) }
+        // The number itself, checked against scam reports from other Thehro users (only its hash leaves the phone).
+        val number = phoneNumber(sender)
+        if (!saved && number != null) aiScope.launch { reportedSender(context.applicationContext, now, source, sender, number, label, text, check) }
         val alert = check.score >= AutomaticMessageMonitor.ALERT_THRESHOLD
-        if (alert) tellTrusted(context, label, sender, text, check.findings)
-        return alert
+        if (alert) tellTrusted(context, label, sender, text, check.findings.warnings())
+        return check.takeIf { alert }
+    }
+
+    private suspend fun reportedSender(context: Context, id: Long, source: String, sender: String, number: String, label: String, text: String, check: MessageCheck) {
+        val reports = CommunityReports.count(number, "phone") ?: return
+        if (reports <= 0) return
+        val raised = SenderCheck.apply(check, SenderFacts(sender, reports = reports), text)
+        update(context, id) { it.copy(score = raised.score, findings = raised.findings) }
+        if (check.score >= AutomaticMessageMonitor.ALERT_THRESHOLD) return // already alerted
+        AutomaticMessageSignalStore.save(context, source, raised)
+        tellTrusted(context, label, sender, text, raised.findings.warnings())
+        ActivityLog.add(context, source, true, "A reported scam number messaged you", "$reports Thehro user${if (reports == 1) "" else "s"} reported $sender")
+        context.postReviewAlert(label, raised.findings.warnings().size)
     }
 
     // AI can only raise a warning, never clear one: a scammer cannot talk it out of the rules' alert.

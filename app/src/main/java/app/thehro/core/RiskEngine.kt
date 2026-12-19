@@ -5,7 +5,9 @@ import kotlin.math.max
 
 data class Payment(val vpa: String, val name: String, val amount: Double, val note: String = "")
 // savedContact: true/false when Android identified the caller, null when unknown to Thehro.
-data class CallSignal(val kind: Kind, val startedAt: Long? = null, val savedContact: Boolean? = null, val international: Boolean = false) {
+// reports: Thehro users who reported the caller's number; recentCalls: times this unsaved number called in the last hour.
+data class CallSignal(val kind: Kind, val startedAt: Long? = null, val savedContact: Boolean? = null, val international: Boolean = false,
+                      val reports: Int = 0, val recentCalls: Int = 0) {
     enum class Kind { NONE, RINGING, UNKNOWN, INTERNET, MANUAL }
 }
 data class PhoneSignals(
@@ -73,7 +75,7 @@ object RiskEngine {
         if (phone.screenRecorded) add("screen", 30, "Your screen is being shared or recorded.")
         phone.remoteApp?.let { add("remote", 20, "$it can let another person see or control your screen.") }
         // Rule findings read as "shows: X"; the AI's finding is already a full sentence.
-        val rules = phone.messageFindings.filterNot { it.startsWith("Thehro's AI: ") }.take(2).joinToString("; ")
+        val rules = phone.messageFindings.warnings().filterNot { it.startsWith("Thehro's AI: ") }.take(2).joinToString("; ")
         val ai = phone.messageFindings.firstOrNull { it.startsWith("Thehro's AI: ") }?.removePrefix("Thehro's AI: ")
         fun messageReason(fallback: String) = when {
             rules.isNotBlank() -> "A message you got shows: $rules."
@@ -89,8 +91,11 @@ object RiskEngine {
         // A call is context, never proof of fraud. Count it only when another
         // payment or message signal already warrants caution.
         val hasIndependentRisk = !known || unusualAmount || highAmount || messageWarning || phone.screenRecorded || phone.remoteApp != null ||
-            impersonation || vpaFromMessage || answers.isNotEmpty() || phone.communityReports > 0 || phone.payeeIsCaller
+            impersonation || vpaFromMessage || answers.isNotEmpty() || phone.communityReports > 0 || phone.payeeIsCaller ||
+            (callActive && phone.call.reports > 0)
         if (callActive && hasIndependentRisk) {
+            if (phone.call.reports > 0) add("call-reported", 35, "${phone.call.reports} Thehro user${if (phone.call.reports == 1) "" else "s"} reported the number you're on a call with as a scam.")
+            if (phone.call.recentCalls >= 2) add("call-repeat", 10, "This number has called you ${phone.call.recentCalls} times in the last hour. Scammers keep calling back to keep up the pressure.")
             add("call-context", 30, "You're on a call while paying someone with warning signs. A call alone isn't a scam, but scammers keep people on the phone while they pay.")
             if (phone.call.international) add("call-international", 10, "The call is from an international number.")
             val start = phone.call.startedAt
@@ -107,7 +112,7 @@ object RiskEngine {
         // arbitrary wait on every user. Very high-risk payments require a full hour.
         val coolingMinutes = when {
             level != Level.HOLD -> 0
-            payment.amount >= 50_000 -> 60
+            payment.amount >= 50_000 || reasons.any { it.id == "call-reported" } -> 60
             else -> 30
         }
         return RiskAssessment(level, score, reasons, coolingMinutes)
