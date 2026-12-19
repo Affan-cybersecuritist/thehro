@@ -202,6 +202,8 @@ const STRINGS = {
     qrPhoto: 'Choose a QR photo or screenshot',
     noCamera: 'No camera here. Use a sample QR below.',
     notUpiQr: 'That QR code is not a UPI payment code.',
+    qrAutopay: 'This QR sets up UPI AutoPay or a collect request, which lets someone take money from your account again and again. Shops and buyers never need this.',
+    qrWebsite: 'This QR opens a website, not a UPI payment. Fake QR stickers lead to look-alike payment pages: never enter your PIN or card there.',
     cameraBlocked: 'The camera is blocked or missing. Use a sample QR below.',
     sampleNotes: [
       'Your usual shop',
@@ -674,6 +676,8 @@ const STRINGS = {
     orSampleQr: 'या एक नमूना QR आज़माएँ',
     noCamera: 'यहाँ कैमरा नहीं है। नीचे दिया गया नमूना QR चुनें।',
     notUpiQr: 'यह QR कोड UPI पेमेंट का नहीं है।',
+    qrAutopay: 'यह QR UPI ऑटोपे या कलेक्ट रिक्वेस्ट बनाता है, जिससे कोई आपके खाते से बार-बार पैसे ले सकता है। दुकान या खरीदार को इसकी कभी ज़रूरत नहीं होती।',
+    qrWebsite: 'यह QR कोई वेबसाइट खोलता है, UPI पेमेंट नहीं। नकली QR स्टिकर नकली पेमेंट पेज पर ले जाते हैं: वहाँ अपना PIN या कार्ड कभी न डालें।',
     cameraBlocked: 'कैमरा बंद है या उपलब्ध नहीं है। नीचे दिया गया नमूना QR चुनें।',
     sampleNotes: [
       'आपकी रोज़ की दुकान',
@@ -1145,6 +1149,8 @@ const STRINGS = {
     orSampleQr: 'அல்லது மாதிரி QR-ஐ முயற்சிக்கவும்',
     noCamera: 'இங்கே கேமரா இல்லை. கீழே உள்ள மாதிரி QR-ஐப் பயன்படுத்தவும்.',
     notUpiQr: 'இந்த QR குறியீடு UPI பணம் செலுத்தும் குறியீடு அல்ல.',
+    qrAutopay: 'இந்த QR UPI ஆட்டோபே அல்லது கலெக்ட் கோரிக்கையை அமைக்கிறது, அதனால் ஒருவர் உங்கள் கணக்கிலிருந்து மீண்டும் மீண்டும் பணம் எடுக்க முடியும். கடைகளுக்கும் வாங்குபவர்களுக்கும் இது தேவையில்லை.',
+    qrWebsite: 'இந்த QR ஒரு இணையதளத்தைத் திறக்கிறது, UPI பணம் அல்ல. போலி QR ஸ்டிக்கர்கள் போலி பணப் பக்கங்களுக்குக் கொண்டு செல்லும்: அங்கே உங்கள் PIN அல்லது கார்டை உள்ளிட வேண்டாம்.',
     cameraBlocked: 'கேமரா தடுக்கப்பட்டுள்ளது அல்லது இல்லை. கீழே உள்ள மாதிரி QR-ஐப் பயன்படுத்தவும்.',
     sampleNotes: [
       'உங்கள் வழக்கமான கடை',

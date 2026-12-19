@@ -50,7 +50,7 @@ class QrScannerActivity : ComponentActivity() {
                         } else {
                             // Same plain warning as the camera: a website QR is how fake payment pages are reached.
                             val web = codes.any { it.rawValue?.startsWith("http", ignoreCase = true) == true }
-                            scanStatusView?.text = getString(if (web) R.string.qr_web_link else R.string.qr_none_in_image)
+                            scanStatusView?.text = getString(when { codes.any { isAutoPay(it.rawValue) } -> R.string.qr_autopay; web -> R.string.qr_web_link; else -> R.string.qr_none_in_image })
                             rebindCamera?.invoke()
                         }
                     }
@@ -64,6 +64,9 @@ class QrScannerActivity : ComponentActivity() {
                 rebindCamera?.invoke()
             }
     }
+
+    // A UPI AutoPay mandate or collect QR lets the other side take money again and again; a shop never needs one.
+    private fun isAutoPay(raw: String?) = raw != null && Regex("^upi://(?:mandate|collect)\\b", RegexOption.IGNORE_CASE).containsMatchIn(raw.trim())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -154,7 +157,7 @@ class QrScannerActivity : ComponentActivity() {
                         } else if (codes.any { it.rawValue != null } && !resultHandled) {
                             // A QR that opens a website is how fake payment pages are reached: say so plainly.
                             val web = codes.any { it.rawValue?.startsWith("http", ignoreCase = true) == true }
-                            runOnUiThread { scanStatus.text = getString(if (web) R.string.qr_web_link else R.string.qr_not_upi) }
+                            runOnUiThread { scanStatus.text = getString(when { codes.any { isAutoPay(it.rawValue) } -> R.string.qr_autopay; web -> R.string.qr_web_link; else -> R.string.qr_not_upi }) }
                         }
                     }
                     .addOnCompleteListener { proxy.close() }

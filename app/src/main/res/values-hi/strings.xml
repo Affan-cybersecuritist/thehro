@@ -520,6 +520,7 @@
     <string name="qc_not_reported">किसी ठहरो उपयोगकर्ता ने इस UPI ID की रिपोर्ट नहीं की</string>
     <string name="qc_reported">ठहरो उपयोगकर्ताओं ने ठगी बताया: %1$d</string>
     <string name="qc_offline">अभी ठगी रिपोर्ट तक नहीं पहुँच सके</string>
+    <string name="qr_autopay">यह QR UPI ऑटोपे या कलेक्ट रिक्वेस्ट बनाता है, जिससे कोई आपके खाते से बार-बार पैसे ले सकता है। दुकान या खरीदार को इसकी कभी ज़रूरत नहीं होती। कुछ नहीं खोला गया।</string>
     <string name="qr_web_link">यह QR भुगतान नहीं, एक वेबसाइट खोलता है। नकली QR स्टिकर नकली भुगतान पेज पर ले जाते हैं: वहाँ कभी PIN या कार्ड न डालें।</string>
     <string name="hurry_broken">जल्दबाज़ी: टूटी</string>
     <string name="hurry_broken_sub">जब तक वे लाइन पर हैं, इंतज़ार खत्म नहीं होगा।</string>

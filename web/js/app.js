@@ -1170,7 +1170,7 @@ async function startCamera() {
       }
       if (!text) return;
       const p = parseUpi(text);
-      if (p) { stopCamera(); startPayment(p, true); } else if (msg) msg.textContent = t(lang(), 'notUpiQr');
+      if (p) { stopCamera(); startPayment(p, true); } else if (msg) msg.textContent = t(lang(), qrProblem(text));
     }, 350);
   } catch {
     msg.textContent = t(lang(), 'cameraBlocked');
@@ -1188,6 +1188,14 @@ function stopCamera() {
   clearInterval(camera.timer);
   camera.stream.getTracks().forEach((t) => t.stop());
   camera = null;
+}
+
+// Why a scanned code isn't a payment, in plain words: AutoPay and collect QRs take money again and again; a website QR leads to fake pay pages.
+function qrProblem(raw = '') {
+  const v = String(raw).trim();
+  if (/^upi:\/\/(?:mandate|collect)\b/i.test(v)) return 'qrAutopay';
+  if (/^https?:\/\//i.test(v)) return 'qrWebsite';
+  return 'notUpiQr';
 }
 
 /* ---------- The phone situation panel (simulated signals) ---------- */
@@ -1662,8 +1670,9 @@ globalThis.document?.addEventListener('change', async (e) => {
     canvas.width = bmp.width; canvas.height = bmp.height;
     const ctx = canvas.getContext('2d');
     ctx.drawImage(bmp, 0, 0);
-    const p = parseUpi(window.jsQR(ctx.getImageData(0, 0, bmp.width, bmp.height).data, bmp.width, bmp.height)?.data || '');
-    if (p) { stopCamera(); startPayment(p, true); } else if (msg) msg.textContent = t(lang(), 'notUpiQr');
+    const raw = window.jsQR(ctx.getImageData(0, 0, bmp.width, bmp.height).data, bmp.width, bmp.height)?.data || '';
+    const p = parseUpi(raw);
+    if (p) { stopCamera(); startPayment(p, true); } else if (msg) msg.textContent = t(lang(), raw ? qrProblem(raw) : 'notUpiQr');
   } catch { if (msg) msg.textContent = t(lang(), 'notUpiQr'); }
 });
 globalThis.addEventListener?.('hashchange', () => { if (/^#(help=|pair=|alerts$|demo$)/.test(location.hash)) location.reload(); });

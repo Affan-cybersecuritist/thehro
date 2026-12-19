@@ -521,6 +521,7 @@
     <string name="qc_not_reported">No Thehro user has reported this UPI ID</string>
     <string name="qc_reported">Reported as a scam by Thehro users: %1$d</string>
     <string name="qc_offline">Couldn\'t reach scam reports right now</string>
+    <string name="qr_autopay">This QR sets up UPI AutoPay or a collect request, which lets someone take money from your account again and again. Shops and buyers never need this. Nothing was opened.</string>
     <string name="qr_web_link">This QR opens a website, not a UPI payment. Fake QR stickers lead to look-alike payment pages: never enter your PIN or card there.</string>
     <string name="hurry_broken">Hurry: broken</string>
     <string name="hurry_broken_sub">The wait can\'t run out while they are on the line.</string>
