@@ -48,7 +48,7 @@ export function decodePayload(text) {
   }
 }
 
-function toB64url(bytes) {
+export function toB64url(bytes) {
   let bin = '';
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

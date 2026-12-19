@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { append, verify } from '../js/record.js';
+import { append, verify } from '../web/js/record.js';
 
 test('a clean record checks out, and any change is caught', async () => {
   let log = [];

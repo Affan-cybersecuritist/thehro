@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assess, tickHold, holdStatus } from '../js/risk.js';
-import { parseUpi, buildUpiLink, formatINR } from '../js/upi.js';
-import { releaseCode, checkCode, newSecret, encodePayload, decodePayload } from '../js/release.js';
-import { model, predict } from '../js/classifier.js';
+import { assess, tickHold, holdStatus } from '../web/js/risk.js';
+import { parseUpi, buildUpiLink, formatINR } from '../web/js/upi.js';
+import { releaseCode, checkCode, newSecret, encodePayload, decodePayload } from '../web/js/release.js';
+import { model, predict } from '../web/js/classifier.js';
 import { readFileSync } from 'node:fs';
 
 const MIN = 60000;
@@ -100,7 +100,7 @@ test('JS model matches the Python trainer on every parity example', () => {
 });
 
 test('impersonating payee and UPI ID from a scam message match Android', async () => {
-  const { assess, vpasInText } = await import('../js/risk.js');
+  const { assess, vpasInText } = await import('../web/js/risk.js');
   const phone = { call: { kind: 'none', startedAt: null }, screenRecorded: false, remoteApp: null,
     message: 'This is RBI officer. Send me the money to Safe.Acct@okicici now. Mail help@gmail.com', messageScore: 0.95 };
   assert.deepEqual(vpasInText(phone.message), ['safe.acct@okicici']);
@@ -108,4 +108,14 @@ test('impersonating payee and UPI ID from a scam message match Android', async (
   assert.ok(r.reasons.some((x) => x.id === 'impersonation'));
   assert.ok(r.reasons.some((x) => x.id === 'vpa-in-message'));
   assert.equal(r.level, 'hold');
+});
+
+test('a swapped shop QR is held, the real shop is not', () => {
+  const paid = [{ vpa: 'ravikirana@okaxis', name: 'Ravi Kirana', amount: 600 }];
+  const calm = { call: { kind: 'none', startedAt: null }, screenRecorded: false, remoteApp: null, message: '', messageScore: 0 };
+  const noon = new Date(2026, 0, 5, 12).getTime();
+  assert.equal(assess({ vpa: 'quickpay8812@ybl', name: 'Ravi Kirana', amount: 600 }, calm, paid, noon).level, 'hold');
+  assert.equal(assess({ vpa: 'ravikirana@okaxls', name: 'R Kirana', amount: 600 }, calm, paid, noon).level, 'hold');
+  assert.equal(assess({ vpa: 'ravikirana@okaxis', name: 'Ravi Kirana', amount: 600 }, calm, paid, noon).level, 'clear');
+  assert.ok(!assess({ vpa: 'meena.tailor@oksbi', name: 'Meena Tailor', amount: 600 }, calm, paid, noon).reasons.some((r) => r.id === 'qr-swap'));
 });

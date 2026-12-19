@@ -1,8 +1,6 @@
 # From web prototype to Android app (prototype round, Dec 16 to 20)
 
-The web prototype simulates the phone signals. The Android build reads them for real. The risk rules, hold clock, release code and text model move over unchanged.
-
-Update, 15 Dec: the first Android build exists in `../android` (Java port, tested for matching results against this web version). Its README says what is real and how to install it.
+The web prototype simulates the phone signals. The Android build reads them for real. The risk rules, hold clock, release code and text model move over unchanged (Kotlin port of `js/risk.js`, `js/release.js`, `js/classifier.js`).
 
 | Signal | Android API | Notes |
 |---|---|---|

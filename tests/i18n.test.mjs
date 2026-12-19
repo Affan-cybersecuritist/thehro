@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assess } from '../js/risk.js';
-import { normalizeLang, t, screenTitle, holdTitleText, reasonText } from '../js/i18n.js';
+import { assess } from '../web/js/risk.js';
+import { normalizeLang, t, screenTitle, holdTitleText, reasonText } from '../web/js/i18n.js';
 
 test('normalizeLang falls back to English for unknown codes', () => {
   assert.equal(normalizeLang('en'), 'en');

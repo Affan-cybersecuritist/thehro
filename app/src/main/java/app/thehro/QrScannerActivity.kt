@@ -83,55 +83,55 @@ class QrScannerActivity : ComponentActivity() {
             val root = FrameLayout(this)
             root.setBackgroundColor(Color.BLACK)
             root.addView(previewView, FrameLayout.LayoutParams(-1, -1))
-            val instruction = TextView(this).apply {
-                text = "Center the QR code inside the camera view"
-                setTextColor(Color.WHITE)
-                textSize = 16f
-                setPadding(36, 28, 36, 28)
-                setBackgroundColor(0xCC1B2A4A.toInt())
-                gravity = Gravity.CENTER
+            val dp = resources.displayMetrics.density
+            val navy = Color.rgb(20, 33, 61)
+            val pill = { color: Int -> GradientDrawable().apply { setColor(color); cornerRadius = 28 * dp } }
+            root.addView(ScanOverlay(this), FrameLayout.LayoutParams(-1, -1))
+            val top = android.widget.LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding((16 * dp).toInt(), (40 * dp).toInt(), (16 * dp).toInt(), 0)
             }
-            root.addView(instruction, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+            val roundButton = { label: String, desc: String -> TextView(this).apply {
+                text = label; contentDescription = desc; setTextColor(Color.WHITE); textSize = 20f; gravity = Gravity.CENTER
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x66000000) }
+                layoutParams = android.widget.LinearLayout.LayoutParams((48 * dp).toInt(), (48 * dp).toInt())
+            } }
+            val close = roundButton("✕", "Close scanner").apply { setOnClickListener { finish() } }
+            val title = TextView(this).apply {
+                text = "Scan to pay"; setTextColor(Color.WHITE); textSize = 19f; gravity = Gravity.CENTER
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            val torch = roundButton("🔦", "Turn the flashlight on")
+            top.addView(close); top.addView(title); top.addView(torch)
+            root.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+            val bottom = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding((24 * dp).toInt(), 0, (24 * dp).toInt(), (40 * dp).toInt())
+            }
             val scanStatus = TextView(this).apply {
-                text = "Scan a UPI payment QR, or the sign-in code on your computer."
-                setTextColor(Color.WHITE)
-                textSize = 14f
-                setPadding(28, 18, 28, 18)
-                setBackgroundColor(0xCC1B2A4A.toInt())
-                gravity = Gravity.CENTER
+                text = "Point at the QR code. Thehro checks who you are paying before your UPI app opens."
+                setTextColor(Color.WHITE); textSize = 15f; gravity = Gravity.CENTER
+                setPadding((18 * dp).toInt(), (12 * dp).toInt(), (18 * dp).toInt(), (12 * dp).toInt())
+                background = GradientDrawable().apply { setColor(0x99000000.toInt()); cornerRadius = 16 * dp }
             }
             scanStatusView = scanStatus
-            root.addView(scanStatus, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = (92 * resources.displayMetrics.density).toInt() })
-            val reticle = TextView(this).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    setColor(Color.TRANSPARENT)
-                    setStroke((3 * resources.displayMetrics.density).toInt(), Color.rgb(242, 169, 0))
-                    cornerRadius = 22 * resources.displayMetrics.density
-                }
-                contentDescription = "QR aiming frame"
-            }
-            val reticleSize = (264 * resources.displayMetrics.density).toInt()
-            root.addView(reticle, FrameLayout.LayoutParams(reticleSize, reticleSize, Gravity.CENTER))
-            val importImage = Button(this).apply {
-                text = "Choose QR image"
-                isAllCaps = false
-                textSize = 15f
-                setTextColor(Color.WHITE)
-                backgroundTintList = ColorStateList.valueOf(Color.rgb(36, 55, 94))
+            val importImage = TextView(this).apply {
+                text = "🖼  Choose from gallery"; setTextColor(navy); textSize = 16f; gravity = Gravity.CENTER
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                background = pill(Color.WHITE)
+                setPadding((28 * dp).toInt(), (16 * dp).toInt(), (28 * dp).toInt(), (16 * dp).toInt())
                 // The photo picker only half-covers the scanner, so the camera would keep running behind it.
                 setOnClickListener { provider.unbindAll(); imagePicker.launch("image/*") }
             }
-            root.addView(importImage, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (92 * resources.displayMetrics.density).toInt() })
-            val close = Button(this).apply {
-                text = "Close scanner"
-                isAllCaps = false
-                textSize = 16f
-                setTextColor(Color.WHITE)
-                backgroundTintList = ColorStateList.valueOf(Color.rgb(27, 42, 74))
-                setOnClickListener { finish() }
-            }
-            root.addView(close, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = 36 })
+            bottom.addView(scanStatus)
+            bottom.addView(importImage, android.widget.LinearLayout.LayoutParams(-2, -2).apply { topMargin = (16 * dp).toInt() })
+            bottom.addView(TextView(this).apply {
+                text = "Also reads the sign-in code shown on a computer"; setTextColor(0xB3FFFFFF.toInt()); textSize = 12f; gravity = Gravity.CENTER
+                setPadding(0, (10 * dp).toInt(), 0, 0)
+            })
+            root.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
             setContentView(root)
             val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
             val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
@@ -154,10 +154,60 @@ class QrScannerActivity : ComponentActivity() {
                     }
                     .addOnCompleteListener { proxy.close() }
             }
-            rebindCamera = { provider.unbindAll(); provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis) }
+            var torchOn = false
+            var camera: androidx.camera.core.Camera? = null
+            torch.setOnClickListener {
+                torchOn = !torchOn; camera?.cameraControl?.enableTorch(torchOn)
+                torch.contentDescription = if (torchOn) "Turn the flashlight off" else "Turn the flashlight on"
+                (torch.background as GradientDrawable).setColor(if (torchOn) Color.rgb(242, 169, 0) else 0x66000000)
+            }
+            rebindCamera = {
+                provider.unbindAll(); torchOn = false; (torch.background as GradientDrawable).setColor(0x66000000)
+                camera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                torch.visibility = if (camera?.cameraInfo?.hasFlashUnit() == true) android.view.View.VISIBLE else android.view.View.INVISIBLE
+            }
             rebindCamera?.invoke()
         }, ContextCompat.getMainExecutor(this))
     }
 
     override fun onDestroy() { executor.shutdown(); super.onDestroy() }
+}
+
+/** Dims everything but a rounded square window, with gold corner brackets and a moving scan line. */
+private class ScanOverlay(context: android.content.Context) : android.view.View(context) {
+    private val dp = resources.displayMetrics.density
+    private val scrim = android.graphics.Paint().apply { color = 0x8C000000.toInt() }
+    private val clear = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) }
+    private val corner = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(242, 169, 0); style = android.graphics.Paint.Style.STROKE; strokeWidth = 5 * dp; strokeCap = android.graphics.Paint.Cap.ROUND
+    }
+    private val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xCCF2A900.toInt(); strokeWidth = 2 * dp }
+    private val box = android.graphics.RectF()
+    private val start = System.currentTimeMillis()
+    init { setLayerType(LAYER_TYPE_HARDWARE, null) }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val side = minOf(width, height) * .68f
+        box.set((width - side) / 2, (height - side) / 2 - 24 * dp, (width + side) / 2, (height + side) / 2 - 24 * dp)
+        val r = 24 * dp
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrim)
+        canvas.drawRoundRect(box, r, r, clear)
+        val len = 36 * dp
+        with(box) {
+            canvas.drawLine(left, top + len, left, top + r, corner); canvas.drawLine(left + r, top, left + len, top, corner)
+            canvas.drawArc(left, top, left + 2 * r, top + 2 * r, 180f, 90f, false, corner)
+            canvas.drawLine(right, top + len, right, top + r, corner); canvas.drawLine(right - r, top, right - len, top, corner)
+            canvas.drawArc(right - 2 * r, top, right, top + 2 * r, 270f, 90f, false, corner)
+            canvas.drawLine(left, bottom - len, left, bottom - r, corner); canvas.drawLine(left + r, bottom, left + len, bottom, corner)
+            canvas.drawArc(left, bottom - 2 * r, left + 2 * r, bottom, 90f, 90f, false, corner)
+            canvas.drawLine(right, bottom - len, right, bottom - r, corner); canvas.drawLine(right - r, bottom, right - len, bottom, corner)
+            canvas.drawArc(right - 2 * r, bottom - 2 * r, right, bottom, 0f, 90f, false, corner)
+        }
+        // Respect "remove animations": a still line in the middle.
+        val still = android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        val t = if (still) .5f else ((System.currentTimeMillis() - start) % 2400) / 2400f
+        val y = box.top + r + (box.height() - 2 * r) * (if (t < .5f) t * 2 else 2 - t * 2)
+        canvas.drawLine(box.left + 18 * dp, y, box.right - 18 * dp, y, line)
+        if (!still) postInvalidateOnAnimation()
+    }
 }

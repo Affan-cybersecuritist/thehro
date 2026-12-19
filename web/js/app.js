@@ -1,6 +1,6 @@
 import { assess, tickHold, holdStatus, callMinutes, suspiciousCallLive, isKnownPayee } from './risk.js';
 import { parseUpi, buildUpiLink, isVpa, showINR, formatINR } from './upi.js';
-import { newSecret, newRequestId, releaseCode, checkCode, encodePayload, decodePayload, fromB64url } from './release.js';
+import { newSecret, newRequestId, releaseCode, checkCode, encodePayload, decodePayload, fromB64url, toB64url } from './release.js';
 import { model, predict } from './classifier.js';
 import { LANGS, holdScript, blockScript, checkScript, speak } from './voice.js';
 import { normalizeLang, t, screenTitle, holdTitleText, reasonText } from './i18n.js';
@@ -52,6 +52,7 @@ function freshState() {
 
 let state = load();
 let previousStateBeforeDemo = null;
+let linkBeforeDemo = null;
 
 // Signed in with the phone: the key this browser made, and what the phone told us when it scanned it.
 const LINK_STORE = 'thehro-link-v1';
@@ -191,7 +192,7 @@ const CAPTIONS = {
   pair: "Pairing Priya's phone, so she can make release codes for Kamala's held payments.",
   helper: "Priya's phone. She sees the held payment and can make a 6-digit release code that only works for this payment.",
 };
-const NAV = { home: 'home', scan: 'scan', intent: 'scan', manual: 'scan', amount: 'scan', check: 'scan', record: 'record', settings: 'settings', pair: 'settings', helper: 'settings', link: 'settings' };
+const NAV = { home: 'home', scan: 'scan', intent: 'scan', manual: 'scan', amount: 'scan', check: 'scan', record: 'record', settings: 'settings', pair: 'settings', helper: 'settings', link: 'settings', intro: 'home' };
 const APK = 'https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk';
 let resetArmed = false;
 
@@ -212,16 +213,16 @@ function feedItems() {
   const l = lang();
   const labels = t(l, 'recordEvents');
   const mine = (state.ledger || []).map((e) => ({ at: e.at, warning: e.event === 'held' || e.event === 'blocked', icon: '₹', title: labels[e.event] || e.event, sub: t(l, 'toPayee', showINR(e.amount), e.vpa) }));
-  const phone = link ? phoneFeed.map((e) => ({ at: e.at, warning: !!e.warning, icon: KIND_ICON[e.kind] || '•', title: e.title, sub: e.detail })) : [];
+  const phone = link ? phoneFeed.map((e) => ({ at: e.at, warning: !!e.warning, icon: KIND_ICON[e.kind] || '•', title: e.title, sub: e.detail, fromPhone: true })) : [];
   return [...mine, ...phone].sort((a, b) => b.at - a.at);
 }
 
-function activityCard(events, seeAll) {
+function activityCard(events, seeAll, title, empty) {
   const l = lang();
   const items = events.map((e) => `<li class="act-row${e.warning ? ' warn' : ''}"><span class="act-icon">${esc(e.icon)}</span><span class="act-text"><b>${esc(e.title)}</b><span>${esc(e.sub)}</span></span><small>${esc(ago(e.at))}</small></li>`).join('');
   return `<section class="panel act-card">
-    <div class="act-head"><h2><i></i>${esc(t(l, 'liveActivity'))}</h2>${seeAll && events.length ? `<button class="link" data-action="record">${esc(t(l, 'seeAll'))}</button>` : ''}</div>
-    ${items ? `<ul class="act-list">${items}</ul>` : `<p class="hint">${esc(t(l, 'activityEmpty'))}</p>`}
+    <div class="act-head"><h2><i></i>${esc(title || t(l, 'liveActivity'))}</h2>${seeAll && events.length ? `<button class="link" data-action="record">${esc(t(l, 'seeAll'))}</button>` : ''}</div>
+    ${items ? `<ul class="act-list">${items}</ul>` : `<p class="hint">${esc(empty || t(l, 'activityEmpty'))}</p>`}
     ${seeAll && !events.length ? `<button class="link" data-action="record">${esc(t(l, 'recordLink', 0))}</button>` : ''}
   </section>`;
 }
@@ -280,6 +281,21 @@ const screens = {
     </section>`;
   },
 
+  // The demo's 20-second story before the live scenario.
+  intro() {
+    const l = lang();
+    const beats = [['📞', 'introCall'], ['🧩', 'introJoin'], ['⏸', 'introHold'], ['🔑', 'introKey']];
+    return `<section class="screen sheet">
+      <div class="sheet-card intro-card">
+        <span class="demo-badge">${esc(t(l, 'introBadge'))}</span>
+        <h1>${esc(t(l, 'introTitle'))}</h1>
+        <ol class="intro-beats">${beats.map(([icon, key], i) => `<li style="--i:${i}"><span aria-hidden="true">${icon}</span><p>${esc(t(l, key))}</p></li>`).join('')}</ol>
+        <button class="btn primary" type="button" data-action="intro-start">${esc(t(l, 'introGo'))}</button>
+        <button class="btn quiet" type="button" data-action="sign-out">${esc(t(l, 'linkBack'))}</button>
+      </div>
+    </section>`;
+  },
+
   link() {
     const l = lang();
     if (!linkKey) linkKey = newSecret();
@@ -315,6 +331,8 @@ const screens = {
     return `<section class="screen home">
       <div class="hello"><h1>${esc(t(l, 'navActivity'))}</h1><p class="lede">${esc(t(l, 'activitySub'))}</p></div>
       <div class="home-grid even"><div class="col">${activityCard(feedItems(), false)}</div>
+      <div class="col">
+      ${link ? activityCard(feedItems().filter((e) => e.fromPhone && e.icon === '₹'), false, t(l, 'phonePayments'), t(l, 'phonePaymentsEmpty')) : ''}
       <section class="panel">
         <div class="panel-title"><h2>${esc(t(l, 'recordTitle'))}</h2><span>${esc(t(l, 'recordLede'))}</span></div>
         ${log.length ? `<ol class="rec-list">${rows}</ol>` : `<p class="hint">${esc(t(l, 'recordEmpty'))}</p>`}
@@ -323,7 +341,7 @@ const screens = {
           <button class="btn quiet" data-action="verify-record"${log.length ? '' : ' disabled'}>${esc(t(l, 'recordCheckBtn'))}</button>
           <button class="btn quiet" data-action="tamper-record"${log.length ? '' : ' disabled'}>${esc(t(l, 'recordTamperBtn'))}</button>
         </div>
-      </section></div>
+      </section></div></div>
     </section>`;
   },
 
@@ -402,14 +420,15 @@ const screens = {
       </div>
       <h3 class="set-head">${esc(t(l, 'setPhone'))}</h3>
       <div class="panel">
-        ${link ? `${r(link.device || t(l, 'setPhone'), t(l, 'setSignedIn'))}${r(t(l, 'setSignOut'), '', 'phone-sign-out')}<p class="hint">${esc(t(l, 'setSignOutHint'))}</p>`
+        ${link ? `${r(link.device || t(l, 'setPhone'), t(l, 'setSignedIn'))}<p class="hint">${esc(t(l, 'setSignOutHint'))}</p>`
           : demo ? r(t(l, 'setPhone'), t(l, 'rowSimulated')) : r(t(l, 'pathPhone'), t(l, 'setSignInVal'), 'sign-in-phone')}
+        ${r(t(l, demo ? 'setExitDemo' : 'setSignOut'), '', 'sign-out')}
       </div>
       <h3 class="set-head">${esc(t(l, 'setProtection'))}</h3>
       <div class="panel">
         ${link ? r(t(l, 'rowCalls'), t(l, link.calls ? 'rowOnPhone' : 'rowOffPhone')) : r(t(l, 'rowCalls'), demo ? t(l, 'rowSimulated') : t(l, 'setCallsVal'), null, demo ? null : APK)}
         ${link ? r(t(l, 'rowMessages'), t(l, link.messages ? 'rowOnPhone' : 'rowOffPhone')) : r(t(l, 'rowMessages'), demo ? t(l, 'rowSimulated') : t(l, 'setCallsVal'), null, demo ? null : APK)}
-        ${r(t(l, 'setDemoPanel'), t(l, 'setOpen'), 'open-panel')}
+        ${link ? '' : r(t(l, 'setDemoPanel'), t(l, 'setOpen'), 'open-panel')}
       </div>
       </div><div class="col">
       <h3 class="set-head">${esc(t(l, 'rowTrusted'))}</h3>
@@ -417,7 +436,7 @@ const screens = {
       <h3 class="set-head">${esc(t(l, 'setApp'))}</h3>
       <div class="panel">
         ${r(t(l, 'setGetApp'), t(l, 'setGetAppVal'), null, APK)}
-        ${demo ? r(t(l, 'setExitDemo'), '', 'exit-demo') : r(t(l, 'setGuided'), '', 'enter-demo')}
+        ${demo ? '' : r(t(l, 'setGuided'), '', 'enter-demo')}
       </div>
       <h3 class="set-head">${esc(t(l, 'setPrivacy'))}</h3>
       <div class="panel">
@@ -435,7 +454,7 @@ const screens = {
       <div class="screen-head">${back()}<h1>${esc(t(l, 'scanTitle'))}</h1><p class="lede">${esc(t(l, 'scanSub'))}</p></div>
       <div class="scan-grid">
         <div class="viewfinder" id="viewfinder"><span class="scanline" aria-hidden="true"></span><span id="cam-msg">${esc(t(l, 'startingCamera'))}</span></div>
-        <label class="btn quiet">${esc(t(l, 'qrPhoto'))}<input type="file" accept="image/*" id="qr-file" hidden></label>
+        <label class="scan-file"><span aria-hidden="true">🖼</span>${esc(t(l, 'qrPhoto'))}<input type="file" accept="image/*" id="qr-file" hidden></label>
         <div>
           <h2>${esc(t(l, 'orSampleQr'))}</h2>
           <div class="samples">${SAMPLES.map((s, i) => `
@@ -585,10 +604,10 @@ const screens = {
       : t(l, 'viaClear');
     if (state.mode === 'demo') return `<section class="screen sheet done">
       <div class="sheet-card"><div class="mark">${icons.tick}</div>
-        <h1>Demo complete</h1><p class="amount-big">${showINR(p.amount)}</p>
+        <h1>${esc(t(l, 'demoDoneTitle'))}</h1><p class="amount-big">${showINR(p.amount)}</p>
         <p class="payee">${esc(p.name)} · ${esc(p.vpa)}</p>
-        <p class="lede">${esc(viaText)} This sample never opened UPI and no payment was made.</p>
-        <div class="stack"><button class="btn primary" data-action="demo-restart">Replay the demo</button><button class="btn quiet" data-action="exit-demo">Choose another path</button></div>
+        <p class="lede">${esc(viaText)} ${esc(t(l, 'demoDoneNote'))}</p>
+        <div class="stack"><button class="btn primary" data-action="demo-restart">${esc(t(l, 'demoReplay'))}</button><button class="btn quiet" data-action="sign-out">${esc(t(l, 'setExitDemo'))}</button></div>
       </div></section>`;
     return `<section class="screen sheet">
       <div class="sheet-card">
@@ -597,9 +616,13 @@ const screens = {
         <h1>${esc(t(l, 'readyToPay'))}</h1>
         <p class="amount-big">${showINR(p.amount)}</p><p class="payee">${esc(p.name)} · ${esc(p.vpa)}</p>
         <p class="lede">${esc(viaText)} ${esc(t(l, 'upiAppNote'))}</p>
+        ${computer() ? `<div class="handoff">
+          <img src="${qrDataUrl(link, 4)}" alt="${esc(t(l, 'contPhoneTitle'))}" width="180" height="180">
+          <div><b>${esc(t(l, 'contPhoneTitle'))}</b><p class="small">${esc(t(l, 'contPhoneNote'))}</p></div>
+        </div>` : ''}
         <div class="stack">
-          <a class="btn go" href="${esc(link)}" data-action="opened-upi">${esc(t(l, 'openUpiApp'))}</a>
-          <p class="small">${esc(t(l, 'desktopLinkNote'))}</p>
+          <a class="btn ${computer() ? 'quiet' : 'go'}" href="${esc(link)}" data-action="opened-upi">${esc(t(l, 'openUpiApp'))}</a>
+          ${computer() ? '' : `<p class="small">${esc(t(l, 'desktopLinkNote'))}</p>`}
           <button class="btn quiet" data-action="cancel">${esc(t(l, 'cancel'))}</button>
         </div>
       </div>
@@ -772,6 +795,45 @@ function feedOf(rows) {
   return items.filter((e, i) => !items.slice(0, i).some((n) => n.kind === e.kind && (n.at === e.at || (e.kind !== 'call' && n.at - e.at < 15000))));
 }
 
+// Not a phone or tablet: no UPI app here (touch laptops included), so the phone finishes the payment.
+const computer = () => !NATIVE && !(globalThis.navigator?.userAgentData?.mobile ?? /Android|iPhone|iPad|Mobile/i.test(globalThis.navigator?.userAgent || ''));
+const calmPhone = () => ({ call: { kind: 'none', startedAt: null }, screenRecorded: false, remoteApp: null, message: '', messageScore: 0, messageTop: [] });
+
+// Signing out returns to the welcome screen. From here (not from the phone), the phone is told so it forgets this browser too.
+function signOut(tellPhone) {
+  // Leaving the demo goes back to where the person was: still signed in to their phone, or the welcome screen.
+  if (state.mode === 'demo') {
+    state = previousStateBeforeDemo || load(); previousStateBeforeDemo = null;
+    link = linkBeforeDemo; linkBeforeDemo = null; setPanel(false);
+    if (link) pollPhone();
+    if (state.signedIn) return go('home');
+    tellPhone = false;
+  }
+  if (tellPhone && link) sendToPhone(link.key, { kind: 'unlinked', by: 'web', at: Date.now() }).catch(() => {});
+  link = null; phoneFeed = []; linkKey = null; localStorage.removeItem(LINK_STORE);
+  previousStateBeforeDemo = null;
+  Object.assign(state, { signedIn: false, phone: calmPhone(), hold: null, draft: null, released: null });
+  setPanel(false); save();
+  return go('login');
+}
+
+// Writes one row locked with the link key, as the phone does. The browser gets its own anonymous Supabase user for the insert.
+async function sendToPhone(secretText, payload) {
+  const auth = await fetch(`${SUPABASE}/auth/v1/signup`, { method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: '{}' });
+  if (!auth.ok) throw new Error(`auth ${auth.status}`);
+  const token = (await auth.json()).access_token;
+  const secret = fromB64url(secretText);
+  const pairId = [...await sha256With('thehro-pair|', secret)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const key = await crypto.subtle.importKey('raw', await sha256With('thehro-alerts|', secret), 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(payload))));
+  const r = await fetch(`${SUPABASE}/rest/v1/pair_alerts`, {
+    method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify({ pair_id: pairId, iv: toB64url(iv), data: toB64url(data) }),
+  });
+  if (!r.ok) throw new Error(`send ${r.status}`);
+}
+
 async function pollPhone() {
   if (state.screen === 'link' && linkKey) {
     const key = linkKey;
@@ -782,7 +844,12 @@ async function pollPhone() {
     localStorage.setItem(LINK_STORE, JSON.stringify(link));
     linkKey = null;
     phoneFeed = feedOf(rows);
-    if (state.mode !== 'browser') { if (state.mode == null) state.history = []; state.mode = 'browser'; state.signedIn = true; state.user.name = 'You'; }
+    // Nothing from the demo or the practice panel may follow into the real, phone-backed view.
+    if (state.mode === 'demo') state = previousStateBeforeDemo || freshState();
+    previousStateBeforeDemo = null;
+    Object.assign(state, { mode: 'browser', signedIn: true, phone: calmPhone(), hold: null, draft: null, released: null });
+    if (!state.user.name || state.user.name === 'Kamala') state.user.name = 'You';
+    setPanel(false);
     return go('home');
   }
   if (!link) return;
@@ -790,7 +857,7 @@ async function pollPhone() {
   if (!rows || !link) return;
   const hello = rows.find((r) => r.kind === 'hello');
   const out = rows.find((r) => r.kind === 'unlinked');
-  if (out && (!hello || out.at > hello.at)) { link = null; phoneFeed = []; localStorage.removeItem(LINK_STORE); return render(); }
+  if (out && (!hello || out.at > hello.at)) return signOut(false);
   if (hello) {
     Object.assign(link, { device: hello.device || link.device, calls: !!hello.calls, messages: !!hello.messages, trusted: hello.trusted || '' });
     localStorage.setItem(LINK_STORE, JSON.stringify(link));
@@ -970,22 +1037,21 @@ document.addEventListener('click', (e) => {
   switch (a) {
     case 'enter-demo': {
       previousStateBeforeDemo = JSON.parse(JSON.stringify(state));
+      // The demo never shows or touches the real phone: park the link until the demo ends.
+      linkBeforeDemo = link; link = null; phoneFeed = [];
       state.mode = 'demo'; state.signedIn = true; state.user.name = 'Kamala';
       state.history = []; state.ledger = []; state.helper.secret = newSecret(); state.hold = null; state.draft = null; state.released = null;
       state.phone = { call: { kind: 'none', startedAt: null }, screenRecorded: false, remoteApp: null, message: '', messageScore: 0, messageTop: [] };
       state.speed = 60;
-      go('home'); setPanel(true); document.querySelector('[data-preset="arrest"]')?.click(); return;
+      return go('intro');
     }
+    case 'intro-start': go('home'); setPanel(true); document.querySelector('[data-preset="arrest"]')?.click(); return;
     case 'enter-browser': {
-      if (state.mode == null) state.history = [];
-      state.mode = 'browser'; state.signedIn = true; state.user.name = 'You';
-      state.phone = { call: { kind: 'none', startedAt: null }, screenRecorded: false, remoteApp: null, message: '', messageScore: 0, messageTop: [] };
+      state.mode = 'browser'; state.signedIn = true; if (!state.user.name || state.user.name === 'Kamala') state.user.name = 'You';
+      state.phone = calmPhone();
       state.hold = null; state.draft = null; state.released = null; return go('home');
     }
-    case 'exit-demo': {
-      state = previousStateBeforeDemo || freshState();
-      previousStateBeforeDemo = null; return render();
-    }
+    case 'exit-demo': return signOut(false);
     case 'demo-restart': {
       state.hold = null; state.draft = null; state.released = null; state.phone.message = '';
       state.phone.call = { kind: 'none', startedAt: null }; state.phone.messageScore = 0; state.phone.messageTop = [];
@@ -998,8 +1064,9 @@ document.addEventListener('click', (e) => {
     case 'settings': resetArmed = false; return go('settings');
     case 'sign-in-phone': linkKey = newSecret(); return go('link');
     case 'link-back': linkKey = null; return go(state.signedIn ? 'settings' : 'login');
-    case 'phone-sign-out': link = null; phoneFeed = []; localStorage.removeItem(LINK_STORE); return render();
-    case 'open-panel': return setPanel(true);
+    case 'sign-out': return signOut(true);
+    // Pretend calls and messages never mix with a real phone's activity.
+    case 'open-panel': return link ? undefined : setPanel(true);
     case 'reset-all':
       if (!resetArmed) { resetArmed = true; return render(); }
       resetArmed = false; localStorage.clear(); link = null; phoneFeed = []; state = freshState(); return render();

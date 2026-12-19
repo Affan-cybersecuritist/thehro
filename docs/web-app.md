@@ -22,12 +22,12 @@ On a phone, the camera needs https. Any static host works (GitHub Pages, Netlify
 | Part | In this prototype |
 |---|---|
 | QR scan with the camera | Real. BarcodeDetector, with jsQR as a fallback. Three sample QRs are built in for judging on a laptop. |
-| Risk check with reasons | Real rules (`js/risk.js`), run on the phone. |
+| Risk check with reasons | Real rules (`web/js/risk.js`), run on the phone. |
 | Hold that waits for the call to end, then counts down | Real timer logic. Demo speed (60x) makes 30 minutes pass in 30 seconds. |
 | Call back resets the clock | Real logic. |
 | Trusted person pairing and 6-digit release code | Real. HMAC-SHA256 with a secret shared only through the pairing QR. The help link carries the payment summary, never the secret. |
 | Voice explanation in English, Hindi and Tamil | Real, through the phone's own text-to-speech. Needs the language voice installed. |
-| Scam message check | Real. A small naive Bayes model trained on the phone from 88 hand-written messages in `js/messages.js`. |
+| Scam message check | Real. A small naive Bayes model trained on the phone from 88 hand-written messages in `web/js/messages.js`. |
 | Hand-off to the UPI app | Real `upi://pay` link. Thehro never touches money. |
 | Call type and length, screen recording, remote-access app | Simulated in the "Demo panel", because a browser cannot read these. `NATIVE-PLAN.md` lists the Android API for each one. |
 

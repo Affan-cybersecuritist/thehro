@@ -17,10 +17,10 @@ import app.thehro.security.SecretVault
 
 data class StoredHold(val payment: Payment, val requestId: String, val secret: ByteArray, val state: HoldState, val coolingMinutes: Int, val assessment: RiskAssessment?)
 
-class LocalStore(context: Context) : SQLiteOpenHelper(context, "thehro-local.db", null, 3) {
+class LocalStore(context: Context) : SQLiteOpenHelper(context, "thehro-local.db", null, 4) {
     private val vault = SecretVault()
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE history(vpa TEXT PRIMARY KEY, amount REAL NOT NULL)")
+        db.execSQL("CREATE TABLE history(vpa TEXT PRIMARY KEY, amount REAL NOT NULL, name TEXT NOT NULL DEFAULT '')")
         db.execSQL("CREATE TABLE hold(id INTEGER PRIMARY KEY CHECK(id=1), vpa TEXT NOT NULL, name TEXT NOT NULL, amount REAL NOT NULL, note TEXT NOT NULL, request_id TEXT NOT NULL, secret TEXT NOT NULL, phase TEXT NOT NULL, ends_at INTEGER NOT NULL, cooling_minutes INTEGER NOT NULL DEFAULT 30, risk_score INTEGER NOT NULL DEFAULT 0, risk_level TEXT NOT NULL DEFAULT 'HOLD', risk_reasons TEXT NOT NULL DEFAULT '[]')")
     }
 
@@ -31,16 +31,17 @@ class LocalStore(context: Context) : SQLiteOpenHelper(context, "thehro-local.db"
             db.execSQL("ALTER TABLE hold ADD COLUMN risk_level TEXT NOT NULL DEFAULT 'HOLD'")
             db.execSQL("ALTER TABLE hold ADD COLUMN risk_reasons TEXT NOT NULL DEFAULT '[]'")
         }
+        if (oldVersion < 4) db.execSQL("ALTER TABLE history ADD COLUMN name TEXT NOT NULL DEFAULT ''")
     }
 
-    fun history(): List<PaymentHistory> = readableDatabase.rawQuery("SELECT vpa, amount FROM history", null).use { c ->
-        buildList { while (c.moveToNext()) add(PaymentHistory(c.getString(0), c.getDouble(1))) }
+    fun history(): List<PaymentHistory> = readableDatabase.rawQuery("SELECT vpa, amount, name FROM history", null).use { c ->
+        buildList { while (c.moveToNext()) add(PaymentHistory(c.getString(0), c.getDouble(1), c.getString(2))) }
     }
 
     fun clearHistory() { writableDatabase.delete("history", null, null) }
 
     fun recordHandoff(payment: Payment) {
-        writableDatabase.insertWithOnConflict("history", null, ContentValues().apply { put("vpa", payment.vpa); put("amount", payment.amount) }, SQLiteDatabase.CONFLICT_REPLACE)
+        writableDatabase.insertWithOnConflict("history", null, ContentValues().apply { put("vpa", payment.vpa); put("amount", payment.amount); put("name", payment.name) }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     fun saveHold(payment: Payment, requestId: String, secret: ByteArray, state: HoldState, coolingMinutes: Int = 30, assessment: RiskAssessment? = null) {

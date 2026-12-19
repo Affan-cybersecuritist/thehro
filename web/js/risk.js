@@ -45,6 +45,22 @@ export function vpasInText(text = '') {
   return [...new Set((text.match(VPA_IN_TEXT) || []).map((v) => v.toLowerCase()))].slice(0, 5);
 }
 
+// Swapped-QR check (same as Android): same payee name, or a UPI ID one or two letters away from one you have paid.
+export function swapped(before, now) {
+  const a = String(before.vpa || '').toLowerCase(); const b = String(now.vpa || '').trim().toLowerCase();
+  if (!a || a === b) return false;
+  const name = String(before.name || '').trim().toLowerCase();
+  if (name && name !== a && name === String(now.name || '').trim().toLowerCase()) return true;
+  if (a.split('@')[0].length < 6) return false;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length] <= 2;
+}
+
 export function assess(payment, phone, history, now = Date.now()) {
   const reasons = [];
   const add = (id, points, text, meta) => reasons.push(meta ? { id, points, text, meta } : { id, points, text });
@@ -63,6 +79,8 @@ export function assess(payment, phone, history, now = Date.now()) {
   const mins = callMinutes(phone, now);
 
   if (!known) add('new-payee', 15, "You haven't paid this UPI ID through Thehro before.");
+  const lookalike = known ? null : (history || []).find((h) => swapped(h, payment));
+  if (lookalike) add('qr-swap', 35, `This looks like ${lookalike.name || lookalike.vpa}, who you paid before at ${lookalike.vpa}, but the money would go to ${payment.vpa}. Scammers paste their own QR sticker over a shop's real one. Ask the person to read out their UPI ID before you pay.`, { was: lookalike.vpa });
   const unusualAmount = usual > 0 && payment.amount >= usual * 3 && payment.amount >= 2000;
   const highAmount = payment.amount >= 10000;
   if (unusualAmount) add('big-amount', 15, `This is much more than you usually send (around ${formatINR(Math.round(usual))}).`, { usual: Math.round(usual) });
@@ -82,7 +100,7 @@ export function assess(payment, phone, history, now = Date.now()) {
 
   const messageWarning = phone.messageScore >= 0.3;
   const callActive = suspiciousCallLive(phone);
-  const independentWarning = !known || unusualAmount || highAmount || phone.messageScore >= 0.3 || phone.screenRecorded || Boolean(phone.remoteApp) || impersonation || vpaFromMessage;
+  const independentWarning = Boolean(lookalike) || !known || unusualAmount || highAmount || phone.messageScore >= 0.3 || phone.screenRecorded || Boolean(phone.remoteApp) || impersonation || vpaFromMessage;
   if (callActive && independentWarning) {
     add('call-context', 30, "You're on a call while paying someone with warning signs. A call alone isn't a scam, but scammers keep people on the phone while they pay.");
     if (phone.call.savedContact === false) add('call-unknown', 10, "The caller's number is not saved in your contacts.");

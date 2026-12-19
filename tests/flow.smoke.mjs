@@ -7,7 +7,7 @@ import path from 'node:path';
 const require = createRequire(process.env.JSDOM_FROM || import.meta.url);
 const { JSDOM } = require('jsdom');
 const here = path.dirname(fileURLToPath(import.meta.url));
-const html = readFileSync(path.join(here, '..', 'index.html'), 'utf8');
+const html = readFileSync(path.join(here, '..', 'web', 'index.html'), 'utf8');
 const dom = new JSDOM(html, { url: 'https://thehro.example/', pretendToBeVisual: true });
 const w = dom.window;
 for (const k of ['window', 'document', 'location', 'localStorage', 'history', 'HTMLElement', 'Event']) globalThis[k] = k === 'window' ? w : w[k];
@@ -15,7 +15,7 @@ Object.defineProperty(globalThis, 'navigator', { value: w.navigator, configurabl
 w.scrollTo = () => {};
 w.open = (u) => { globalThis.lastOpened = u; };
 
-await import('../js/app.js');
+await import('../web/js/app.js');
 const $ = (s) => w.document.querySelector(s);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const click = (s) => { const el = typeof s === 'string' ? $(s) : s; if (!el) throw new Error('missing ' + s); el.click(); };
@@ -28,6 +28,8 @@ expect(/Start the guided demo/.test(text()) && /Use the browser payment flow/.te
 expect($('.path-help') && /Scan a payment QR/.test($('.path-help').textContent) && /browser cannot see calls or messages/.test($('.path-help').textContent), 'startup quick guide explains the browser and Android boundaries');
 const savedBeforeDemo = localStorage.getItem('thehro-v1');
 click('[data-action="enter-demo"]');
+expect(/Watch it happen/.test(text()), 'guided demo starts with the short story');
+click('[data-action="intro-start"]');
 expect(/Namaste/.test(text()) && /DEMO · SIMULATED/.test(text()), 'guided demo opens the same app screens without login');
 expect(!/ravikirana@okaxis/i.test(text()), 'demo does not reveal saved recipient history');
 click('[data-action="scan"]'); click('[data-action="sample"][data-i="1"]');
@@ -39,7 +41,7 @@ $('#spoke').click(); $('#show-code').click();
 await sleep(200);
 const demoCode = $('#code-slot .release-code').textContent.replace(/\s/g, '');
 click('[data-action="open-hold"]'); $('#code').value = demoCode; submit('#code-form'); await sleep(200);
-expect(/Demo complete/.test(text()) && !$('a.btn.go'), 'Priya demo release never offers a real UPI handoff');
+expect(/Demo complete/.test(text()) && !$('a[data-action="opened-upi"]'), 'Priya demo release never offers a real UPI handoff');
 expect(localStorage.getItem('thehro-v1') === savedBeforeDemo, 'demo data does not change saved browser state');
 click('[data-action="exit-demo"]');
 expect(/Start the guided demo/.test(text()), 'exit demo returns to the mode chooser');
@@ -85,7 +87,8 @@ $('#code').value = '000000'; submit('#code-form'); await sleep(200);
 expect(/does not match/.test(text()) || code === '000000', 'wrong code is refused');
 $('#code').value = code; submit('#code-form'); await sleep(200);
 expect(/Ready to pay/.test(text()) && /released this payment/.test(text()), 'right code releases the payment');
-expect(/upi:\/\/pay\?pa=rbi.verify2291%40okicici/.test($('a.btn.go').getAttribute('href')), 'UPI link is built for the hand-off');
+expect(/upi:\/\/pay\?pa=rbi.verify2291%40okicici/.test($('a[data-action="opened-upi"]').getAttribute('href')), 'UPI link is built for the hand-off');
+expect($('.handoff img') && /Continue on your phone/.test(text()), 'a computer offers to finish the payment on the phone');
 
 // 5. OLX "scan to receive"
 click('[data-preset="olx"]');

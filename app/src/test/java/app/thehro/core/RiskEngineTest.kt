@@ -18,6 +18,18 @@ class RiskEngineTest {
         assertEquals(60, veryLarge.holdMinutes)
     }
 
+    @Test fun swappedShopQrIsHeld() {
+        val paid = listOf(PaymentHistory("ravikirana@okaxis", 600.0, "Ravi Kirana"))
+        // A sticker with the shop's name but someone else's UPI ID, and a look-alike UPI ID: both held.
+        assertEquals(Level.HOLD, RiskEngine.assess(Payment("quickpay8812@ybl", "Ravi Kirana", 600.0), PhoneSignals(), paid, now).level)
+        assertEquals(Level.HOLD, RiskEngine.assess(Payment("ravikirana@okaxls", "R Kirana", 600.0), PhoneSignals(), paid, now).level)
+        // The same shop again, or an unrelated new payee, is not a swap.
+        assertTrue(RiskEngine.assess(Payment("ravikirana@okaxis", "Ravi Kirana", 600.0), PhoneSignals(), paid, now).reasons.none { it.id == "qr-swap" })
+        assertTrue(RiskEngine.assess(Payment("meena.tailor@oksbi", "Meena Tailor", 600.0), PhoneSignals(), paid, now).reasons.none { it.id == "qr-swap" })
+        // Short UPI IDs differ by a letter all the time: no swap from spelling alone.
+        assertTrue(RiskEngine.assess(Payment("ravi1@ybl", "Ravi", 100.0), PhoneSignals(), listOf(PaymentHistory("ravi@ybl", 100.0)), now).reasons.none { it.id == "qr-swap" })
+    }
+
     @Test fun knownShopWithoutCallIsClear() {
         val result = RiskEngine.assess(Payment("ravikirana@okaxis", "Ravi Kirana", 600.0), PhoneSignals(), history, now)
         assertEquals(Level.CLEAR, result.level)

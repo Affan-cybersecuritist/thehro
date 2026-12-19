@@ -13,3 +13,4 @@ app/build/
 *.litertlm
 *.keystore
 *.jks
+__pycache__/

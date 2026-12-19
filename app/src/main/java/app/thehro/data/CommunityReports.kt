@@ -87,6 +87,22 @@ object CommunityReports {
             post("/rest/v1/pair_alerts", body, token).first == 201
         }.getOrDefault(false)
 
+    /** Rows locked with this secret, newest first; rows it cannot open are skipped. Blocking. */
+    fun readLocked(secret: ByteArray): List<JSONObject> = runCatching {
+        val (code, body) = post("/rest/v1/rpc/pair_alerts_for", JSONObject().put("p_pair", pairId(secret)).toString(), null)
+        if (code != 200) return@runCatching emptyList()
+        val key = javax.crypto.spec.SecretKeySpec(MessageDigest.getInstance("SHA-256").digest("thehro-alerts|".toByteArray() + secret), "AES")
+        val unb64 = { s: String -> android.util.Base64.decode(s, android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP) }
+        val rows = org.json.JSONArray(body)
+        (0 until rows.length()).mapNotNull { i ->
+            runCatching {
+                val row = rows.getJSONObject(i)
+                val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").apply { init(javax.crypto.Cipher.DECRYPT_MODE, key, javax.crypto.spec.GCMParameterSpec(128, unb64(row.getString("iv")))) }
+                JSONObject(String(cipher.doFinal(unb64(row.getString("data")))))
+            }.getOrNull()
+        }
+    }.getOrDefault(emptyList())
+
     // An anonymous Supabase user per install: no sign-up screen, but one vote per phone.
     private fun token(context: Context): String? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

@@ -31,7 +31,8 @@ object WebLink {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("key", app.thehro.security.SecretVault().encrypt(key)).putLong("linked_at", System.currentTimeMillis()).apply()
         val items = JSONArray()
-        ActivityLog.load(context).filter(::worthSending).take(15).forEach {
+        val worth = ActivityLog.load(context).filter(::worthSending)
+        (worth.take(12) + worth.filter { it.kind == "payment" }.take(8)).distinct().sortedByDescending { it.at }.forEach {
             items.put(JSONObject().put("at", it.at).put("kind", it.kind).put("warning", it.warning).put("title", it.title).put("detail", it.detail.take(160)))
         }
         // One row holds the backlog: drop the oldest items until it fits the server's size limit.
@@ -44,6 +45,15 @@ object WebLink {
         val key = key(context)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
         if (key != null) Thread { CommunityReports.sendLocked(context, key, "unlinked", "This phone signed the browser out", "") }.start()
+    }
+
+    /** True when the browser signed itself out (from its Settings) after this phone linked it; then this phone forgets it too. Blocking. */
+    fun browserSignedOut(context: Context): Boolean {
+        val key = key(context) ?: return false
+        val since = linkedAt(context) ?: return false
+        val out = CommunityReports.readLocked(key).any { it.optString("kind") == "unlinked" && it.optString("by") == "web" && it.optLong("at") >= since }
+        if (out) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        return out
     }
 
     /** Routine "checked, nothing found" lines stay on the phone: they say nothing and would use up the daily limit. */

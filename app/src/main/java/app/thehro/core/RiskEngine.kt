@@ -26,7 +26,7 @@ data class PhoneSignals(
     /** The UPI ID contains the number of an unknown caller from the last hour. */
     val payeeIsCaller: Boolean = false
 )
-data class PaymentHistory(val vpa: String, val amount: Double)
+data class PaymentHistory(val vpa: String, val amount: Double, val name: String = "")
 data class RiskReason(val id: String, val points: Int, val text: String)
 data class RiskAssessment(val level: Level, val score: Int, val reasons: List<RiskReason>, val holdMinutes: Int)
 enum class Level { CLEAR, CHECK, HOLD, BLOCK }
@@ -58,6 +58,8 @@ object RiskEngine {
         val callActive = phone.call.kind == CallSignal.Kind.UNKNOWN || phone.call.kind == CallSignal.Kind.INTERNET || phone.call.kind == CallSignal.Kind.MANUAL
         val answers = if (callActive) phone.callAnswers else emptySet()
         if (!known) add("new-payee", 15, "You haven't paid this UPI ID through Thehro before.")
+        val lookalike = if (known) null else history.firstOrNull { swapped(it, payment) }
+        if (lookalike != null) add("qr-swap", 35, "This looks like ${lookalike.name.ifBlank { lookalike.vpa }}, who you paid before at ${lookalike.vpa}, but the money would go to ${payment.vpa}. Scammers paste their own QR sticker over a shop's real one. Ask the person to read out their UPI ID before you pay.")
         if (unusualAmount) add("big-amount", 15, "This is much more than you usually send.")
         if (highAmount) add("over-10k", 10, "It is above Rs 10,000.")
         if (impersonation) add("impersonation", 25, "The payee name or UPI ID sounds official (RBI, police, KYC, customer care, refund, lottery). Banks, government and real support desks never collect money through a personal UPI ID.")
@@ -109,6 +111,25 @@ object RiskEngine {
             else -> 30
         }
         return RiskAssessment(level, score, reasons, coolingMinutes)
+    }
+
+    /** Swapped-QR check: same payee name, or a UPI ID one or two letters away from one you have paid. */
+    fun swapped(before: PaymentHistory, now: Payment): Boolean {
+        val a = before.vpa.lowercase(); val b = now.vpa.trim().lowercase()
+        if (a == b) return false
+        val name = before.name.trim()
+        if (name.isNotEmpty() && !name.equals(before.vpa, true) && name.equals(now.name.trim(), true)) return true
+        return a.substringBefore("@").length >= 6 && editDistance(a, b) <= 2
+    }
+
+    private fun editDistance(a: String, b: String): Int {
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1); cur[0] = i
+            for (j in 1..b.length) cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            prev = cur
+        }
+        return prev[b.length]
     }
 
     // shortcut: substring match can hit rare innocent names (e.g. "herbie"), upgrade to a payee allowlist if it misfires.

@@ -1,5 +1,7 @@
 # Thehro for Android
 
+> **Archived.** This is the first Java prototype, replaced by the Kotlin app in `app/`. It is kept for reference and is not built or maintained.
+
 A small native app (Java, no libraries, 48 KB) that reads the real call and screen signals the web prototype could only simulate. It holds a risky UPI payment while a suspicious call is live, starts the wait only after the call ends, and starts it again if the caller rings back.
 
 The built app is `thehro-android.apk` in the iqoo-cup folder. It has not been run on a real phone yet, so test it on yours before the demo.

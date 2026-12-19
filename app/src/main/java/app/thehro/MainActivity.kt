@@ -754,6 +754,9 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
                 context.startActivity(chooser)
             }
             store.recordHandoff(payment)
+            // Thehro only sees the hand-off to the UPI app, not whether the PIN was entered, so it says exactly that.
+            app.thehro.data.ActivityLog.add(context, "payment", false, "Rs ${"%.2f".format(Locale.US, payment.amount)} to ${payment.name.ifBlank { payment.vpa }}",
+                "Checked by Thehro, then opened in your UPI app · ${payment.vpa}")
             if (riskMessageSignal != null) {
                 app.thehro.data.AutomaticMessageSignalStore.consume(context)
                 automaticMessageSignal = null
@@ -1189,7 +1192,10 @@ private fun FinalistHomeScreen(
                         SmallAction("Messages", "✉") { onScreenChange("message") }
                     }
                 }
-                ActivityCard(activity.take(4), demoMode, onSeeAll = { onScreenChange("activity") })
+                // Home shows what needed you; the many clean messages become one line instead of filling the card.
+                val clean = activity.count { !app.thehro.data.WebLink.worthSending(it) && System.currentTimeMillis() - it.at < 24 * 3_600_000 }
+                ActivityCard(activity.filter(app.thehro.data.WebLink::worthSending).take(4), demoMode, onSeeAll = { onScreenChange("activity") },
+                    footnote = if (clean > 0) "+ $clean more message${if (clean == 1) "" else "s"} checked today, nothing wrong" else null)
                 if (!demoMode && userName.isBlank()) {
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1214,6 +1220,7 @@ private fun FinalistHomeScreen(
                 if (!demoMode) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { onScreenChange("message") }, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp)) { Text("Messages") }
                     Button(onClick = { onScreenChange("calls") }, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp)) { Text("Calls") }
+                    Button(onClick = { onScreenChange("payments") }, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp)) { Text("Payments") }
                 }
                 ActivityCard(activity, demoMode, onSeeAll = null)
                 HowItDecidesCard()
@@ -1245,6 +1252,8 @@ private fun FinalistHomeScreen(
                     linkPrefs.registerOnSharedPreferenceChangeListener(listener)
                     onDispose { linkPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
                 }
+                // A browser that signed itself out shows as signed out here too.
+                LaunchedEffect(Unit) { if (linkedAt != null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.thehro.data.WebLink.browserSignedOut(ctx) } }
                 SettingsSection("Computer") {
                     if (linkedAt == null) {
                         Text("See this phone's calls, held payments and scam warnings on a computer. Open affan-cybersecuritist.github.io/thehro on it, choose Sign in with your phone, and scan the code it shows.",
@@ -1317,6 +1326,12 @@ private fun FinalistHomeScreen(
                 }
             }
             "calls" -> CallsSection(demoMode)
+            "payments" -> {
+                Text("Payments", style = MaterialTheme.typography.headlineSmall, color = ink, fontWeight = FontWeight.SemiBold)
+                Text("Every payment Thehro checked: held, released, cancelled or paid.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
+                ActivityCard(activity.filter { it.kind == "payment" }, demoMode, onSeeAll = null, title = "Payment history",
+                    empty = "No payments yet. When you scan a QR or pay a UPI ID through Thehro, it is listed here.")
+            }
             "message" -> {
                 Text("Messages", style = MaterialTheme.typography.headlineSmall, color = ink, fontWeight = FontWeight.SemiBold)
                 if (!messageMonitoringEnabled && !demoMode) {
@@ -1328,7 +1343,8 @@ private fun FinalistHomeScreen(
                         }
                     }
                 }
-                InboxSection(demoMode)
+                // A message the user just shared or checked comes first; otherwise the inbox does.
+                if (!messageChecked) InboxSection(demoMode)
                 Text("Check one yourself", style = MaterialTheme.typography.titleMedium, color = ink, modifier = Modifier.padding(top = 6.dp))
                 Text("For a message from Telegram, email or anywhere else: paste it below, or long-press it and Share → Thehro.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
                 OutlinedTextField(value = message, onValueChange = onMessageChange, label = { Text("Message text") }, placeholder = { Text("Paste only the message you want checked") }, modifier = Modifier.fillMaxWidth(), minLines = 4)
@@ -1371,6 +1387,7 @@ private fun FinalistHomeScreen(
                     Text(if (gemmaAvailable) "Checked on this phone. It can't tell you who really sent the message." else "Checked on this phone by wording rules plus a model trained on about 3,900 real scam and normal messages.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF536079))
                 }
                 Button(onClick = { onScreenChange(messageReturnScreen) }, modifier = Modifier.fillMaxWidth()) { Text(if (messageReturnScreen == "review") "Return to payment" else "Back") }
+                if (messageChecked) InboxSection(demoMode)
             }
             "review" -> {
                 Text("Check before you pay", style = MaterialTheme.typography.headlineSmall, color = ink, fontWeight = FontWeight.SemiBold)
@@ -1523,7 +1540,7 @@ private fun FinalistHomeScreen(
        Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
            val recentWarning = activity.any { it.warning && System.currentTimeMillis() - it.at < 60 * 60_000 }
            listOf(Triple(R.drawable.ic_nav_home, "Home", "home"), Triple(R.drawable.ic_nav_scan, "Pay", "scan"), Triple(R.drawable.ic_nav_activity, "Activity", "activity"), Triple(R.drawable.ic_nav_settings, "Settings", "settings")).forEach { (icon, label, destination) ->
-               val selected = when (destination) { "scan" -> screen in setOf("scan", "review", "upi"); "home" -> screen in setOf("home", "guide"); "settings" -> screen in setOf("settings", "guardian"); "activity" -> screen in setOf("activity", "message", "calls"); else -> false }
+               val selected = when (destination) { "scan" -> screen in setOf("scan", "review", "upi"); "home" -> screen in setOf("home", "guide"); "settings" -> screen in setOf("settings", "guardian"); "activity" -> screen in setOf("activity", "message", "calls", "payments"); else -> false }
                Column(
                    Modifier.weight(1f).clickable { onScreenChange(destination) }.padding(vertical = 2.dp).semantics { contentDescription = label },
                    horizontalAlignment = Alignment.CenterHorizontally,
@@ -1868,18 +1885,20 @@ private fun relativeTime(at: Long, now: Long = System.currentTimeMillis()): Stri
 }
 
 @Composable
-private fun ActivityCard(events: List<app.thehro.data.ActivityEvent>, demoMode: Boolean, onSeeAll: (() -> Unit)?) {
+private fun ActivityCard(events: List<app.thehro.data.ActivityEvent>, demoMode: Boolean, onSeeAll: (() -> Unit)?, title: String = "Live activity",
+    footnote: String? = null,
+    empty: String = "Nothing checked yet. When an SMS, WhatsApp message or call arrives, it shows up here within seconds with Thehro's verdict.") {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(24.dp)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(8.dp).background(Color(0xFF34C17E), CircleShape))
-                    Text("Live activity", style = MaterialTheme.typography.titleMedium, color = Color(0xFF14213D), fontWeight = FontWeight.SemiBold)
+                    Text(title, style = MaterialTheme.typography.titleMedium, color = Color(0xFF14213D), fontWeight = FontWeight.SemiBold)
                 }
                 if (onSeeAll != null && events.isNotEmpty()) TextButton(onClick = onSeeAll) { Text("See all") }
             }
             if (demoMode) Text("Activity is paused in the demo. Your real calls and messages are not shown here.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF667085))
-            else if (events.isEmpty()) Text("Nothing checked yet. When an SMS, WhatsApp message or call arrives, it shows up here within seconds with Thehro's verdict.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF667085))
+            else if (events.isEmpty()) Text(empty, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF667085))
             else events.forEach { e ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(38.dp).background(if (e.warning) Color(0xFFFFE4E0) else Color(0xFFE6F4EC), CircleShape), contentAlignment = Alignment.Center) {
@@ -1892,6 +1911,7 @@ private fun ActivityCard(events: List<app.thehro.data.ActivityEvent>, demoMode: 
                     Text(relativeTime(e.at), style = MaterialTheme.typography.labelSmall, color = Color(0xFF98A2B3))
                 }
             }
+            if (!demoMode && footnote != null) Text(footnote, style = MaterialTheme.typography.bodySmall, color = Color(0xFF1E7A4F))
         }
     }
 }

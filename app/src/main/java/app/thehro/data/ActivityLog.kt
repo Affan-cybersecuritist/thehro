@@ -22,7 +22,8 @@ object ActivityLog {
         list.add(0, ActivityEvent(now, kind, warning, title, detail))
         WebLink.mirror(context, list[0])
         val array = JSONArray()
-        list.take(40).forEach { array.put(JSONObject().put("at", it.at).put("kind", it.kind).put("warning", it.warning).put("title", it.title).put("detail", it.detail)) }
+        // Payments are the history people come back for: they keep their own 60 places instead of being pushed out by messages.
+        (list.filter { it.kind != "payment" }.take(40) + list.filter { it.kind == "payment" }.take(60)).sortedByDescending { it.at }.forEach { array.put(JSONObject().put("at", it.at).put("kind", it.kind).put("warning", it.warning).put("title", it.title).put("detail", it.detail)) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("events", array.toString()).apply()
     }
 
