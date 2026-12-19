@@ -597,7 +597,7 @@ body:has(#situation-toggle:not([hidden])) .screen { padding-bottom: 96px; }
 .tour-hole { position: fixed; border-radius: 12px; box-shadow: 0 0 0 3px var(--signal), 0 0 18px 4px rgba(242, 169, 0, .55); }
 .tour.centered .tour-hole { display: none; }
 .tour-tip { position: fixed; pointer-events: auto; display: flex; flex-direction: column; gap: 10px; padding: 16px 16px 12px; border-radius: 18px; background: var(--card); color: var(--ink);
-  box-shadow: 0 20px 40px -16px rgba(10, 16, 30, .6); transition: top .3s var(--ease), left .3s var(--ease); }
+  box-shadow: 0 20px 40px -16px rgba(10, 16, 30, .6); }
 .tour-dots { display: flex; gap: 4px; }
 .tour-dots i { flex: 1; height: 4px; border-radius: 4px; background: var(--line); }
 .tour-dots i.done { background: var(--ink-soft); }

@@ -1407,6 +1407,8 @@ function showStep() {
   tourStage(step, tour.story);
   setPanel(Boolean(step.panel) || wide());
   paintTour(true);
+  // The panel slides in over 0.4 s: aim again once it has arrived.
+  if (step.panel) setTimeout(() => { if (tour && TOURS[tour.story][tour.i] === step) placeTour(true); }, 450);
   clearInterval(tourTimer);
   tourTimer = setInterval(() => placeTour(false), 250);
 }
@@ -1459,13 +1461,18 @@ function placeTour(scroll) {
   const tip = box.querySelector('.tour-tip');
   const hole = box.querySelector('.tour-hole');
   const dim = box.querySelector('.tour-dim');
-  const W = window.innerWidth, H = window.innerHeight;
+  // The phone's bottom menu stays usable: the coach mark never goes below its top edge.
+  const nav = $('.bottom-nav');
+  const navTop = nav && window.getComputedStyle(nav).display !== 'none' ? nav.getBoundingClientRect().top : window.innerHeight;
+  const W = window.innerWidth, H = Math.min(window.innerHeight, navTop);
   const w = Math.min(step.novelty ? 520 : 380, W - 24);
   tip.style.width = `${w}px`;
   box.classList.toggle('centered', !el);
   if (!el) { dim.style.clipPath = ''; tip.style.left = `${(W - w) / 2}px`; tip.style.top = `${Math.max(12, (H - tip.offsetHeight) / 2)}px`; return; }
-  if (scroll) el.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-  const r = el.getBoundingClientRect();
+  if (scroll) el.scrollIntoView?.({ block: 'center' }); // instant, so the spotlight never chases a moving page
+  let r = el.getBoundingClientRect();
+  // Still off screen (a panel was sliding in, or the page moved): bring it back.
+  if (r.bottom < 0 || r.top > H) { el.scrollIntoView?.({ block: 'center' }); r = el.getBoundingClientRect(); }
   const pad = 6;
   const [x1, y1, x2, y2] = [r.left - pad, r.top - pad, r.right + pad, r.bottom + pad];
   Object.assign(hole.style, { left: `${x1}px`, top: `${y1}px`, width: `${x2 - x1}px`, height: `${y2 - y1}px` });
