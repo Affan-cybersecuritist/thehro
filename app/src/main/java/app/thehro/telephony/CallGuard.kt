@@ -237,9 +237,13 @@ object CallGuard {
         }
         val open = PendingIntent.getActivity(context, 7313, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        // One tap from the call screen to "Is this a scam?": who they claim to be, what they ask, what they said.
+        val check = PendingIntent.getActivity(context, 7314, Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_CHECK_CALL)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager.notify(NOTIFICATION_ID, Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_thehro_mark).setContentTitle(title).setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
+            .apply { if (risky || caller == Caller.INTERNET) addAction(Notification.Action.Builder(null, context.getString(R.string.notif_check_call), check).build()) }
             .setOngoing(true).setCategory(Notification.CATEGORY_CALL).setContentIntent(open)
             .apply { if (timeoutMs > 0) setTimeoutAfter(timeoutMs) }.build())
     }

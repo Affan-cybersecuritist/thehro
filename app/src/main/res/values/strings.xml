@@ -242,6 +242,7 @@
     <string name="ans_authority">they claim to be police or a bank</string>
     <string name="ans_stay">they told you not to hang up</string>
     <string name="check_this_call">Check this call: who is it, what do they want?</string>
+    <string name="notif_check_call">Is this a scam?</string>
     <string name="change_told">Change what you told Thehro</string>
     <string name="clear_manual">Clear manual signal</string>
     <string name="add_manual">Add manual call context</string>

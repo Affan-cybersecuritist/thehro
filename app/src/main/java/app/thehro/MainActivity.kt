@@ -111,6 +111,8 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_REVIEW_SHARED_MESSAGE = "app.thehro.action.REVIEW_SHARED_MESSAGE"
+        /** From the call notification: open Check a call while the caller is still talking. */
+        const val ACTION_CHECK_CALL = "app.thehro.action.CHECK_CALL"
         const val EXTRA_SHARED_MESSAGE = "app.thehro.extra.SHARED_MESSAGE"
     }
 
@@ -124,6 +126,7 @@ class MainActivity : ComponentActivity() {
     private val sharedMessage = mutableStateOf<String?>(null)
     private val incomingPayment = mutableStateOf<Payment?>(null)
     private val reviewRecentMessage = mutableStateOf(0L)
+    private val openCallCheck = mutableStateOf(0L)
     private var activeCallStartedAt: Long? = null
     // The phone rang before this call was answered: an incoming call, not one the user dialled.
     private var sawRinging = false
@@ -164,6 +167,7 @@ class MainActivity : ComponentActivity() {
         sharedMessage.value = intent?.getStringExtra(EXTRA_SHARED_MESSAGE)
             ?: if (intent?.action == Intent.ACTION_SEND) intent?.getStringExtra(Intent.EXTRA_TEXT) else null
         reviewRecentMessage.value = if (intent?.action == ACTION_REVIEW_SHARED_MESSAGE) System.currentTimeMillis() else 0L
+        openCallCheck.value = if (intent?.action == ACTION_CHECK_CALL) System.currentTimeMillis() else 0L
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -187,7 +191,7 @@ class MainActivity : ComponentActivity() {
                 )
             ) {
                 ThehroScreen(incomingPayment.value, sharedMessage.value, observedCall.value, remoteApp.value, callStateKnown.value, callScreeningEnabled.value,
-                    messageMonitoringEnabled.value, messageAlertsEnabled.value, reviewRecentMessage.value,
+                    messageMonitoringEnabled.value, messageAlertsEnabled.value, reviewRecentMessage.value, openCallCheck.value,
                     ::requestPermissionsAndRole, ::requestMessageMonitoring, ::requestMessageAlerts, store, speak = { text ->
                     val engine = tts
                     if (!ttsReady || engine == null) {
@@ -262,6 +266,7 @@ class MainActivity : ComponentActivity() {
         }
         val body = intent.getStringExtra(EXTRA_SHARED_MESSAGE)
             ?: if (intent.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT) else null
+        if (intent.action == ACTION_CHECK_CALL) openCallCheck.value = System.currentTimeMillis()
         if (intent.action == ACTION_REVIEW_SHARED_MESSAGE) {
             sharedMessage.value = null
             reviewRecentMessage.value = System.currentTimeMillis()
@@ -420,7 +425,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: CallSignal, remoteApp: String?, callStateKnown: Boolean, callScreeningEnabled: Boolean,
-                          messageMonitoringEnabled: Boolean, messageAlertsEnabled: Boolean, reviewRecentMessage: Long,
+                          messageMonitoringEnabled: Boolean, messageAlertsEnabled: Boolean, reviewRecentMessage: Long, openCallCheck: Long,
                           requestRole: () -> Unit, requestMessageMonitoring: () -> Unit, requestMessageAlerts: () -> Unit,
                           store: LocalStore, speak: (String) -> Unit, gemma: GemmaAnalyzer = viewModel()) {
     val context = LocalContext.current
@@ -694,6 +699,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
             messageReturnScreen = "review"
         }
     }
+    LaunchedEffect(openCallCheck) { if (openCallCheck > 0L) productScreen = "callcheck" }
     LaunchedEffect(reviewRecentMessage) {
         if (reviewRecentMessage > 0L) {
             message = ""
@@ -1952,7 +1958,11 @@ private fun InboxMessageCard(m: app.thehro.data.InboxMessage, expanded: Boolean,
                 TextButton(onClick = {
                     aiAnswer = ctx.getString(R.string.asking_gemini)
                     scope.launch {
-                        val r = app.thehro.data.CommunityReports.explain(ctx, app.thehro.data.MessageInbox.maskNumbers(m.text))
+                        // The same plain facts the automatic check sends: who sent it and whether that number just called.
+                        val inBook = app.thehro.data.MessageInbox.fromSavedContact(ctx, m.sender, m.source)
+                        val facts = app.thehro.data.MessageInbox.aiFacts(ctx, m.source, m.sender, inBook && app.thehro.data.MessageInbox.trustContacts(ctx), inBook,
+                            app.thehro.core.MessageCheck(m.score, m.findings, emptyList()), m.at)
+                        val r = app.thehro.data.CommunityReports.explain(ctx, app.thehro.data.MessageInbox.maskNumbers(m.text), "message", facts)
                         aiAnswer = if (r == null) ctx.getString(R.string.ai_no_answer)
                             else ctx.getString(R.string.ai_says, r.optString("verdict").uppercase(), r.optString("reason"), r.optString("tip"))
                     }

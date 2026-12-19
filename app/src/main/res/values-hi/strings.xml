@@ -241,6 +241,7 @@
     <string name="ans_authority">वे ख़ुद को पुलिस या बैंक बताते हैं</string>
     <string name="ans_stay">उन्होंने फ़ोन न काटने को कहा</string>
     <string name="check_this_call">इस कॉल को जाँचें: कौन है, क्या चाहते हैं?</string>
+    <string name="notif_check_call">क्या यह ठगी है?</string>
     <string name="change_told">Thehro को बताई बात बदलें</string>
     <string name="clear_manual">मैन्युअल संकेत हटाएँ</string>
     <string name="add_manual">ख़ुद कॉल का संदर्भ जोड़ें</string>

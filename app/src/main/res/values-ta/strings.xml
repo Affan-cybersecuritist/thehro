@@ -241,6 +241,7 @@
     <string name="ans_authority">அவர்கள் காவல்துறை அல்லது வங்கி என்கிறார்கள்</string>
     <string name="ans_stay">அழைப்பைத் துண்டிக்க வேண்டாம் என்றார்கள்</string>
     <string name="check_this_call">இந்த அழைப்பைச் சரிபார்: யார், என்ன வேண்டும்?</string>
+    <string name="notif_check_call">இது மோசடியா?</string>
     <string name="change_told">Thehro-விடம் சொன்னதை மாற்று</string>
     <string name="clear_manual">கைமுறைக் குறியை நீக்கு</string>
     <string name="add_manual">கைமுறை அழைப்புச் சூழலைச் சேர்</string>
