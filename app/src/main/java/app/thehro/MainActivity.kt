@@ -127,6 +127,9 @@ class MainActivity : ComponentActivity() {
     private val incomingPayment = mutableStateOf<Payment?>(null)
     private val reviewRecentMessage = mutableStateOf(0L)
     private val openCallCheck = mutableStateOf(0L)
+    // Android 15+: someone is recording or sharing this app's screen (AnyDesk, Meet, WhatsApp screen share).
+    private val screenRecorded = mutableStateOf(false)
+    private var screenRecordingCallback: java.util.function.Consumer<Int>? = null
     private var activeCallStartedAt: Long? = null
     // The phone rang before this call was answered: an incoming call, not one the user dialled.
     private var sawRinging = false
@@ -191,6 +194,7 @@ class MainActivity : ComponentActivity() {
                 )
             ) {
                 ThehroScreen(incomingPayment.value, sharedMessage.value, observedCall.value, remoteApp.value, callStateKnown.value, callScreeningEnabled.value,
+                    screenRecorded = screenRecorded.value,
                     messageMonitoringEnabled.value, messageAlertsEnabled.value, reviewRecentMessage.value, openCallCheck.value,
                     ::requestPermissionsAndRole, ::requestMessageMonitoring, ::requestMessageAlerts, store, speak = { text ->
                     val engine = tts
@@ -207,6 +211,11 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         registerCallObserver()
+        if (Build.VERSION.SDK_INT >= 35 && checkSelfPermission("android.permission.DETECT_SCREEN_RECORDING") == PackageManager.PERMISSION_GRANTED) {
+            val callback = java.util.function.Consumer<Int> { state -> screenRecorded.value = state == android.view.WindowManager.SCREEN_RECORDING_STATE_VISIBLE }
+            screenRecordingCallback = callback
+            runCatching { screenRecorded.value = windowManager.addScreenRecordingCallback(mainExecutor, callback) == android.view.WindowManager.SCREEN_RECORDING_STATE_VISIBLE }
+        }
         if (Build.VERSION.SDK_INT >= 31) {
             val audio = getSystemService(AudioManager::class.java)
             audioModeListener = AudioManager.OnModeChangedListener { checkInternetCall() }.also { audio.addOnModeChangedListener(mainExecutor, it) }
@@ -248,6 +257,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        if (Build.VERSION.SDK_INT >= 35) screenRecordingCallback?.let { runCatching { windowManager.removeScreenRecordingCallback(it) } }
+        screenRecordingCallback = null
         if (Build.VERSION.SDK_INT >= 31) audioModeListener?.let { getSystemService(AudioManager::class.java).removeOnModeChangedListener(it) }
         audioModeListener = null
         if (Build.VERSION.SDK_INT >= 31) callback?.let { telephony?.unregisterTelephonyCallback(it) }
@@ -425,6 +436,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: CallSignal, remoteApp: String?, callStateKnown: Boolean, callScreeningEnabled: Boolean,
+                          screenRecorded: Boolean = false,
                           messageMonitoringEnabled: Boolean, messageAlertsEnabled: Boolean, reviewRecentMessage: Long, openCallCheck: Long,
                           requestRole: () -> Unit, requestMessageMonitoring: () -> Unit, requestMessageAlerts: () -> Unit,
                           store: LocalStore, speak: (String) -> Unit, gemma: GemmaAnalyzer = viewModel()) {
@@ -616,6 +628,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         }
     }
     val assessment = RiskEngine.assess(payment, PhoneSignals(payeeIsCaller = payeeIsCaller, communityReports = communityReports, call = call,
+        screenRecorded = screenRecorded && !demoMode,
         recentCall = recentCall, messageFromCaller = messageFromCaller, remoteApp = if (demoMode) null else remoteApp, messageScore = messageScore, messageFindings = paymentMessageFindings,
         callAnswers = callAnswers, messageAt = riskMessageSignal?.observedAt ?: (if (sharedMessageLinkedToPayment) System.currentTimeMillis() else null),
         messageVpas = (riskMessageSignal?.vpas.orEmpty() + (if (messageChecked) messageCheck.vpas else emptyList()) + listOfNotNull(payment.vpa.takeIf { inboxScamVpa })).toSet(), qrFromImage = qrFromImage), paymentHistory)
