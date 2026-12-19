@@ -27,6 +27,7 @@
         android:allowBackup="false"
         android:icon="@drawable/ic_thehro_mark"
         android:label="Thehro"
+        android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.Thehro">
         <uses-native-library android:name="libvndksupport.so" android:required="false" />

@@ -27,6 +27,7 @@ import app.thehro.core.Upi
 import java.util.concurrent.Executors
 
 class QrScannerActivity : ComponentActivity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(Lang.wrap(base))
     private val executor = Executors.newSingleThreadExecutor()
     @Volatile private var resultHandled = false
     private var scanStatusView: TextView? = null
@@ -47,17 +48,17 @@ class QrScannerActivity : ComponentActivity() {
                             setResult(Activity.RESULT_OK, intent.apply { data = android.net.Uri.parse(raw); putExtra("from_image", true) })
                             finish()
                         } else {
-                            scanStatusView?.text = "No UPI payment QR or sign-in code in that image. Nothing was opened; choose another image or scan with the camera."
+                            scanStatusView?.text = getString(R.string.qr_none_in_image)
                             rebindCamera?.invoke()
                         }
                     }
                     .addOnFailureListener {
-                        scanStatusView?.text = "Couldn’t read that image. Try another QR image or use the camera."
+                        scanStatusView?.text = getString(R.string.qr_unreadable)
                         rebindCamera?.invoke()
                     }
             }
             .onFailure {
-                Toast.makeText(this, "Couldn’t open that image.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.qr_open_failed), Toast.LENGTH_LONG).show()
                 rebindCamera?.invoke()
             }
     }
@@ -72,7 +73,7 @@ class QrScannerActivity : ComponentActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, results)
         if (requestCode == 7 && results.firstOrNull() == PackageManager.PERMISSION_GRANTED) startCamera()
-        else { Toast.makeText(this, "Camera permission is needed to scan a UPI QR", Toast.LENGTH_LONG).show(); finish() }
+        else { Toast.makeText(this, getString(R.string.qr_camera_needed), Toast.LENGTH_LONG).show(); finish() }
     }
 
     private fun startCamera() {
@@ -96,13 +97,13 @@ class QrScannerActivity : ComponentActivity() {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x66000000) }
                 layoutParams = android.widget.LinearLayout.LayoutParams((48 * dp).toInt(), (48 * dp).toInt())
             } }
-            val close = roundButton("✕", "Close scanner").apply { setOnClickListener { finish() } }
+            val close = roundButton("✕", getString(R.string.qr_close)).apply { setOnClickListener { finish() } }
             val title = TextView(this).apply {
-                text = "Scan to pay"; setTextColor(Color.WHITE); textSize = 19f; gravity = Gravity.CENTER
+                text = getString(R.string.qr_title); setTextColor(Color.WHITE); textSize = 19f; gravity = Gravity.CENTER
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 layoutParams = android.widget.LinearLayout.LayoutParams(0, -2, 1f)
             }
-            val torch = roundButton("🔦", "Turn the flashlight on")
+            val torch = roundButton("🔦", getString(R.string.qr_torch_on))
             top.addView(close); top.addView(title); top.addView(torch)
             root.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
             val bottom = android.widget.LinearLayout(this).apply {
@@ -111,14 +112,14 @@ class QrScannerActivity : ComponentActivity() {
                 setPadding((24 * dp).toInt(), 0, (24 * dp).toInt(), (40 * dp).toInt())
             }
             val scanStatus = TextView(this).apply {
-                text = "Point at the QR code. Thehro checks who you are paying before your UPI app opens."
+                text = getString(R.string.qr_point)
                 setTextColor(Color.WHITE); textSize = 15f; gravity = Gravity.CENTER
                 setPadding((18 * dp).toInt(), (12 * dp).toInt(), (18 * dp).toInt(), (12 * dp).toInt())
                 background = GradientDrawable().apply { setColor(0x99000000.toInt()); cornerRadius = 16 * dp }
             }
             scanStatusView = scanStatus
             val importImage = TextView(this).apply {
-                text = "🖼  Choose from gallery"; setTextColor(navy); textSize = 16f; gravity = Gravity.CENTER
+                text = getString(R.string.qr_gallery); setTextColor(navy); textSize = 16f; gravity = Gravity.CENTER
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 background = pill(Color.WHITE)
                 setPadding((28 * dp).toInt(), (16 * dp).toInt(), (28 * dp).toInt(), (16 * dp).toInt())
@@ -128,7 +129,7 @@ class QrScannerActivity : ComponentActivity() {
             bottom.addView(scanStatus)
             bottom.addView(importImage, android.widget.LinearLayout.LayoutParams(-2, -2).apply { topMargin = (16 * dp).toInt() })
             bottom.addView(TextView(this).apply {
-                text = "Also reads the sign-in code shown on a computer"; setTextColor(0xB3FFFFFF.toInt()); textSize = 12f; gravity = Gravity.CENTER
+                text = getString(R.string.qr_also_signin); setTextColor(0xB3FFFFFF.toInt()); textSize = 12f; gravity = Gravity.CENTER
                 setPadding(0, (10 * dp).toInt(), 0, 0)
             })
             root.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
@@ -149,7 +150,7 @@ class QrScannerActivity : ComponentActivity() {
                             val uri = android.net.Uri.parse(raw)
                             setResult(Activity.RESULT_OK, intent.apply { data = uri }); finish()
                         } else if (codes.any { it.rawValue != null } && !resultHandled) {
-                            runOnUiThread { scanStatus.text = "Not a UPI payment QR. Nothing was opened. Try another code or close the scanner." }
+                            runOnUiThread { scanStatus.text = getString(R.string.qr_not_upi) }
                         }
                     }
                     .addOnCompleteListener { proxy.close() }
@@ -158,7 +159,7 @@ class QrScannerActivity : ComponentActivity() {
             var camera: androidx.camera.core.Camera? = null
             torch.setOnClickListener {
                 torchOn = !torchOn; camera?.cameraControl?.enableTorch(torchOn)
-                torch.contentDescription = if (torchOn) "Turn the flashlight off" else "Turn the flashlight on"
+                torch.contentDescription = getString(if (torchOn) R.string.qr_torch_off else R.string.qr_torch_on)
                 (torch.background as GradientDrawable).setColor(if (torchOn) Color.rgb(242, 169, 0) else 0x66000000)
             }
             rebindCamera = {
