@@ -15,8 +15,10 @@ android {
         applicationId = "app.thehro"
         minSdk = 29
         targetSdk = 36
-        versionCode = 34
-        versionName = "0.14.0"
+        // Matches the GitHub release tag v0.2.<run>; only release.yml sets THEHRO_RELEASE_RUN, other builds say "0.2-dev".
+        val releaseRun = System.getenv("THEHRO_RELEASE_RUN")?.toIntOrNull()
+        versionCode = 100 + (releaseRun ?: 0)
+        versionName = releaseRun?.let { "0.2.$it" } ?: "0.2-dev"
         // This judge-facing APK currently supports ARM64 Android phones only.
         // 32-bit ARM and x86 emulator ABIs are not packaged.
         ndk {

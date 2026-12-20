@@ -61,6 +61,7 @@ jobs:
       - name: Build and test the Kotlin Android app
         env:
           THEHRO_KEYSTORE_PASSWORD: ${{ secrets.THEHRO_KEYSTORE_PASSWORD }}
+          THEHRO_RELEASE_RUN: ${{ github.run_number }}
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleRelease
