@@ -75,9 +75,32 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleRelease
 
-      - name: Keep the APK with this run
+      - name: Keep the full APK aside
+        run: cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/thehro-full.apk"
+
+      # Same app without SMS reading or the notification listener (src/callsOnly/AndroidManifest.xml). Never released from here.
+      - name: Build the calls-only APK and check what it declares
+        env:
+          THEHRO_KEYSTORE_PASSWORD: ${{ secrets.THEHRO_KEYSTORE_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon assembleRelease -PthehroCallsOnly
+          APK=app/build/outputs/apk/release/app-release.apk
+          AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          echo "Full APK permissions:"; "$AAPT2" dump permissions "$RUNNER_TEMP/thehro-full.apk"
+          echo "Calls-only APK permissions:"; "$AAPT2" dump permissions "$APK" | tee "$RUNNER_TEMP/calls-perms.txt"
+          "$AAPT2" dump xmltree --file AndroidManifest.xml "$APK" > "$RUNNER_TEMP/calls-manifest.txt"
+          if grep -Eq 'RECEIVE_SMS|READ_SMS|BIND_ACCESSIBILITY_SERVICE' "$RUNNER_TEMP/calls-perms.txt" ||
+             grep -Eq 'BIND_NOTIFICATION_LISTENER_SERVICE|SmsReceiver|ThehroMessageListenerService|BIND_ACCESSIBILITY_SERVICE' "$RUNNER_TEMP/calls-manifest.txt"; then
+            echo "Calls-only APK still declares SMS, notification listener or accessibility" >&2; exit 1
+          fi
+          echo "Calls-only APK declares no SMS permission, notification listener or accessibility service."
+          cp "$APK" "$RUNNER_TEMP/thehro-calls-only.apk"
+
+      - name: Keep the APKs with this run
         uses: actions/upload-artifact@v4
         with:
           name: thehro-${{ github.ref_name }}-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          path: |
+            ${{ runner.temp }}/thehro-full.apk
+            ${{ runner.temp }}/thehro-calls-only.apk
           retention-days: 14

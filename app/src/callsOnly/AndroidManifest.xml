@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Calls-only build (./gradlew assembleRelease -PthehroCallsOnly): Thehro without SMS reading or the notification listener.
+  Google's Play Protect pilot in India checks the permissions an app declares when it is installed from a browser, messaging app
+  or file manager, and names RECEIVE_SMS, READ_SMS, notification listener and accessibility. This build declares none of them.
+  Merged over the main manifest for both build types; "remove" drops the entries the main manifest declares.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.RECEIVE_SMS" tools:node="remove" />
+    <application>
+        <receiver android:name=".messages.SmsReceiver" tools:node="remove" />
+        <service android:name=".messages.ThehroMessageListenerService" tools:node="remove" />
+    </application>
+</manifest>
