@@ -2,15 +2,14 @@
 
 Thehro holds a risky UPI payment while a suspicious call is still going on. The waiting time starts only after the call ends, and a call back from the same caller starts it again. A trusted person can release the payment early with a 6-digit code.
 
-This folder is a mobile web app (no build step, no server code, no accounts). It runs on any phone browser over https.
+The `web/` folder is a mobile web app (no build step, no server code). It is live at https://affan-cybersecuritist.github.io/thehro/. It runs on any phone browser over https.
 
 ## Run it
 
 On a laptop:
 
 ```
-cd prototype
-python3 -m http.server 8080
+python3 -m http.server -d web 8080
 ```
 
 Open http://localhost:8080. Use a narrow window or the browser's phone view.
@@ -27,7 +26,7 @@ On a phone, the camera needs https. Any static host works (GitHub Pages, Netlify
 | Call back resets the clock | Real logic. |
 | Trusted person pairing and 6-digit release code | Real. HMAC-SHA256 with a secret shared only through the pairing QR. The help link carries the payment summary, never the secret. |
 | Voice explanation in English, Hindi and Tamil | Real, through the phone's own text-to-speech. Needs the language voice installed. |
-| Scam message check | Real. A small naive Bayes model trained on the phone from 88 hand-written messages in `web/js/messages.js`. |
+| Scam message check | Real. The same logistic-regression model on character n-grams as the Android app (`web/js/scam_model.js`, built by `scripts/train_scam_model.py`). A second opinion next to the rules. |
 | Hand-off to the UPI app | Real `upi://pay` link. Thehro never touches money. |
 | Call type and length, screen recording, remote-access app | Simulated in the "Demo panel", because a browser cannot read these. `NATIVE-PLAN.md` lists the Android API for each one. |
 
@@ -46,19 +45,19 @@ On a phone, the camera needs https. Any static host works (GitHub Pages, Netlify
 node --test tests/*.test.mjs
 ```
 
-9 tests: risk levels for each story, hold length, the clock waiting, counting and resetting, UPI link round trip, release code checks, and the text model on held-out messages (leave-one-out 79 of 88 correct).
+Unit tests for the risk rules, hold length, the clock waiting, counting and resetting, UPI links, release codes, the payment record and the Hindi and Tamil text.
 
 ```
-npm install jsdom
+npm install --no-save jsdom
 node tests/flow.smoke.mjs
 ```
 
-A click-through of the six demo steps above in a simulated browser. 17 checks, all passing on 15 Dec 2026.
+A click-through of the guided demo, the demo steps above and the browser payment flow in a simulated browser. GitHub Actions runs both on every push.
 
 ## Not proven yet
 
 - Hindi and Tamil lines need checking by a native speaker.
-- The text model is trained on a small hand-written set. Real accuracy on live messages is unknown.
+- The text model scores 77% on Indian-style messages it never saw, so it is only a second opinion next to the rules.
 - The risk weights are reasoned guesses, not fitted to fraud data.
 - Whether elderly users accept a 30-minute wait has not been tested with real users.
 
