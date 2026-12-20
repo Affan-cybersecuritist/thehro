@@ -25,7 +25,7 @@ object MessageHeuristics {
         RegexOption.IGNORE_CASE
     )
     private val moneyMove = Regex(
-        "\\b(?:safe\\s+account|verification\\s+account|(?:transfer|send)\\s+(?:me\\s+|us\\s+)?(?:the\\s+|your\\s+)?money|pay\\s+(?:a\\s+)?(?:refund|release|verification)?\\s*fee|approve\\s+(?:the\\s+)?collect\\s+request|scan\\s+(?:this\\s+)?(?:for\\s+)?refund)\\b",
+        "\\b(?:safe\\s+account|verification\\s+account|(?:transfer|tranfer|transfr|send|sedn|snd|semd)\\s+(?:me\\s+|us\\s+)?(?:the\\s+|your\\s+)?money|pay\\s+(?:a\\s+)?(?:refund|release|verification)?\\s*fee|approve\\s+(?:the\\s+)?collect\\s+request|scan\\s+(?:this\\s+)?(?:for\\s+)?refund)\\b",
         RegexOption.IGNORE_CASE
     )
     // Extortion: a threat to expose or leak, together with a money demand ("send 10k or I will expose you").

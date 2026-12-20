@@ -26,6 +26,12 @@ class MessageHeuristicsTest {
         assertTrue(result.score >= .8)
     }
 
+    // From the live two-phone test: a hurried typo hid the money request.
+    @Test fun misspeltMoneyRequestsAreStillMoneyRequests() {
+        for (text in listOf("First send me money", "First sedn me money", "snd me the money now", "tranfer the money today"))
+            assertTrue(text, MessageHeuristics.analyze(text).findings.any { it.contains("move money") })
+    }
+
     @Test fun flagsBlackmailButNotAFriendAskingForMoney() {
         for (text in listOf("Send me 10k or I will expose you", "5000 bhejo warna video viral kar dunga", "Pay Rs 20000 or your photos go to your family")) {
             assertTrue(text, MessageHeuristics.analyze(text).score >= AutomaticMessageMonitor.ALERT_THRESHOLD)
