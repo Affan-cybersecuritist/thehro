@@ -9,7 +9,7 @@ Scammers don't hack your phone. They keep you on a call ("CBI", "your bank", "cu
 
 iQOO Builders Cup, India Edition 2026 · FinTech and Commerce · Mohamed Affan H, Chennai Institute of Technology
 
-**Demo video (3 min, two real phones):** https://drive.google.com/file/d/1skIPQZ90zPjyYpF_ggmZPAf7PCFXf7pm/view
+**Demo video (3 min, two real phones):** https://drive.google.com/file/d/1L1IBjzM08UuYPnntEOulikQp78IsZYq9/view
 
 Screenshots from real phones (release v0.2.86):
 
