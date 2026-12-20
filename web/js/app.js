@@ -922,7 +922,9 @@ async function renderAlerts(paired) {
     }
   };
   await draw();
-  setInterval(() => { if (document.visibilityState === 'visible') draw(); }, 30000);
+  // A held payment is urgent: check often while the page is open, and at once when the person comes back to the tab.
+  setInterval(() => { if (document.visibilityState === 'visible') draw(); }, 8000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') draw(); });
 }
 
 /* ---------- No text cursor outside typing fields ---------- */
