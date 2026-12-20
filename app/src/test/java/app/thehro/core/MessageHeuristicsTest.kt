@@ -31,6 +31,20 @@ class MessageHeuristicsTest {
         assertTrue(MessageHeuristics.analyze("Can you send me 10k for rent, will return Monday").score < AutomaticMessageMonitor.ALERT_THRESHOLD)
     }
 
+    // The exact SMS from the live two-phone test: before, only "urgency" matched and the UPI ID and secrecy went unnamed.
+    @Test fun payThisUpiIdAndTellNoOneIsAHighRiskRequest() {
+        val result = MessageHeuristics.analyze("Sir this is from bank KYC team. Your account will be blocked today. Pay Rs 4999 urgently to refund.helpdesk@ybl to verify. Do not tell anyone.")
+        assertTrue(result.findings.toString(), result.findings.any { it.contains("UPI ID") })
+        assertTrue(result.findings.toString(), result.findings.any { it.startsWith("Secrecy") })
+        assertTrue(result.score >= .95)
+        assertEquals(listOf("refund.helpdesk@ybl"), result.vpas)
+    }
+
+    @Test fun aUpiIdOrSecrecyAloneDoesNotAlert() {
+        for (text in listOf("Send 500 to ravi@okicici for the cake", "Don't tell anyone, it's a surprise party on Sunday", "Do not share this OTP with anyone"))
+            assertTrue(text, MessageHeuristics.analyze(text).score < AutomaticMessageMonitor.ALERT_THRESHOLD)
+    }
+
     @Test fun ordinaryTextDoesNotMatchTheSmallLocalRuleSet() {
         val result = MessageHeuristics.analyze("I will reach the shop at 6 pm. Please keep the receipt.")
         assertTrue(result.findings.isEmpty())

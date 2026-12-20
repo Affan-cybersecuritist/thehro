@@ -14,6 +14,7 @@ import app.thehro.MainActivity
 import app.thehro.R
 import app.thehro.core.AutomaticMessageMonitor
 import app.thehro.core.MessageHeuristics
+import app.thehro.core.warnings
 import app.thehro.data.AutomaticMessageSignalStore
 
 class ThehroMessageListenerService : NotificationListenerService() {
@@ -79,7 +80,7 @@ class ThehroMessageListenerService : NotificationListenerService() {
         val group = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)
         val alert = app.thehro.data.MessageInbox.receive(this, source, sender, text, check, sbn.postTime, group) ?: return
         AutomaticMessageSignalStore.save(this, source, alert, sbn.postTime, sender)
-        postReviewAlert(if (source == "whatsapp") "WhatsApp message" else "SMS", alert.findings.size)
+        postReviewAlert(if (source == "whatsapp") "WhatsApp message" else "SMS", alert.findings.warnings().size) // same count as the card, without sender notes
     }
 }
 

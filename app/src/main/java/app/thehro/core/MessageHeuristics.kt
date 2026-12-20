@@ -49,6 +49,8 @@ object MessageHeuristics {
     // An Android app sent as a file or link (APK) is how most phone takeovers start.
     private val apkLink = Regex("\\b[\\w-]+\\.apk\\b", RegexOption.IGNORE_CASE)
 
+    // Scammers isolate the person: "don't tell anyone", "keep this secret". Hinglish forms are in romanUrgency.
+    private val secrecy = Regex("\\b(?:do\\s+not|don'?t|never)\\s+(?:tell|inform)\\s+(?:anyone|anybody|your\\s+(?:family|bank|husband|wife|son|daughter))|\\bkeep\\s+(?:this|it)\\s+(?:a\\s+)?(?:secret|confidential)\\b", RegexOption.IGNORE_CASE)
     // A UPI ID, not an email: the handle after @ has no dot.
     private val vpaInText = Regex("[a-z0-9._-]{2,}@[a-z][a-z0-9]{1,30}(?![.\\w])", RegexOption.IGNORE_CASE)
 
@@ -74,6 +76,9 @@ object MessageHeuristics {
             if (romanMoneyMove.containsMatchIn(message) && none { it.startsWith("A request to move") }) add("A request to move money or pay a fee")
             if (receiveQr.containsMatchIn(message)) add("A request to scan a QR to receive money (scanning only ever sends money)")
             if (apkLink.containsMatchIn(message)) add("A request to install an app from a file or link")
+            if (secrecy.containsMatchIn(withoutProtectiveAdvice)) add("Secrecy: told not to tell anyone")
+            // Paying a UPI ID typed into a message counts only next to another sign, so a friend's "send 500 to ravi@okicici" stays quiet.
+            if (isNotEmpty() && moneyDemand.containsMatchIn(message) && vpaInText.containsMatchIn(message)) add("A request to pay a UPI ID given in the message")
         }
         // The trained model is a second opinion: alone it can raise an alert only when it is very sure.
         val modelProbability = model?.probability(message) ?: 0.0
