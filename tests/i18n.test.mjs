@@ -55,3 +55,9 @@ test('every risk reason translates to Hindi and Tamil', () => {
     assert.notEqual(ta, en, `expected Tamil translation for ${reason.id}`);
   }
 });
+
+test('the Android note in the demo panel matches what the app reads (WhatsApp previews, no call audio)', () => {
+  assert.match(t('en', 'apkNote'), /WhatsApp notification previews/);
+  assert.doesNotMatch(t('en', 'apkNote'), /read WhatsApp automatically|Phone testing is still required/);
+  for (const language of ['hi', 'ta']) assert.ok(/WhatsApp/.test(t(language, 'apkNote')), `${language} apkNote should be translated`);
+});
