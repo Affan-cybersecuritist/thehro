@@ -11,11 +11,11 @@ fail=0
 log() { printf '%s\n' "$*"; }
 check() { if grep -q "$2" "$OUT/ui.txt"; then log "PASS: $1"; else log "FAIL: $1 (looked for: $2)"; fail=1; fi; }
 # Taps the first on-screen element whose text is exactly $1.
-# With a second argument N it taps the Nth match instead (the bottom bar's label comes after the page's).
+# With a second argument N it taps the Nth match instead; "last" taps the bottom bar's label, which comes after the page's.
 tap_text() {
   label="$1"; nth="${2:-1}"
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  B=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep "text=\"$label\"" | sed -n "${nth}p" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | grep -o '[0-9]*' | tr '\n' ' ')
+  B=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep "text=\"$label\"" | { if [ "$nth" = last ]; then tail -1; else sed -n "${nth}p"; fi; } | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | grep -o '[0-9]*' | tr '\n' ' ')
   set -- $B
   if [ $# -lt 4 ]; then log "could not find on screen: $label"; return 1; fi
   adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); sleep 3
@@ -86,10 +86,12 @@ adb exec-out screencap -p > "$OUT/calls.png"
 cat "$OUT/ui.txt"
 check "the incoming call is in the Calls screen" "9876543210"
 check "the outgoing call is in the Calls screen" "Outgoing call"
-adb shell input keyevent KEYCODE_BACK; sleep 2
 : > "$OUT/ui.txt"
-tap_text "Messages"
+tap_text "Activity" last && tap_text "Messages"
 dump_text
+# The inbox sits under the "check a message yourself" box, so scroll once and read again.
+for i in 1 2; do adb shell input swipe $X $FROM $X $TO 500; sleep 2; dump_text; done
 adb exec-out screencap -p > "$OUT/messages.png"
+cat "$OUT/ui.txt"
 check "the scam SMS is in the Messages screen" "sbi.verify@ybl"
 exit $fail
