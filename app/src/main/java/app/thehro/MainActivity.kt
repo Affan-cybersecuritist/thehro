@@ -2646,6 +2646,12 @@ private fun HoldInterventionScreen(
                 Text(s(if (callActive) R.string.wait_starts_hangup else R.string.wait_started), style = MaterialTheme.typography.titleMedium, color = ink)
                 Button(onClick = onCancel, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Color.White)) { Text(s(R.string.cancel_payment)) }
                 OutlinedButton(onClick = onAskTrusted, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = ink)) { Text(s(if (demoMode) R.string.show_priya_local else R.string.ask_trusted)) }
+                // The trusted person's code releases early once the call is over; never while the caller is still on the line.
+                if (paired && state is HoldState.Cooling && !callActive) {
+                    OutlinedTextField(value = enteredCode, onValueChange = onEnteredCode, label = { Text(s(R.string.six_digit_code)) }, modifier = Modifier.fillMaxWidth())
+                    if (enteredCode.length == 6 && enteredCode != expectedCode) Text(s(R.string.code_mismatch), color = Color(0xFFB42318))
+                    Button(onClick = onRelease, enabled = enteredCode.length == 6 && enteredCode == expectedCode, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Color.White)) { Text(s(R.string.continue_upi)) }
+                }
             }
             if (!demoMode) TextButton(onClick = onLeave, modifier = Modifier.fillMaxWidth()) { Text(s(R.string.use_while_wait), color = ink) }
         }
