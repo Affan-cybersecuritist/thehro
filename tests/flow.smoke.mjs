@@ -172,5 +172,15 @@ expect(/entries match/.test(text()), 'record checks out');
 click('[data-action="tamper-record"]'); await sleep(200);
 expect(/breaks the check at entry 1/.test(text()), 'an edited copy is caught');
 
+// 7. A real browser payment with no call: real-time wait, and the screen does not talk about a call that never happened
+click('[data-nav="home"]');
+click('[data-preset="quiet"]');
+click('[data-action="manual"]');
+$('#vpa').value = 'rbi.refund22@okicici'; submit('#manual-form');
+$('#amt').value = '25000'; submit('#amount-form');
+await sleep(300);
+expect($('.screen.hold') && /Take a few minutes before you pay/.test(text()) && !/The call has ended/.test(text()) && !/Demo speed/.test(text()),
+  'browser mode holds in real time and does not say a call ended when there was none');
+
 console.log('all flows passed');
 process.exit(0);

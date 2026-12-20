@@ -71,6 +71,7 @@ function load() {
     if (saved && saved.user) {
       saved.user.lang = normalizeLang(saved.user.lang);
       if (saved.mode == null && saved.signedIn) saved.mode = 'browser';
+      if (saved.mode === 'browser') saved.speed = 1; // older saves kept the demo's minute-per-second clock
       return saved;
     }
   } catch { /* first visit */ }
@@ -522,7 +523,7 @@ const screens = {
     const st = holdStatus(hd, state.phone, Date.now(), state.speed);
     const ready = st.phase === 'ready';
     const badge = st.phase === 'waiting-call' ? t(l, 'badgeWaiting') : ready ? t(l, 'badgeReady') : t(l, 'badgeCountdown');
-    const title = ready ? t(l, 'holdReadyTitle') : st.phase === 'countdown' ? t(l, 'holdCountdownTitle') : holdTitleText(l);
+    const title = ready ? t(l, 'holdReadyTitle') : st.phase === 'countdown' ? t(l, hd.callKind === 'none' && state.phone.call.kind === 'none' ? 'holdNoCallTitle' : 'holdCountdownTitle') : holdTitleText(l);
     return `<section class="screen hold phase-${st.phase}">
       <div class="hold-grid">
         <div class="hold-hero">
@@ -866,7 +867,7 @@ async function pollPhone() {
     // Nothing from the demo or the practice panel may follow into the real, phone-backed view.
     if (state.mode === 'demo') state = previousStateBeforeDemo || freshState();
     previousStateBeforeDemo = null;
-    Object.assign(state, { mode: 'browser', signedIn: true, phone: calmPhone(), hold: null, draft: null, released: null });
+    Object.assign(state, { mode: 'browser', signedIn: true, phone: calmPhone(), hold: null, draft: null, released: null, speed: 1 });
     if (!state.user.name || state.user.name === 'Kamala') state.user.name = 'You';
     setPanel(false);
     return go('home');
@@ -1075,6 +1076,8 @@ document.addEventListener('click', (e) => {
     case 'enter-browser': {
       state.mode = 'browser'; state.signedIn = true; if (!state.user.name || state.user.name === 'Kamala') state.user.name = 'You';
       state.phone = calmPhone();
+      // Real payments wait in real time; only the demo runs the clock at a minute per second.
+      state.speed = 1;
       state.hold = null; state.draft = null; state.released = null; return go('home');
     }
     case 'exit-demo': return signOut(false);
