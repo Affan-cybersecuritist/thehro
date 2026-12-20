@@ -98,7 +98,7 @@ const STRINGS = {
     setReset: 'Clear everything in this browser',
     setResetAgain: 'Tap again to clear everything',
     getApkTitle: 'Get the Android app',
-    getApkSub: 'Installable Android beta',
+    getApkSub: 'Beta, Android 10+',
     brandTag: 'UPI payment pause',
 
     titles: {
