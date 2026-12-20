@@ -948,7 +948,9 @@ function render() {
   if (!state.signedIn && state.screen !== 'link') state.screen = 'login';
   const phone = $('#phone');
   phone.lang = LANGS[lang()].tag;
-  const modeBanner = state.mode === 'demo'
+  // The start screen is where a mode is chosen, so no mode banner sits over it after signing out.
+  const modeBanner = state.screen === 'login' ? ''
+    : state.mode === 'demo'
     ? `<div class="mode-banner simulated"><b>DEMO · SIMULATED</b><span>${esc(t(lang(), 'demoBanner'))}</span><button type="button" data-action="exit-demo">${esc(t(lang(), 'demoExit'))}</button></div>`
     : state.mode === 'browser' && link
       ? `<div class="mode-banner linked"><b>${esc(t(lang(), 'linkedLabel'))}</b><span>${esc(t(lang(), 'linkedBanner', link.device || t(lang(), 'setPhone')))}</span></div>`

@@ -193,5 +193,10 @@ click('[data-action="home"]');
   expect(shown === once && shown < today.length, `Home counts ${shown} payments for ${today.length} history entries`);
 }
 
+// 9. Signing out of the browser flow returns to the start screen without the browser banner
+click('[data-nav="settings"]');
+click('[data-action="sign-out"]');
+expect(/Start the guided demo/.test(text()) && !/BROWSER PAYMENT FLOW/.test(text()), 'after signing out, the start screen has no browser-flow banner');
+
 console.log('all flows passed');
 process.exit(0);
