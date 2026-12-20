@@ -631,4 +631,32 @@
     <string name="tour_settings_t">सेटिंग्स</string>
     <string name="tour_settings_b">भाषा, किस पर भरोसा है, निजता, और जब चाहें यह टूर दोबारा।</string>
     <string name="setup_turn_on_thehro">आखिरी कदम: इस स्क्रीन पर Thehro चालू करें, ताकि यह WhatsApp और SMS संदेश जाँच सके।</string>
+    <!-- Message reading is optional: what Thehro says when Android keeps it off. -->
+    <string name="access_blocked_title">Android ने संदेश जाँच रोकी हो सकती है</string>
+    <string name="access_blocked_body">Thehro Play Store के बाहर से इंस्टॉल हुआ है, इसलिए यह फ़ोन SMS और सूचना ऐक्सेस बंद रख सकता है। अगर Thehro का स्विच धूसर दिखा, तो यही वजह है।</string>
+    <string name="access_still_works">इसके बिना भी कॉल, भुगतान रोकना और QR जाँच काम करते हैं।</string>
+    <string name="access_steps_title">संदेश जाँच चालू करने के लिए</string>
+    <string name="access_step_1">फिर कोशिश करें दबाएँ और एक बार Thehro चालू करने की कोशिश करें। अगर Android “प्रतिबंधित सेटिंग” कहे, तो वापस आएँ।</string>
+    <string name="access_step_2">ऐप जानकारी खोलें दबाएँ, फिर ऊपर दाईं ओर ⋮ मेनू, फिर प्रतिबंधित सेटिंग की अनुमति दें।</string>
+    <string name="access_step_3">Thehro पर वापस आकर इसे चालू करें।</string>
+    <string name="access_steps_note">कुछ फ़ोन पर मेनू अलग दिखता है। अगर प्रतिबंधित सेटिंग की अनुमति का विकल्प न हो, तो कॉल के लिए Thehro इस्तेमाल करते रहें और संदेश जाँचें में संदेश पेस्ट करें।</string>
+    <string name="access_try">फिर कोशिश करें</string>
+    <string name="access_open_app_info">ऐप जानकारी खोलें</string>
+    <string name="access_ok">ठीक है</string>
+    <string name="access_calls_only_title">यह वर्शन संदेश नहीं पढ़ता</string>
+    <string name="access_calls_only_body">यह Thehro का सिर्फ़-कॉल वर्शन है। यह SMS या WhatsApp संदेश नहीं पढ़ता, इसलिए कम अनुमतियाँ माँगता है।</string>
+    <string name="access_calls_only_paste">कोई संदेश जाँचने के लिए उसे कॉपी करके संदेश जाँचें में पेस्ट करें।</string>
+    <string name="pill_calls_protected">● कॉल सुरक्षित</string>
+    <string name="shield_calls_on">कॉल सुरक्षा चालू है</string>
+    <string name="shield_sub_calls_only">इस फ़ोन पर संदेश जाँच बंद है। कॉल, भुगतान रोकना और QR जाँच काम करते हैं।</string>
+    <string name="sms_only">सिर्फ़ SMS</string>
+    <string name="may_be_blocked">रुका हो सकता है</string>
+    <string name="how_to_allow">कैसे चालू करें</string>
+    <string name="not_in_version">इस वर्शन में नहीं</string>
+    <string name="access_card_title">संदेश जाँच बंद है</string>
+    <string name="access_card_body">इस फ़ोन ने Thehro के लिए SMS और सूचना ऐक्सेस रोका हो सकता है। कॉल सुरक्षा फिर भी काम करती है।</string>
+    <string name="not_now">अभी नहीं</string>
+    <string name="stop_screen_restricted">अगर Android “प्रतिबंधित सेटिंग” कहे, तो ऐप जानकारी खोलें, ⋮ दबाएँ और प्रतिबंधित सेटिंग की अनुमति दें, फिर यहाँ वापस आएँ।</string>
+    <string name="why_this">क्यों</string>
+    <string name="setup_messages_optional">संदेश जाँच वैकल्पिक है। अगर यह फ़ोन इसकी अनुमति न दे, तो भी कॉल सुरक्षा, भुगतान रोकना और QR जाँच काम करते हैं।</string>
 </resources>

@@ -162,7 +162,8 @@ class MainActivity : ComponentActivity() {
     private fun continueSetup() {
         if (!setupRunning) return
         setupRunning = false
-        if (!messageMonitoringEnabled.value) {
+        // Message checks are optional: the calls-only build has no listener, and a phone that blocks it still gets call protection.
+        if (!messageMonitoringEnabled.value && !AccessHelp.callsOnly) {
             Toast.makeText(this, getString(R.string.setup_turn_on_thehro), Toast.LENGTH_LONG).show()
             openNotificationListenerSettings()
         }
@@ -345,7 +346,7 @@ class MainActivity : ComponentActivity() {
 
     private fun requestPermissionsAndRole() {
         if (!getSharedPreferences("thehro_intro", MODE_PRIVATE).getBoolean("complete", false)) setupRunning = true
-        val needed = arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CONTACTS, Manifest.permission.RECEIVE_SMS)
+        val needed = listOfNotNull(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CONTACTS, Manifest.permission.RECEIVE_SMS.takeUnless { AccessHelp.callsOnly })
             .filter { ActivityCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (Manifest.permission.READ_PHONE_STATE in needed || (needed.isNotEmpty() && !getSharedPreferences("thehro_permissions", MODE_PRIVATE).getBoolean("asked_v2", false))) {
             getSharedPreferences("thehro_permissions", MODE_PRIVATE).edit().putBoolean("asked_v2", true).apply()
@@ -387,6 +388,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openNotificationListenerSettings() {
+        if (AccessHelp.callsOnly) return
+        AccessHelp.markListenerTried(this)
         runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
             .onFailure { Toast.makeText(this, getString(R.string.open_notif_access), Toast.LENGTH_LONG).show() }
     }
@@ -1073,7 +1076,8 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         onOpenGuide = { if (productScreen != "guide") screenHistory = screenHistory + productScreen; productScreen = "guide" },
         messageMonitoringEnabled = messageMonitoringEnabled && !demoMode,
         messageAlertsEnabled = messageAlertsEnabled && !demoMode,
-        automaticMessageSignal = automaticMessageSignal.takeIf { !demoMode && messageMonitoringEnabled },
+        // The SMS receiver can catch a scam text without notification access, and the risk score already counts it, so Home shows it too.
+        automaticMessageSignal = automaticMessageSignal.takeIf { !demoMode },
         onSetupMessageMonitoring = requestMessageMonitoring,
         onSetupMessageAlerts = requestMessageAlerts,
         onLinkMessageSignal = {
@@ -1302,8 +1306,10 @@ private fun FinalistHomeScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
             // "Protected" only when calls and messages are both watched, so the pill never contradicts the shield card.
             val fullyOn = demoMode || (callScreeningEnabled && messageMonitoringEnabled)
+            // Calls watched but messages off (blocked by Android, or the calls-only build) is still protection, not "partly off".
+            val callsOn = !fullyOn && callScreeningEnabled
             Surface(color = if (callActive || callRinging || !fullyOn) Color(0xFFFFF3D4) else Color(0xFFE1F1E8), shape = RoundedCornerShape(50.dp)) {
-        Text(s(when { manualCallActive -> R.string.pill_manual; callRinging -> R.string.pill_ringing; callActive -> R.string.pill_on_call; fullyOn -> R.string.pill_protected; else -> R.string.pill_partly_off }), modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium, color = if (callActive || callRinging || !fullyOn) Color(0xFF8A5A00) else Color(0xFF1E7A4F), maxLines = 1)
+        Text(s(when { manualCallActive -> R.string.pill_manual; callRinging -> R.string.pill_ringing; callActive -> R.string.pill_on_call; fullyOn -> R.string.pill_protected; callsOn -> R.string.pill_calls_protected; else -> R.string.pill_partly_off }), modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium, color = if (callActive || callRinging || !fullyOn) Color(0xFF8A5A00) else Color(0xFF1E7A4F), maxLines = 1)
             }
             }
         }
@@ -1390,28 +1396,60 @@ private fun FinalistHomeScreen(
                 var listenerLive by remember { mutableStateOf(app.thehro.messages.ThehroMessageListenerService.connected) }
                 LaunchedEffect(Unit) { while (true) { listenerLive = app.thehro.messages.ThehroMessageListenerService.connected; kotlinx.coroutines.delay(3000) } }
                 val allOn = demoMode || (callScreeningEnabled && messageMonitoringEnabled && listenerLive && batteryFree)
+                // Message reading is optional. With calls on and messages off, say what still works instead of "partly off".
+                val messagesOffCallsOn = !demoMode && callScreeningEnabled && !messageMonitoringEnabled
+                var smsReading by remember { mutableStateOf(AccessHelp.smsReading(ctx)) }
+                LaunchedEffect(Unit) { while (true) { smsReading = AccessHelp.smsReading(ctx); kotlinx.coroutines.delay(3000) } }
+                val mayBeBlocked = remember { AccessHelp.mayBeRestricted(ctx) }
+                var showAccessHelp by remember { mutableStateOf(false) }
+                if (showAccessHelp) MessageAccessDialog(onDismiss = { showAccessHelp = false }, onTryAgain = if (AccessHelp.callsOnly) null else onSetupMessageMonitoring)
+                // Turn on goes straight to Android's screen the first time; after that, or in the calls-only build, it explains first.
+                val onMessagesOff: () -> Unit = { if (AccessHelp.callsOnly || (mayBeBlocked && AccessHelp.listenerTried(ctx))) showAccessHelp = true else onSetupMessageMonitoring() }
                 Box(Modifier.tourTarget("shield", tourTargets)) { ShieldCard(
                     onCall = callActive || callRinging,
                     allOn = allOn,
-                    title = s(when { callActive || callRinging -> R.string.shield_on_call; allOn -> R.string.shield_on; else -> R.string.shield_partly_off }),
+                    title = s(when { callActive || callRinging -> R.string.shield_on_call; allOn -> R.string.shield_on; messagesOffCallsOn -> R.string.shield_calls_on; else -> R.string.shield_partly_off }),
                     subtitle = s(when {
                         callActive || callRinging -> R.string.shield_sub_call
                         allOn -> R.string.shield_sub_on
+                        messagesOffCallsOn -> R.string.shield_sub_calls_only
                         else -> R.string.shield_sub_off
                     }),
                     stats = remember(activity, demoMode) { todayCounts(ctx, activity, demoMode) }.let { c -> listOf("${c[0].first}" to s(R.string.stat_messages), "${c[1].first}" to s(R.string.stat_calls), "${c.sumOf { it.second }}" to s(R.string.stat_warnings)) }
                 ) {
                     MonitorRow(s(R.string.calls), s(when { callActive -> R.string.live_now; callRinging -> R.string.ringing; callScreeningEnabled -> R.string.watching; else -> R.string.off }), callScreeningEnabled || demoMode, if (demoMode) null else onRequestRole)
-                    MonitorRow(s(R.string.sms_whatsapp), s(when { demoMode -> R.string.simulated; !messageMonitoringEnabled -> R.string.off; !listenerLive -> R.string.paused_by_phone; !batteryFree -> R.string.battery_saver; else -> R.string.watching }),
+                    MonitorRow(s(R.string.sms_whatsapp), s(when {
+                            demoMode -> R.string.simulated
+                            AccessHelp.callsOnly -> R.string.not_in_version
+                            !messageMonitoringEnabled && smsReading -> R.string.sms_only
+                            !messageMonitoringEnabled && mayBeBlocked && AccessHelp.listenerTried(ctx) -> R.string.may_be_blocked
+                            !messageMonitoringEnabled -> R.string.off
+                            !listenerLive -> R.string.paused_by_phone
+                            !batteryFree -> R.string.battery_saver
+                            else -> R.string.watching }),
                         (messageMonitoringEnabled && listenerLive && batteryFree) || demoMode,
-                        if (demoMode) null else if (!messageMonitoringEnabled) onSetupMessageMonitoring else { { openBackgroundSettings(ctx) } },
-                        s(if (!messageMonitoringEnabled) R.string.turn_on else R.string.fix))
+                        if (demoMode) null else if (!messageMonitoringEnabled) onMessagesOff else { { openBackgroundSettings(ctx) } },
+                        s(when { AccessHelp.callsOnly -> R.string.why_this; !messageMonitoringEnabled && mayBeBlocked && AccessHelp.listenerTried(ctx) -> R.string.how_to_allow; !messageMonitoringEnabled -> R.string.turn_on; else -> R.string.fix }))
                     Box(Modifier.tourTarget("trusted", tourTargets)) {
                         MonitorRow(s(R.string.trusted_person), if (demoMode) s(R.string.priya_demo) else trustedName.ifBlank { s(R.string.not_chosen) }, trustedName.isNotBlank() || demoMode, if (demoMode) null else { { onScreenChange("guardian") } }, s(R.string.choose))
                     }
                     val upiWatch = demoMode || (app.thehro.telephony.UpiAppWatch.enabled(ctx) && app.thehro.telephony.UpiAppWatch.hasUsageAccess(ctx))
                     MonitorRow(s(R.string.upi_apps_row), s(if (upiWatch) R.string.watching else R.string.off), upiWatch, if (demoMode) null else { { onScreenChange("settings") } })
                 } }
+                // After Android's notification screen was opened and Thehro still has no message access, say why once, on Home.
+                var accessCardGone by remember { mutableStateOf(AccessHelp.homeCardDismissed(ctx)) }
+                if (messagesOffCallsOn && !AccessHelp.callsOnly && !smsReading && mayBeBlocked && AccessHelp.listenerTried(ctx) && !accessCardGone) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(s(R.string.access_card_title), style = MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.SemiBold)
+                            Text(s(R.string.access_card_body), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { showAccessHelp = true }) { Text(s(R.string.how_to_allow)) }
+                                TextButton(onClick = { AccessHelp.dismissHomeCard(ctx); accessCardGone = true }) { Text(s(R.string.not_now)) }
+                            }
+                        }
+                    }
+                }
                 if (!demoMode && automaticMessageSignal != null) {
                     val mins = ((System.currentTimeMillis() - automaticMessageSignal.observedAt) / 60_000).coerceAtLeast(0)
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0C7)), shape = RoundedCornerShape(22.dp)) {
@@ -1509,7 +1547,17 @@ private fun FinalistHomeScreen(
                 }
                 SettingsSection(s(R.string.section_protection)) {
                     SettingsRow(s(R.string.call_protection), onOff(callScreeningEnabled), if (callScreeningEnabled) null else onRequestRole)
-                    SettingsRow(s(R.string.sms_checks), onOff(messageMonitoringEnabled), onSetupMessageMonitoring)
+                    // Optional. When Android keeps it off (or this is the calls-only build), the row explains instead of reopening a grey switch.
+                    var settingsAccessHelp by remember { mutableStateOf(false) }
+                    if (settingsAccessHelp) MessageAccessDialog(onDismiss = { settingsAccessHelp = false }, onTryAgain = if (AccessHelp.callsOnly) null else onSetupMessageMonitoring)
+                    val explainFirst = AccessHelp.callsOnly || (AccessHelp.mayBeRestricted(ctx) && AccessHelp.listenerTried(ctx))
+                    SettingsRow(s(R.string.sms_checks), when {
+                        AccessHelp.callsOnly -> s(R.string.not_in_version)
+                        messageMonitoringEnabled -> s(R.string.on)
+                        AccessHelp.smsReading(ctx) -> s(R.string.sms_only)
+                        explainFirst -> s(R.string.may_be_blocked)
+                        else -> s(R.string.off)
+                    }) { if (!messageMonitoringEnabled && explainFirst) settingsAccessHelp = true else onSetupMessageMonitoring() }
                     SettingsRow(s(R.string.run_background), s(R.string.open)) { openBackgroundSettings(ctx) }
                     SettingsRow(s(R.string.warning_notifs), onOff(messageAlertsEnabled), if (messageAlertsEnabled) null else onSetupMessageAlerts)
                 }
@@ -1540,6 +1588,11 @@ private fun FinalistHomeScreen(
                         }
                         SettingsRow(s(R.string.upi_guard_overlay), if (overlayOk) "✓" else s(R.string.turn_on)) {
                             runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${ctx.packageName}"))) }
+                        }
+                        // Android 15+ treats both of these as restricted settings for apps installed outside the Play Store.
+                        if ((!usageOk || !overlayOk) && AccessHelp.stopScreenMayBeRestricted(ctx)) {
+                            Text(s(R.string.stop_screen_restricted), style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085))
+                            SettingsRow(s(R.string.access_open_app_info), s(R.string.open)) { AccessHelp.openAppInfo(ctx) }
                         }
                     }
                 }
@@ -1638,11 +1691,15 @@ private fun FinalistHomeScreen(
             "message" -> {
                 Text(s(R.string.messages), style = MaterialTheme.typography.headlineSmall, color = ink, fontWeight = FontWeight.SemiBold)
                 if (!messageMonitoringEnabled && !demoMode) {
+                    val mctx = LocalContext.current
+                    var messageAccessHelp by remember { mutableStateOf(false) }
+                    if (messageAccessHelp) MessageAccessDialog(onDismiss = { messageAccessHelp = false }, onTryAgain = if (AccessHelp.callsOnly) null else onSetupMessageMonitoring)
+                    val explainFirst = AccessHelp.callsOnly || (AccessHelp.mayBeRestricted(mctx) && AccessHelp.listenerTried(mctx))
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0C7)), shape = RoundedCornerShape(22.dp)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(s(R.string.auto_off), style = MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.SemiBold)
-                            Text(s(R.string.auto_off_body), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF384660))
-                            Button(onClick = onSetupMessageMonitoring) { Text(s(R.string.turn_on)) }
+                            Text(s(if (AccessHelp.callsOnly) R.string.access_calls_only_title else if (explainFirst) R.string.access_card_title else R.string.auto_off), style = MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.SemiBold)
+                            Text(s(if (AccessHelp.callsOnly) R.string.access_calls_only_paste else if (explainFirst) R.string.access_card_body else R.string.auto_off_body), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF384660))
+                            if (!AccessHelp.callsOnly) Button(onClick = { if (explainFirst) messageAccessHelp = true else onSetupMessageMonitoring() }) { Text(s(if (explainFirst) R.string.how_to_allow else R.string.turn_on)) }
                         }
                     }
                 }
@@ -2458,6 +2515,7 @@ private fun WelcomeScreen(onDemo: () -> Unit, onReal: () -> Unit) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
                         Text(s(R.string.setup_title), style = MaterialTheme.typography.headlineLarge, color = Color(0xFF1B2A4A))
                         Text(s(R.string.setup_body), style = MaterialTheme.typography.bodyLarge, color = Color(0xFF536079))
+                        if (!AccessHelp.callsOnly) Text(s(R.string.setup_messages_optional), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
                         OutlinedTextField(value = name, onValueChange = { name = it.take(24) }, label = { Text(s(R.string.name_question)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         Button(onClick = {
                             if (name.isNotBlank()) ctx.getSharedPreferences("thehro_intro", Context.MODE_PRIVATE).edit().putString("user_name", name.trim()).apply()

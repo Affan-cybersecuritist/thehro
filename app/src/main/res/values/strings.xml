@@ -632,4 +632,32 @@
     <string name="tour_settings_t">Settings</string>
     <string name="tour_settings_b">Language, who you trust, privacy, and this tour again whenever you want it.</string>
     <string name="setup_turn_on_thehro">Last step: turn on Thehro on this screen, so it can check WhatsApp and SMS messages.</string>
+    <!-- Message reading is optional: what Thehro says when Android keeps it off. -->
+    <string name="access_blocked_title">Android may have blocked message checks</string>
+    <string name="access_blocked_body">Thehro was installed from outside the Play Store, so this phone may keep SMS and notification access switched off. If the switch for Thehro looked grey, that is why.</string>
+    <string name="access_still_works">Calls, payment holds and QR checks still work without it.</string>
+    <string name="access_steps_title">To turn message checks on</string>
+    <string name="access_step_1">Tap Try again and try to switch Thehro on once. If Android says “Restricted setting”, go back.</string>
+    <string name="access_step_2">Tap Open app info, then the ⋮ menu at the top right, then Allow restricted settings.</string>
+    <string name="access_step_3">Come back to Thehro and switch it on.</string>
+    <string name="access_steps_note">The menu looks different on some phones. If there is no Allow restricted settings, keep using Thehro for calls and paste messages into Check a message.</string>
+    <string name="access_try">Try again</string>
+    <string name="access_open_app_info">Open app info</string>
+    <string name="access_ok">OK</string>
+    <string name="access_calls_only_title">This version doesn\'t read messages</string>
+    <string name="access_calls_only_body">This is the calls-only version of Thehro. It doesn\'t read SMS or WhatsApp messages, so it asks for fewer permissions.</string>
+    <string name="access_calls_only_paste">To check a message, copy it and paste it into Check a message.</string>
+    <string name="pill_calls_protected">● CALLS PROTECTED</string>
+    <string name="shield_calls_on">Call protection is on</string>
+    <string name="shield_sub_calls_only">Message checks are off on this phone. Calls, payment holds and QR checks still work.</string>
+    <string name="sms_only">SMS only</string>
+    <string name="may_be_blocked">May be blocked</string>
+    <string name="how_to_allow">How to allow</string>
+    <string name="not_in_version">Not in this version</string>
+    <string name="access_card_title">Message checks are off</string>
+    <string name="access_card_body">This phone may have blocked SMS and notification access for Thehro. Call protection still works.</string>
+    <string name="not_now">Not now</string>
+    <string name="stop_screen_restricted">If Android says “Restricted setting”, open App info, tap ⋮ and Allow restricted settings, then come back here.</string>
+    <string name="why_this">Why</string>
+    <string name="setup_messages_optional">Message checks are optional. If this phone won\'t allow them, call protection, payment holds and QR checks still work.</string>
 </resources>

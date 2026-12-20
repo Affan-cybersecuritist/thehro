@@ -631,4 +631,32 @@
     <string name="tour_settings_t">அமைப்புகள்</string>
     <string name="tour_settings_b">மொழி, யாரை நம்புகிறீர்கள், தனியுரிமை, விரும்பும்போது இந்தச் சுற்றுலா மீண்டும்.</string>
     <string name="setup_turn_on_thehro">கடைசி படி: இந்தத் திரையில் Thehro-ஐ இயக்குங்கள், அப்போது அது WhatsApp, SMS செய்திகளைச் சரிபார்க்கும்.</string>
+    <!-- Message reading is optional: what Thehro says when Android keeps it off. -->
+    <string name="access_blocked_title">Android செய்தி சரிபார்ப்பைத் தடுத்திருக்கலாம்</string>
+    <string name="access_blocked_body">Thehro Play Store-க்கு வெளியே இருந்து நிறுவப்பட்டது, அதனால் இந்த போன் SMS மற்றும் அறிவிப்பு அணுகலை அணைப்பில் வைத்திருக்கலாம். Thehro-வின் சுவிட்ச் சாம்பல் நிறத்தில் தெரிந்தால், அதுதான் காரணம்.</string>
+    <string name="access_still_works">இது இல்லாமலும் அழைப்புகள், பணம் நிறுத்தம், QR சரிபார்ப்பு வேலை செய்யும்.</string>
+    <string name="access_steps_title">செய்தி சரிபார்ப்பை இயக்க</string>
+    <string name="access_step_1">மீண்டும் முயல் அழுத்தி, ஒருமுறை Thehro-ஐ இயக்க முயலுங்கள். Android “கட்டுப்படுத்தப்பட்ட அமைப்பு” என்றால், திரும்பி வாருங்கள்.</string>
+    <string name="access_step_2">ஆப் தகவலைத் திற அழுத்தி, மேலே வலதுபுறம் ⋮ மெனு, பிறகு கட்டுப்படுத்தப்பட்ட அமைப்புகளை அனுமதி.</string>
+    <string name="access_step_3">Thehro-க்குத் திரும்பி வந்து அதை இயக்குங்கள்.</string>
+    <string name="access_steps_note">சில போன்களில் மெனு வேறுபடும். கட்டுப்படுத்தப்பட்ட அமைப்புகளை அனுமதி இல்லையென்றால், அழைப்புகளுக்கு Thehro-ஐப் பயன்படுத்துங்கள், செய்திகளை செய்தியைச் சரிபார் பகுதியில் ஒட்டுங்கள்.</string>
+    <string name="access_try">மீண்டும் முயல்</string>
+    <string name="access_open_app_info">ஆப் தகவலைத் திற</string>
+    <string name="access_ok">சரி</string>
+    <string name="access_calls_only_title">இந்தப் பதிப்பு செய்திகளைப் படிக்காது</string>
+    <string name="access_calls_only_body">இது Thehro-வின் அழைப்பு மட்டும் பதிப்பு. இது SMS அல்லது WhatsApp செய்திகளைப் படிக்காது, அதனால் குறைவான அனுமதிகளைக் கேட்கும்.</string>
+    <string name="access_calls_only_paste">ஒரு செய்தியைச் சரிபார்க்க, அதை நகலெடுத்து செய்தியைச் சரிபார் பகுதியில் ஒட்டுங்கள்.</string>
+    <string name="pill_calls_protected">● அழைப்புகள் பாதுகாப்பில்</string>
+    <string name="shield_calls_on">அழைப்புப் பாதுகாப்பு இயக்கத்தில்</string>
+    <string name="shield_sub_calls_only">இந்த போனில் செய்தி சரிபார்ப்பு அணைப்பில் உள்ளது. அழைப்புகள், பணம் நிறுத்தம், QR சரிபார்ப்பு வேலை செய்யும்.</string>
+    <string name="sms_only">SMS மட்டும்</string>
+    <string name="may_be_blocked">தடுக்கப்பட்டிருக்கலாம்</string>
+    <string name="how_to_allow">எப்படி இயக்குவது</string>
+    <string name="not_in_version">இந்தப் பதிப்பில் இல்லை</string>
+    <string name="access_card_title">செய்தி சரிபார்ப்பு அணைப்பில்</string>
+    <string name="access_card_body">இந்த போன் Thehro-க்கு SMS மற்றும் அறிவிப்பு அணுகலைத் தடுத்திருக்கலாம். அழைப்புப் பாதுகாப்பு வேலை செய்யும்.</string>
+    <string name="not_now">இப்போது வேண்டாம்</string>
+    <string name="stop_screen_restricted">Android “கட்டுப்படுத்தப்பட்ட அமைப்பு” என்றால், ஆப் தகவலைத் திறந்து ⋮ அழுத்தி கட்டுப்படுத்தப்பட்ட அமைப்புகளை அனுமதித்து, இங்கே திரும்பி வாருங்கள்.</string>
+    <string name="why_this">ஏன்</string>
+    <string name="setup_messages_optional">செய்தி சரிபார்ப்பு விருப்பத்தேர்வு. இந்த போன் அனுமதிக்காவிட்டாலும் அழைப்புப் பாதுகாப்பு, பணம் நிறுத்தம், QR சரிபார்ப்பு வேலை செய்யும்.</string>
 </resources>

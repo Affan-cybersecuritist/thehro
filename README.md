@@ -13,6 +13,7 @@ Scammers don't hack your phone. They keep you on a call ("CBI", "your bank", "cu
 2. If Play Protect warns that the app is unknown or unsafe: tap **More details → Install anyway**.
 3. If Play Protect says **"App blocked to protect your device"**: in India, Play Protect blocks every app installed from a file that asks to read SMS or notifications, and Thehro needs both to catch the scam message. Play Store → your profile picture → Play Protect → settings (gear) → turn off "Scan apps with Play Protect" → install `thehro.apk` → turn scanning back on.
 4. If the switches for message checks, notifications, Usage access or "Display over other apps" are greyed out ("Restricted setting", Android 13+): tap the greyed switch once, then phone Settings → Apps → Thehro → ⋮ (top right) → **Allow restricted settings**, confirm, and turn the switches on.
+   Message checks are optional: if this phone keeps them off, call protection, payment holds and QR checks still work, and Thehro says so on Home and in Settings.
 5. Then turn on **Usage access** and **Display over other apps** when Thehro asks. These let it put the stop screen over Google Pay, PhonePe and other UPI apps during a call.
 
 Not on Android, or short on time? The web app and the demo video show the same flow.
