@@ -142,10 +142,17 @@ expect($('.screen.hold') && /on a call while paying someone with warning signs/.
 // 5c. The scammer hangs up first and the payment comes after: the call that just ended still counts
 click('[data-action="cancel"]');
 click('[data-preset="quiet"]');
+click('[data-action="upi-open"]');
+expect(/opened normally/.test($('#caption').textContent) && !$('.screen.block'), 'with no call, opening PhonePe is left alone');
 const ring = w.document.querySelector('input[name="call"][value="unknown"]');
 ring.checked = true; ring.dispatchEvent(new w.Event('change', { bubbles: true }));
+click('[data-action="upi-open"]');
+expect(/You are on a call with an unknown number/.test(text()) && /Scan their QR with Thehro first/.test(text()), 'opening PhonePe during an unknown call shows the stop screen');
+click('[data-nav="home"]');
 const hang = w.document.querySelector('input[name="call"][value="none"]');
 hang.checked = true; hang.dispatchEvent(new w.Event('change', { bubbles: true }));
+click('[data-action="upi-open"]');
+expect(/An unknown number just called you/.test(text()), 'opening PhonePe right after the unknown call still shows the stop screen');
 click('[data-nav="home"]');
 click('[data-action="manual"]');
 $('#vpa').value = 'sbi.kyc.refund@sbirefund'; submit('#manual-form');

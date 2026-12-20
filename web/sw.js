@@ -1,6 +1,6 @@
 // Keeps Thehro working with no network. It always tries the network first, so a new version shows at once,
 // and falls back to the copy saved on the first visit.
-const CACHE = 'thehro-v9';
+const CACHE = 'thehro-v10';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/risk.js', 'js/upi.js', 'js/release.js', 'js/classifier.js',
   'js/scam_model.js', 'js/voice.js', 'js/i18n.js', 'js/record.js', 'vendor/jsQR.js', 'vendor/qrcode.mjs', 'manifest.webmanifest', 'icons/icon.svg',
   'fonts/mukta-latin-400-normal.woff2', 'fonts/mukta-latin-600-normal.woff2', 'fonts/mukta-latin-700-normal.woff2',

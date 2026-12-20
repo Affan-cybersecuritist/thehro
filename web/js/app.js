@@ -1,4 +1,4 @@
-import { assess, tickHold, holdStatus, callMinutes, suspiciousCallLive, isKnownPayee } from './risk.js';
+import { assess, tickHold, holdStatus, callMinutes, suspiciousCallLive, isKnownPayee, RECENT_CALL_MINUTES, REPORTS_CONFIRMED } from './risk.js';
 import { parseUpi, buildUpiLink, isVpa, showINR, formatINR } from './upi.js';
 import { newSecret, newRequestId, releaseCode, checkCode, encodePayload, decodePayload, fromB64url, toB64url } from './release.js';
 import { model, predict } from './classifier.js';
@@ -558,6 +558,30 @@ const screens = {
     </section>`;
   },
 
+  // The scammer's script is "open PhonePe", not "open Thehro". On Android Thehro puts this over Google Pay, PhonePe or a bank app.
+  upipause() {
+    const l = lang();
+    const ph = state.phone;
+    const now = Date.now();
+    const live = suspiciousCallLive(ph);
+    const ago = ph.recentCall ? Math.max(0, Math.floor((now - ph.recentCall.endedAt) / MIN)) : 0;
+    return `<section class="screen block">
+      <div class="block-card">
+        <span class="sheet-icon stop">${icons.stop}</span>
+        <h1>${esc(t(l, live ? 'upiHeadLive' : 'upiHeadRecent'))}</h1>
+        <p class="hold-sub">${esc(t(l, 'upiBody'))}</p>
+        <p class="block-who">${esc(live ? t(l, 'upiFactLive', callMinutes(ph, now)) : t(l, 'upiFactRecent', ago))}</p>
+        <p class="small" style="color:inherit;opacity:.9">${esc(t(l, 'upiNever'))}</p>
+        <div class="choice">
+          <button class="btn primary" data-action="upi-hang-up">${esc(t(l, live ? 'upiHangUp' : 'upiLeave'))}</button>
+          <button class="btn" data-action="scan">${esc(t(l, 'upiScan'))}</button>
+          <button class="btn quiet" data-action="home">${esc(t(l, 'upiKnow'))}</button>
+        </div>
+        <p class="small" style="color:inherit;opacity:.8">${esc(t(l, 'upiAndroid'))}</p>
+      </div>
+    </section>`;
+  },
+
   block() {
     const l = lang();
     return `<section class="screen block">
@@ -1029,7 +1053,7 @@ function startPayAnywayCountdown() {
 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
-  if (!el || !el.closest('#phone, .app-nav, .appbar')) return;
+  if (!el || !el.closest('#phone, .app-nav, .appbar, .upi-open')) return;
   const a = el.dataset.action;
   if (a !== 'opened-upi') e.preventDefault();
   switch (a) {
@@ -1052,6 +1076,13 @@ document.addEventListener('click', (e) => {
     case 'demo-restart': return applyPreset(state.story || 'arrest');
     case 'home': return go('home');
     case 'scan': return go('scan');
+    case 'upi-open': {
+      // On a phone-sized screen the panel covers the phone: close it so the stop screen is seen.
+      if (upiAppRisky(state.phone, Date.now())) { if (window.innerWidth < 900) setPanel(false); return go('upipause'); }
+      const cap = $('#caption'); if (cap) cap.textContent = t(lang(), 'upiFine');
+      return;
+    }
+    case 'upi-hang-up': if (suspiciousCallLive(state.phone)) setCall('none'); return go('home');
     case 'manual': return go('manual');
     case 'pair': return go('pair');
     case 'settings': resetArmed = false; return go('settings');
@@ -1199,6 +1230,15 @@ function qrProblem(raw = '') {
 }
 
 /* ---------- The phone situation panel (simulated signals) ---------- */
+
+// Same rule as Android's UpiAppGuard: a UPI app opened during an unknown or WhatsApp call, or within half an hour of an unknown one.
+export function upiAppRisky(phone, now) {
+  if (suspiciousCallLive(phone)) return true;
+  if (phone.call.kind === 'contact' && (phone.call.reports || 0) >= REPORTS_CONFIRMED) return true;
+  const r = phone.recentCall;
+  if (phone.call.kind !== 'none' || !r || now - r.endedAt < 0 || now - r.endedAt > RECENT_CALL_MINUTES * MIN) return false;
+  return (r.trust || 'unknown') === 'unknown' || (r.reports || 0) >= REPORTS_CONFIRMED;
+}
 
 function setCall(kind, minsAgo = 0) {
   const was = state.phone.call;
