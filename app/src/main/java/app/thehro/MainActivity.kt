@@ -1723,6 +1723,7 @@ private fun FinalistHomeScreen(
                     val checks = buildList {
                         add(("new-payee" !in ids) to s(if ("new-payee" in ids) R.string.chk_first_time else R.string.chk_paid_before))
                         add(("qr-swap" !in ids) to (ids["qr-swap"]?.text ?: s(R.string.chk_not_lookalike)))
+                        if ("lookalike-handle" in ids) add(false to s(R.string.qc_handle_bad, "@" + payment.vpa.substringAfter('@')))
                         if (communityChecked || "community" in ids) add(("community" !in ids) to (ids["community"]?.text ?: s(R.string.chk_no_reports)))
                         add(("impersonation" !in ids) to s(if ("impersonation" in ids) R.string.chk_official else R.string.chk_not_official))
                         add(("vpa-in-message" !in ids) to s(if ("vpa-in-message" in ids) R.string.chk_vpa_in_msg else R.string.chk_not_in_msg))
