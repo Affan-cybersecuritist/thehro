@@ -66,3 +66,15 @@ test('a held payment in the history does not claim a call, since browser payment
   assert.equal(t('en', 'recordEvents').held, 'Payment held');
   for (const language of ['hi', 'ta']) assert.ok(t(language, 'recordEvents').held.length > 4, `${language} held label should be translated`);
 });
+
+test('Hindi and Tamil translate every payment reason the rules can give, apart from the two that name a UPI ID or count', async () => {
+  const { readFileSync } = await import('node:fs');
+  const risk = readFileSync(new URL('../web/js/risk.js', import.meta.url), 'utf8');
+  const ids = [...new Set([...risk.matchAll(/add\('([a-z0-9-]+)'/g)].map((m) => m[1]))].filter((id) => !['qr-swap', 'call-reported'].includes(id));
+  for (const language of ['hi', 'ta']) {
+    for (const id of ids) {
+      const text = reasonText({ id, points: 10, text: 'ENGLISH FALLBACK', meta: { n: 2, mins: 5, usual: 1000, ago: 3, handle: 'x', remoteApp: 'AnyDesk', was: 'a@b' } }, language);
+      assert.notEqual(text, 'ENGLISH FALLBACK', `${language} has no text for ${id}`);
+    }
+  }
+});
