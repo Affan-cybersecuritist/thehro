@@ -1575,7 +1575,9 @@ private fun FinalistHomeScreen(
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(24.dp)) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(s(R.string.or_pay_upi), style = MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.SemiBold)
-                        OutlinedTextField(value = vpaInput, onValueChange = onVpaInput, label = { Text(s(R.string.upi_id)) }, placeholder = { Text("name@bank") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))
+                        // A UPI ID has no spaces; keyboards autocorrect "refund.helpdesk" into "refund. helpdesk", which would fail the check.
+                        OutlinedTextField(value = vpaInput, onValueChange = { onVpaInput(it.filterNot(Char::isWhitespace)) }, label = { Text(s(R.string.upi_id)) }, placeholder = { Text("name@bank") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email, autoCorrectEnabled = false))
                         if (RiskEngine.isVpa(vpaInput.trim())) PayeeQuickCheck(vpaInput.trim().lowercase(), demoMode)
                         Button(onClick = onLoadVpa, enabled = RiskEngine.isVpa(vpaInput.trim()), modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)) { Text(s(R.string.check_payee)) }
                     }
