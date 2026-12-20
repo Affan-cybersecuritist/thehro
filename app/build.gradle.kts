@@ -27,6 +27,8 @@ android {
             if (project.hasProperty("thehroEmulator")) abiFilters += "x86_64"
         }
         // Only the emulator test build treats Android's Settings app as a UPI app, so CI can open one; judges' APKs get "".
+        // Only the demo-capture branch build sets this, so the hold screens can be screen-recorded for the demo video; releases never do.
+        buildConfigField("boolean", "DEMO_CAPTURE", (System.getenv("THEHRO_DEMO_CAPTURE") == "1").toString())
         buildConfigField("String", "TEST_UPI_PACKAGE", if (project.hasProperty("thehroEmulator")) "\"com.android.settings\"" else "\"\"")
     }
 

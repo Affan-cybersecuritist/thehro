@@ -598,7 +598,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     }
     val gemmaState by gemma.state.collectAsStateWithLifecycle()
     // Block screenshots and screen sharing (AnyDesk, Meet) of real payment screens; demo stays recordable.
-    val secureNeeded = !demoMode && (productScreen == "review" || hold is HoldState.OnCall || hold is HoldState.Cooling || hold is HoldState.Releasable)
+    val secureNeeded = !demoMode && !BuildConfig.DEMO_CAPTURE && (productScreen == "review" || hold is HoldState.OnCall || hold is HoldState.Cooling || hold is HoldState.Releasable)
     DisposableEffect(secureNeeded) {
         val window = (context as? android.app.Activity)?.window
         if (secureNeeded) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) else window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)

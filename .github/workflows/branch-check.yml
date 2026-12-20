@@ -68,6 +68,9 @@ jobs:
       - name: Build and test the Kotlin Android app
         env:
           THEHRO_KEYSTORE_PASSWORD: ${{ secrets.THEHRO_KEYSTORE_PASSWORD }}
+          THEHRO_DEMO_CAPTURE: ${{ github.ref_name == 'demo-capture' && '1' || '' }}
+          # Same version code as the installed release, so it installs over it without wiping the pairing.
+          THEHRO_RELEASE_RUN: ${{ github.ref_name == 'demo-capture' && '79' || '' }}
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleRelease
