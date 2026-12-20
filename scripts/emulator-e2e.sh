@@ -10,6 +10,15 @@ CALLER=9876543210
 fail=0
 log() { printf '%s\n' "$*"; }
 check() { if grep -q "$2" "$OUT/ui.txt"; then log "PASS: $1"; else log "FAIL: $1 (looked for: $2)"; fail=1; fi; }
+# Taps the first on-screen element whose text is exactly $1.
+tap_text() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  B=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep "text=\"$1\"" | head -1 | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | grep -o '[0-9]*' | tr '\n' ' ')
+  set -- $B
+  if [ $# -lt 4 ]; then log "could not find on screen: $1"; return 1; fi
+  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); sleep 3
+}
+dump_text() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -o 'text="[^"]*"' >> "$OUT/ui.txt"; }
 
 adb wait-for-device
 adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
@@ -60,4 +69,25 @@ check "the payment is held" "Hold risky payment"
 check "the call that just ended counts after hang-up" "called you"
 check "the SMS from the caller is linked to the payment" "came from the number that called you"
 check "the UPI ID from the scam SMS is flagged" "sent to you in a message that looks like a scam"
+
+log "== The user makes an outgoing call, then opens Activity > Calls"
+adb shell am start -a android.intent.action.CALL -d tel:1234567890
+sleep 10
+adb shell input keyevent KEYCODE_ENDCALL
+sleep 6
+adb shell am start -n $PKG/.MainActivity
+sleep 5
+: > "$OUT/ui.txt"
+tap_text "Activity" && tap_text "Calls"
+dump_text
+adb exec-out screencap -p > "$OUT/calls.png"
+cat "$OUT/ui.txt"
+check "the incoming call is in the Calls screen" "9876543210"
+check "the outgoing call is in the Calls screen" "Outgoing call"
+adb shell input keyevent KEYCODE_BACK; sleep 2
+: > "$OUT/ui.txt"
+tap_text "Messages"
+dump_text
+adb exec-out screencap -p > "$OUT/messages.png"
+check "the scam SMS is in the Messages screen" "sbi.verify@ybl"
 exit $fail
