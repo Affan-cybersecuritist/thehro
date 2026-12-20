@@ -318,8 +318,8 @@
     <string name="decides_together">एक संकेत से सिर्फ़ चेतावनी मिलती है। जब संकेत जुड़ते हैं, जैसे ठगी संदेश, कॉल और नया पाने वाला, तो Thehro कॉल ख़त्म होने के 30 मिनट बाद तक भुगतान रोकता है। दोबारा कॉल आने पर इंतज़ार फिर शुरू होता है।</string>
     <string name="warn_speech">एक पल रुकिए। आप %2$s को %1$s भेजने वाले हैं। Thehro ने देखा: %3$s कॉल से दबाव बढ़ सकता है, पर सिर्फ़ कॉल का मतलब ठगी नहीं। Thehro यह भुगतान रोके हुए है। गहरी साँस लें और किसी भरोसेमंद व्यक्ति से इस माँग की पुष्टि करें।</string>
     <string name="warn_fallback">इस पाने वाले को Thehro से पहले कभी भुगतान नहीं गया।</string>
-    <string name="w1_title">ठग आपको कॉल पर रोके रखते हैं।\nThehro इंतज़ार करवाता है।</string>
-    <string name="w1_body">कॉल चलते समय जोखिम वाले भुगतान रुक जाते हैं, और फ़ोन रखने के 30 मिनट बाद तक रुके रहते हैं। वे दोबारा कॉल करें तो घड़ी फिर शुरू होती है।</string>
+    <string name="w1_title">हर ठगी को जल्दबाज़ी और राज़ चाहिए।\nThehro दोनों तोड़ता है।</string>
+    <string name="w1_body">जल्दबाज़ी: संदिग्ध कॉल के दौरान और उसके 30 मिनट बाद तक जोखिम वाले भुगतान रुके रहते हैं। वे दोबारा कॉल करें तो घड़ी फिर शुरू होती है। राज़: भुगतान जल्दी सिर्फ़ वही खोल सकता है जिस पर आप भरोसा करते हैं।</string>
     <string name="w2_title">कॉल, संदेश और QR कोड,\nएक साथ जाँचे जाते हैं।</string>
     <string name="w2_body">कॉल के दौरान नकली \"RBI अधिकारी\" का संदेश, फिर भुगतान के लिए नई UPI ID? Thehro वह जोड़ लगाता है जिसकी ठग उम्मीद करता है कि आप न लगाएँ।</string>
     <string name="w3_title">किसी भरोसेमंद की हाँ ज़रूरी है।</string>
@@ -606,4 +606,28 @@
     <string name="story_linked_note">कॉल के दौरान और खत्म होने के 30 मिनट बाद तक के मैसेज, QR और पेमेंट इस कॉल से जुड़ते हैं।</string>
     <string name="story_past">कॉल की कहानियां</string>
     <string name="story_risk">जोखिम 100 में से %1$d</string>
+    <plurals name="all_clean_checked">
+        <item quantity="one">आज %1$d संदेश जाँचा गया, कुछ गलत नहीं। कुछ ज़रूरी होगा तो ठहरो यहीं बताएगा।</item>
+        <item quantity="other">आज %1$d संदेश जाँचे गए, कुछ गलत नहीं। कुछ ज़रूरी होगा तो ठहरो यहीं बताएगा।</item>
+    </plurals>
+    <string name="tour_step">चरण %1$d / %2$d</string>
+    <string name="tour_back">पीछे</string>
+    <string name="tour_done">समझ गया</string>
+    <string name="tour_shield_t">आपकी ढाल</string>
+    <string name="tour_shield_b">हरा मतलब ठहरो आपकी कॉल, SMS और WhatsApp पर नज़र रख रहा है। संदिग्ध कॉल के दौरान यह पीला हो जाता है, और गिनती बताती है कि आज क्या जाँचा गया।</string>
+    <string name="tour_trusted_t">अपना भरोसेमंद व्यक्ति चुनें</string>
+    <string name="tour_trusted_b">वही एक व्यक्ति जो रुका हुआ भुगतान जल्दी खोल सकता है। ठग उनकी नकल नहीं कर सकता। सबसे पहले यह सेट करें।</string>
+    <string name="tour_scan_t">ठहरो से भुगतान करें</string>
+    <string name="tour_scan_b">यहाँ QR स्कैन करें या UPI ID लिखें। आपका UPI ऐप खुलने से पहले ठहरो पाने वाले और आपके फ़ोन पर चल रही चीज़ें जाँचता है।</string>
+    <string name="tour_calls_t">कॉल</string>
+    <string name="tour_calls_b">हर कॉल पर ठहरो का फ़ैसला: सेव है या अनजान, कितनी बार कॉल किया, और दूसरे उपयोगकर्ताओं की ठगी रिपोर्ट।</string>
+    <string name="tour_messages_t">संदेश</string>
+    <string name="tour_messages_b">SMS और WhatsApp संदेश, उनकी बात और भेजने वाले के हिसाब से जाँचे जाते हैं। कोई भी संदेश यहाँ चिपकाकर खुद जाँचें।</string>
+    <string name="tour_pay_t">भुगतान और कॉल जाँचें</string>
+    <string name="tour_pay_b">फ़ोन पर कोई पैसे माँग रहा है? भुगतान खोलें, फिर कॉल जाँचें। ठहरो ठगी का नाम बताता है और यह भी कि आमतौर पर इसका अंत कैसे होता है।</string>
+    <string name="tour_activity_t">गतिविधि</string>
+    <string name="tour_activity_b">ठहरो ने जो कुछ जाँचा, कारण के साथ, ताकि आप देख सकें कि किसी चीज़ पर चेतावनी क्यों आई।</string>
+    <string name="tour_settings_t">सेटिंग्स</string>
+    <string name="tour_settings_b">भाषा, किस पर भरोसा है, निजता, और जब चाहें यह टूर दोबारा।</string>
+    <string name="setup_turn_on_thehro">आखिरी कदम: इस स्क्रीन पर Thehro चालू करें, ताकि यह WhatsApp और SMS संदेश जाँच सके।</string>
 </resources>

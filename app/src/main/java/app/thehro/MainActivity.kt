@@ -52,6 +52,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.Button
@@ -149,6 +154,17 @@ class MainActivity : ComponentActivity() {
     private var ttsReady = false
     private val callRoleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         refreshCallAndMessageAccess()
+        continueSetup()
+    }
+    /** True while first-run setup walks through permissions; ends at the notification-access screen. */
+    private var setupRunning = false
+    private fun continueSetup() {
+        if (!setupRunning) return
+        setupRunning = false
+        if (!messageMonitoringEnabled.value) {
+            Toast.makeText(this, getString(R.string.setup_turn_on_thehro), Toast.LENGTH_LONG).show()
+            openNotificationListenerSettings()
+        }
     }
     private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) Toast.makeText(this, getString(R.string.notif_denied), Toast.LENGTH_LONG).show()
@@ -327,6 +343,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestPermissionsAndRole() {
+        if (!getSharedPreferences("thehro_intro", MODE_PRIVATE).getBoolean("complete", false)) setupRunning = true
         val needed = arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CONTACTS, Manifest.permission.RECEIVE_SMS)
             .filter { ActivityCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (Manifest.permission.READ_PHONE_STATE in needed || (needed.isNotEmpty() && !getSharedPreferences("thehro_permissions", MODE_PRIVATE).getBoolean("asked_v2", false))) {
@@ -337,8 +354,9 @@ class MainActivity : ComponentActivity() {
         val roles = getSystemService(Context.ROLE_SERVICE) as RoleManager
         if (roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && !roles.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
             callRoleLauncher.launch(roles.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
-        } else if (!roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
-            Toast.makeText(this, getString(R.string.no_call_screening_role), Toast.LENGTH_LONG).show()
+        } else {
+            if (!roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) Toast.makeText(this, getString(R.string.no_call_screening_role), Toast.LENGTH_LONG).show()
+            continueSetup()
         }
         registerCallObserver()
     }
@@ -703,7 +721,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     if (!introComplete) {
         WelcomeScreen(
             onDemo = { finishIntro(true) },
-            onReal = { finishIntro(false); requestRole() }
+            onReal = { requestRole(); finishIntro(false) } // setup chain starts while the intro is still unfinished
         )
         return
     }
@@ -1254,6 +1272,10 @@ private fun FinalistHomeScreen(
     val pageScroll = rememberScrollState()
     LaunchedEffect(screen) { pageScroll.scrollTo(0) }
     SystemBarIcons(onLight = true)
+    // First-run spotlight tour over the real controls; Settings > Replay tour shows it again.
+    val tourPrefs = remember { activityContext.getSharedPreferences("thehro_intro", Context.MODE_PRIVATE) }
+    var tourDone by remember { mutableStateOf(tourPrefs.getBoolean("tour_done", false)) }
+    val tourTargets = remember { androidx.compose.runtime.mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>() }
     Surface(color = Color(0xFFF4F6FA), modifier = Modifier.fillMaxSize().imePadding()) {
       Column(Modifier.fillMaxSize().statusBarsPadding()) {
        Column(
@@ -1271,8 +1293,10 @@ private fun FinalistHomeScreen(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(color = if (callActive || callRinging) Color(0xFFFFF3D4) else Color(0xFFE1F1E8), shape = RoundedCornerShape(50.dp)) {
-        Text(s(when { manualCallActive -> R.string.pill_manual; callRinging -> R.string.pill_ringing; callActive -> R.string.pill_on_call; demoMode || callScreeningEnabled -> R.string.pill_protected; else -> R.string.pill_partly_off }), modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium, color = if (callActive || callRinging) Color(0xFF8A5A00) else Color(0xFF1E7A4F), maxLines = 1)
+            // "Protected" only when calls and messages are both watched, so the pill never contradicts the shield card.
+            val fullyOn = demoMode || (callScreeningEnabled && messageMonitoringEnabled)
+            Surface(color = if (callActive || callRinging || !fullyOn) Color(0xFFFFF3D4) else Color(0xFFE1F1E8), shape = RoundedCornerShape(50.dp)) {
+        Text(s(when { manualCallActive -> R.string.pill_manual; callRinging -> R.string.pill_ringing; callActive -> R.string.pill_on_call; fullyOn -> R.string.pill_protected; else -> R.string.pill_partly_off }), modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium, color = if (callActive || callRinging || !fullyOn) Color(0xFF8A5A00) else Color(0xFF1E7A4F), maxLines = 1)
             }
             }
         }
@@ -1359,7 +1383,7 @@ private fun FinalistHomeScreen(
                 var listenerLive by remember { mutableStateOf(app.thehro.messages.ThehroMessageListenerService.connected) }
                 LaunchedEffect(Unit) { while (true) { listenerLive = app.thehro.messages.ThehroMessageListenerService.connected; kotlinx.coroutines.delay(3000) } }
                 val allOn = demoMode || (callScreeningEnabled && messageMonitoringEnabled && listenerLive && batteryFree)
-                ShieldCard(
+                Box(Modifier.tourTarget("shield", tourTargets)) { ShieldCard(
                     onCall = callActive || callRinging,
                     allOn = allOn,
                     title = s(when { callActive || callRinging -> R.string.shield_on_call; allOn -> R.string.shield_on; else -> R.string.shield_partly_off }),
@@ -1375,10 +1399,12 @@ private fun FinalistHomeScreen(
                         (messageMonitoringEnabled && listenerLive && batteryFree) || demoMode,
                         if (demoMode) null else if (!messageMonitoringEnabled) onSetupMessageMonitoring else { { openBackgroundSettings(ctx) } },
                         s(if (!messageMonitoringEnabled) R.string.turn_on else R.string.fix))
-                    MonitorRow(s(R.string.trusted_person), if (demoMode) s(R.string.priya_demo) else trustedName.ifBlank { s(R.string.not_chosen) }, trustedName.isNotBlank() || demoMode, if (demoMode) null else { { onScreenChange("guardian") } }, s(R.string.choose))
+                    Box(Modifier.tourTarget("trusted", tourTargets)) {
+                        MonitorRow(s(R.string.trusted_person), if (demoMode) s(R.string.priya_demo) else trustedName.ifBlank { s(R.string.not_chosen) }, trustedName.isNotBlank() || demoMode, if (demoMode) null else { { onScreenChange("guardian") } }, s(R.string.choose))
+                    }
                     val upiWatch = demoMode || (app.thehro.telephony.UpiAppWatch.enabled(ctx) && app.thehro.telephony.UpiAppWatch.hasUsageAccess(ctx))
                     MonitorRow(s(R.string.upi_apps_row), s(if (upiWatch) R.string.watching else R.string.off), upiWatch, if (demoMode) null else { { onScreenChange("settings") } })
-                }
+                } }
                 if (!demoMode && automaticMessageSignal != null) {
                     val mins = ((System.currentTimeMillis() - automaticMessageSignal.observedAt) / 60_000).coerceAtLeast(0)
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0C7)), shape = RoundedCornerShape(22.dp)) {
@@ -1391,16 +1417,19 @@ private fun FinalistHomeScreen(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickAction(s(R.string.scan_pay), s(R.string.camera_or_photo), R.drawable.ic_nav_scan, Color(0xFFF2A900), Color(0xFF20180A), Modifier.weight(1f), onScan)
+                    QuickAction(s(R.string.scan_pay), s(R.string.camera_or_photo), R.drawable.ic_nav_scan, Color(0xFFF2A900), Color(0xFF20180A), Modifier.weight(1f).tourTarget("scan", tourTargets), onScan)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SmallAction(s(R.string.calls), R.drawable.ic_phone) { onScreenChange("calls") }
-                        SmallAction(s(R.string.messages), R.drawable.ic_message) { onScreenChange("message") }
+                        Box(Modifier.tourTarget("calls", tourTargets)) { SmallAction(s(R.string.calls), R.drawable.ic_phone) { onScreenChange("calls") } }
+                        Box(Modifier.tourTarget("messages", tourTargets)) { SmallAction(s(R.string.messages), R.drawable.ic_message) { onScreenChange("message") } }
                     }
                 }
                 // Home shows what needed you; the many clean messages become one line instead of filling the card.
                 val clean = activity.count { !app.thehro.data.WebLink.worthSending(it) && System.currentTimeMillis() - it.at < 24 * 3_600_000 }
-                ActivityCard(activity.filter(app.thehro.data.WebLink::worthSending).take(4), demoMode, onSeeAll = { onScreenChange("activity") }, onOpen = { onScreenChange(activityDestination(it)) },
-                    footnote = if (clean > 0) activityContext.resources.getQuantityString(R.plurals.more_checked, clean, clean) else null)
+                val needed = activity.filter(app.thehro.data.WebLink::worthSending).take(4)
+                ActivityCard(needed, demoMode, onSeeAll = { onScreenChange("activity") }, onOpen = { onScreenChange(activityDestination(it)) },
+                    footnote = if (clean > 0 && needed.isNotEmpty()) activityContext.resources.getQuantityString(R.plurals.more_checked, clean, clean) else null,
+                    // Only clean messages so far: say so, instead of "Nothing checked yet" under a count of checked messages.
+                    empty = if (clean > 0) activityContext.resources.getQuantityString(R.plurals.all_clean_checked, clean, clean) else s(R.string.activity_empty))
                 if (!demoMode && userName.isBlank()) {
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1557,7 +1586,7 @@ private fun FinalistHomeScreen(
                 SettingsSection(s(R.string.section_learn)) {
                     Button(onClick = onStartDemo, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) { Text(s(R.string.see_demo)) }
                     SettingsRow(s(R.string.replay_tour), "") {
-                        prefs.edit().putBoolean("complete", false).apply()
+                        prefs.edit().putBoolean("complete", false).putBoolean("tour_done", false).apply()
                         (ctx as? android.app.Activity)?.recreate()
                     }
                     SettingsRow(s(R.string.how_works), "") { onOpenGuide() }
@@ -1839,7 +1868,7 @@ private fun FinalistHomeScreen(
            listOf(Triple(R.drawable.ic_nav_home, s(R.string.nav_home), "home"), Triple(R.drawable.ic_nav_scan, s(R.string.nav_pay), "scan"), Triple(R.drawable.ic_nav_activity, s(R.string.activity), "activity"), Triple(R.drawable.ic_nav_settings, s(R.string.settings), "settings")).forEach { (icon, label, destination) ->
                val selected = when (destination) { "scan" -> screen in setOf("scan", "review", "upi", "callcheck"); "home" -> screen in setOf("home", "guide"); "settings" -> screen in setOf("settings", "guardian", "privacy"); "activity" -> screen in setOf("activity", "message", "calls", "payments"); else -> false }
                Column(
-                   Modifier.weight(1f).clickable { onScreenChange(destination) }.padding(vertical = 2.dp).semantics { contentDescription = label },
+                   Modifier.weight(1f).tourTarget("nav-$destination", tourTargets).clickable { onScreenChange(destination) }.padding(vertical = 2.dp).semantics { contentDescription = label },
                    horizontalAlignment = Alignment.CenterHorizontally,
                    verticalArrangement = Arrangement.spacedBy(3.dp)
                ) {
@@ -1851,6 +1880,9 @@ private fun FinalistHomeScreen(
                }
            }
        }
+      }
+      if (!tourDone && !demoMode && screen == "home") SpotlightTour(HOME_TOUR, tourTargets, pageScroll) {
+          tourPrefs.edit().putBoolean("tour_done", true).apply(); tourDone = true
       }
     }
 }
@@ -2232,7 +2264,7 @@ private fun ActivityCard(events: List<app.thehro.data.ActivityEvent>, demoMode: 
                     Box(Modifier.size(8.dp).background(Color(0xFF34C17E), CircleShape))
                     Text(title, style = MaterialTheme.typography.titleMedium, color = Color(0xFF14213D), fontWeight = FontWeight.SemiBold)
                 }
-                if (onSeeAll != null && events.isNotEmpty()) TextButton(onClick = onSeeAll) { Text(s(R.string.see_all)) }
+                if (onSeeAll != null) TextButton(onClick = onSeeAll) { Text(s(R.string.see_all)) }
             }
             if (demoMode) Text(s(R.string.activity_paused), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF667085))
             else if (events.isEmpty()) Text(empty, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF667085))
@@ -2896,6 +2928,71 @@ private fun CallCheckSection(callActive: Boolean, demoMode: Boolean, answers: Se
                     onUse(buildSet { if ("asks-pay" in asks || "safe" in asks) add("asks-pay"); if (who == "police" || who == "bank") add("authority"); if ("stay-on" in asks) add("stay-on") })
                 }, modifier = Modifier.fillMaxWidth()) { Text(s(if (hasPayment) R.string.add_to_payment else R.string.remember_when_pay)) }
                 OutlinedButton(onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:1930"))) } }, modifier = Modifier.fillMaxWidth()) { Text(s(R.string.report_fraud_1930)) }
+            }
+        }
+    }
+}
+
+private fun Modifier.tourTarget(id: String, targets: MutableMap<String, androidx.compose.ui.geometry.Rect>) =
+    this.then(Modifier.onGloballyPositioned { targets[id] = it.boundsInRoot() })
+
+private data class TourStep(val target: String, val title: Int, val body: Int)
+
+private val HOME_TOUR = listOf(
+    TourStep("shield", R.string.tour_shield_t, R.string.tour_shield_b),
+    TourStep("trusted", R.string.tour_trusted_t, R.string.tour_trusted_b),
+    TourStep("scan", R.string.tour_scan_t, R.string.tour_scan_b),
+    TourStep("calls", R.string.tour_calls_t, R.string.tour_calls_b),
+    TourStep("messages", R.string.tour_messages_t, R.string.tour_messages_b),
+    TourStep("nav-scan", R.string.tour_pay_t, R.string.tour_pay_b),
+    TourStep("nav-activity", R.string.tour_activity_t, R.string.tour_activity_b),
+    TourStep("nav-settings", R.string.tour_settings_t, R.string.tour_settings_b),
+)
+
+/** Dims the screen, cuts a hole around one real control, and explains it, one step at a time. */
+@Composable
+private fun SpotlightTour(steps: List<TourStep>, targets: Map<String, androidx.compose.ui.geometry.Rect>, scroll: androidx.compose.foundation.ScrollState, onFinish: () -> Unit) {
+    var i by rememberSaveable { mutableStateOf(0) }
+    val step = steps[i]
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var height by remember { mutableStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // The home screen scrolls: bring the highlighted control into the upper part of the screen first.
+    LaunchedEffect(i, height) {
+        val r = targets[step.target] ?: return@LaunchedEffect
+        if (step.target.startsWith("nav-") || height == 0) return@LaunchedEffect
+        val top = r.top - origin.y; val margin = with(density) { 96.dp.toPx() }
+        if (top < margin || r.bottom - origin.y > height * .55f) scroll.animateScrollTo((scroll.value + top - margin).toInt().coerceAtLeast(0))
+    }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft; height = it.size.height }
+        .pointerInput(Unit) { detectTapGestures { } }) {
+        val r = targets[step.target]?.translate(-origin.x, -origin.y)
+        val pad = with(density) { 6.dp.toPx() }
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
+            drawRect(Color(0xD90B1426))
+            if (r != null) {
+                val tl = androidx.compose.ui.geometry.Offset(r.left - pad, r.top - pad)
+                val sz = androidx.compose.ui.geometry.Size(r.width + 2 * pad, r.height + 2 * pad)
+                val cr = androidx.compose.ui.geometry.CornerRadius(22.dp.toPx())
+                drawRoundRect(Color.Black, tl, sz, cr, blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
+                drawRoundRect(Color(0xFFF2A900), tl, sz, cr, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+            }
+        }
+        val below = r == null || r.center.y < height / 2f
+        val gap = with(density) { if (r == null) 0.dp else if (below) (r.bottom + pad).toDp() + 14.dp else (height - r.top + pad).toDp() + 14.dp }
+        Card(Modifier.align(if (below) Alignment.TopCenter else Alignment.BottomCenter).padding(horizontal = 20.dp)
+            .padding(top = if (below) gap else 0.dp, bottom = if (below) 0.dp else gap).widthIn(max = 520.dp).fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(s(R.string.tour_step, i + 1, steps.size), style = MaterialTheme.typography.labelMedium, color = Color(0xFF8A5A00))
+                Text(s(step.title), style = MaterialTheme.typography.titleLarge, color = Color(0xFF14213D), fontWeight = FontWeight.Bold)
+                Text(s(step.body), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF384660))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (i < steps.lastIndex) TextButton(onClick = onFinish) { Text(s(R.string.skip)) }
+                    Spacer(Modifier.weight(1f))
+                    if (i > 0) TextButton(onClick = { i-- }) { Text(s(R.string.tour_back)) }
+                    Button(onClick = { if (i < steps.lastIndex) i++ else onFinish() }) { Text(s(if (i < steps.lastIndex) R.string.next else R.string.tour_done)) }
+                }
             }
         }
     }

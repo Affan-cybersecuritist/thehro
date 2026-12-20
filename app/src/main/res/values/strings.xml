@@ -319,8 +319,8 @@
     <string name="decides_together">One sign alone only warns you. When signs add up, for example a scam message plus a call plus a new payee, Thehro holds the payment until 30 minutes after the call ends. A call-back restarts the wait.</string>
     <string name="warn_speech">Pause for a moment. You\'re preparing %1$s for %2$s. Thehro noticed: %3$s A call can add pressure, but a call by itself doesn\'t mean this is a scam. Thehro is holding this payment handoff. Take a breath and verify the request with someone you trust.</string>
     <string name="warn_fallback">this recipient has no earlier handoff in Thehro.</string>
-    <string name="w1_title">Scammers keep you on the call.\nThehro waits it out.</string>
-    <string name="w1_body">Risky payments pause while the call is on, and stay paused for 30 minutes after you hang up. If they call back, the clock restarts.</string>
+    <string name="w1_title">Every scam needs hurry and secrecy.\nThehro breaks both.</string>
+    <string name="w1_body">Hurry: risky payments pause while a suspicious call is on, and for 30 minutes after. If they call back, the clock restarts. Secrecy: only the person you trust can release a payment early.</string>
     <string name="w2_title">Calls, messages and QR codes,\nchecked together.</string>
     <string name="w2_body">A fake \"RBI officer\" message during a call, then a new UPI ID to pay? Thehro connects the dots that a scammer hopes you won\'t.</string>
     <string name="w3_title">Someone you trust has to agree.</string>
@@ -607,4 +607,28 @@
     <string name="story_linked_note">Messages, QR codes and payments are linked to this call while it is on and for 30 minutes after it ends.</string>
     <string name="story_past">Call stories</string>
     <string name="story_risk">Risk %1$d of 100</string>
+    <plurals name="all_clean_checked">
+        <item quantity="one">%1$d message checked today, nothing wrong. Thehro tells you here when something needs you.</item>
+        <item quantity="other">%1$d messages checked today, nothing wrong. Thehro tells you here when something needs you.</item>
+    </plurals>
+    <string name="tour_step">Step %1$d of %2$d</string>
+    <string name="tour_back">Back</string>
+    <string name="tour_done">Got it</string>
+    <string name="tour_shield_t">Your shield</string>
+    <string name="tour_shield_b">Green means Thehro is watching your calls, SMS and WhatsApp. It turns amber while a suspicious call is on, and the counts show what it checked today.</string>
+    <string name="tour_trusted_t">Choose your trusted person</string>
+    <string name="tour_trusted_b">The one person who can release a held payment early. A scammer can\'t fake them. Set this up first.</string>
+    <string name="tour_scan_t">Pay through Thehro</string>
+    <string name="tour_scan_b">Scan a QR or type a UPI ID here. Thehro checks the payee and what is happening on your phone before your UPI app opens.</string>
+    <string name="tour_calls_t">Calls</string>
+    <string name="tour_calls_b">Every call with Thehro\'s verdict: saved or unknown, how often they called, and scam reports from other users.</string>
+    <string name="tour_messages_t">Messages</string>
+    <string name="tour_messages_b">SMS and WhatsApp messages, judged by what they say and by who sent them. Paste any message here to check it yourself.</string>
+    <string name="tour_pay_t">Pay and Check a call</string>
+    <string name="tour_pay_b">Someone on the phone asking for money? Open Pay, then Check a call. Thehro names the scam and shows how it usually ends.</string>
+    <string name="tour_activity_t">Activity</string>
+    <string name="tour_activity_b">Everything Thehro checked, with the reason, so you can see why something was flagged.</string>
+    <string name="tour_settings_t">Settings</string>
+    <string name="tour_settings_b">Language, who you trust, privacy, and this tour again whenever you want it.</string>
+    <string name="setup_turn_on_thehro">Last step: turn on Thehro on this screen, so it can check WhatsApp and SMS messages.</string>
 </resources>
