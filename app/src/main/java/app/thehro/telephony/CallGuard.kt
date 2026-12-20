@@ -189,11 +189,10 @@ object CallGuard {
             .apply { if (known && cc.contains("saved_contact")) putBoolean("last_saved", cc.getBoolean("saved_contact", false)) else remove("last_saved") }
             .putInt("last_reports", if (known) cc.getInt("reports", 0) else 0).putBoolean("last_international", known && cc.getBoolean("international", false))
             .putString("last_label", if (known) cc.getString("caller_label", null) else null).apply()
-        if (caller != Caller.OUTGOING && (kind != "internet" || known)) app.thehro.data.CallBook.add(context, app.thehro.data.CallRecord(
-            started, if (kind == "internet") "whatsapp" else "phone",
-            if (known) cc.getString("caller_label", null) ?: "Unknown caller" else "Unknown caller",
-            if (known) cc.getString("caller_key", null).orEmpty() else "",
-            known && cc.getBoolean("saved_contact", false), known && cc.getBoolean("international", false), answered, minutes, null))
+        // Every call goes to the call log, so the Calls screen shows what the Live activity feed shows.
+        app.thehro.data.CallBook.add(context, app.thehro.data.CallBook.entryFor(started, kind == "internet", caller == Caller.OUTGOING, known,
+            cc.getString("caller_label", null), cc.getString("caller_key", null), known && cc.getBoolean("saved_contact", false),
+            known && cc.getBoolean("international", false), answered, minutes))
         prefs.edit().clear().apply()
         context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
     }

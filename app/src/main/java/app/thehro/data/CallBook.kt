@@ -8,6 +8,8 @@ import org.json.JSONObject
 data class CallRecord(
     val at: Long, val source: String, val caller: String, val key: String,
     val saved: Boolean, val international: Boolean, val answered: Boolean, val minutes: Long, val verdict: String?,
+    /** The user dialled it. Android gives no number for an outgoing call, so it is listed without one. */
+    val outgoing: Boolean = false,
 )
 
 object CallBook {
@@ -26,7 +28,8 @@ object CallBook {
         (0 until array.length()).map { i ->
             array.getJSONObject(i).let {
                 CallRecord(it.getLong("at"), it.getString("source"), it.getString("caller"), it.getString("key"), it.getBoolean("saved"),
-                    it.getBoolean("international"), it.getBoolean("answered"), it.getLong("minutes"), it.optString("verdict").ifBlank { null })
+                    it.getBoolean("international"), it.getBoolean("answered"), it.getLong("minutes"), it.optString("verdict").ifBlank { null },
+                    it.optBoolean("outgoing", false))
             }
         }.filter { now - it.at < KEEP_MS }
     }.getOrDefault(emptyList())
@@ -39,13 +42,27 @@ object CallBook {
         val array = JSONArray()
         list.take(100).forEach {
             array.put(JSONObject().put("at", it.at).put("source", it.source).put("caller", it.caller).put("key", it.key).put("saved", it.saved)
-                .put("international", it.international).put("answered", it.answered).put("minutes", it.minutes).put("verdict", it.verdict ?: ""))
+                .put("international", it.international).put("answered", it.answered).put("minutes", it.minutes).put("verdict", it.verdict ?: "").put("outgoing", it.outgoing))
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("calls", array.toString()).apply()
     }
 
+    /**
+     * The call-log entry for a call that just ended. Every call gets one, so the Calls screen lists everything the Live activity
+     * feed shows: incoming calls Thehro identified, the user's own outgoing calls, and WhatsApp or internet calls whose caller
+     * Thehro couldn't name. (Earlier versions kept only identified incoming calls, so the Calls screen looked empty.)
+     */
+    fun entryFor(startedAt: Long, internet: Boolean, outgoing: Boolean, known: Boolean, label: String?, key: String?, saved: Boolean,
+                 international: Boolean, answered: Boolean, minutes: Long): CallRecord = when {
+        outgoing -> CallRecord(startedAt, "phone", "Outgoing call", "", saved = true, international = false, answered = answered, minutes = minutes, verdict = null, outgoing = true)
+        known -> CallRecord(startedAt, if (internet) "whatsapp" else "phone", label?.takeIf { it.isNotBlank() } ?: "Unknown caller", key.orEmpty(), saved, international, answered, minutes, null)
+        internet -> CallRecord(startedAt, "whatsapp", "WhatsApp or internet call", "", false, false, answered, minutes, null)
+        else -> CallRecord(startedAt, "phone", "Unknown caller", "", false, false, answered, minutes, null)
+    }
+
     /** Why a call may be a scam, strongest first. Thehro never hears a call: it judges who called and what they did next. */
     fun signals(call: CallRecord, messagesAfter: List<InboxMessage>, reports: Int): List<String> = buildList {
+        if (call.outgoing) { add("You made this call. Android doesn't tell apps the number you dialled."); return@buildList }
         if (call.verdict == "scam") add("You marked this call as a scam.")
         if (app.thehro.core.Reports.confirmed(reports)) add("$reports Thehro users reported this number as a scam.")
         else if (reports > 0) add("$reports Thehro user${if (reports == 1) "" else "s"} reported this number. A few reports can be a mistake or a prank.")
@@ -60,6 +77,7 @@ object CallBook {
     /** "scam", "careful", "known" or "safe" for the badge. */
     fun level(call: CallRecord, messagesAfter: List<InboxMessage>, reports: Int): String = when {
         call.verdict == "safe" -> "safe"
+        call.outgoing -> "outgoing"
         call.verdict == "scam" || app.thehro.core.Reports.confirmed(reports) || messagesAfter.any { it.score >= app.thehro.core.AutomaticMessageMonitor.ALERT_THRESHOLD } -> "scam"
         !call.saved || call.international -> "careful"
         else -> "known"

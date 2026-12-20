@@ -224,6 +224,10 @@
     <string name="hold_risky">Hold risky payment</string>
     <string name="enter_amount_continue">Enter amount to continue</string>
     <string name="continue_upi_app">Continue to UPI app</string>
+    <string name="you_called">You called</string>
+    <string name="outgoing_call">Outgoing call</string>
+    <string name="internet_call">WhatsApp or internet call</string>
+    <string name="unknown_caller">Unknown caller</string>
     <string name="checking_reports">Checking scam reports…</string>
     <string name="check_again">Check again</string>
     <string name="hear_explanation">Hear the explanation</string>

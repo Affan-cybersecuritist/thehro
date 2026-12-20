@@ -1376,12 +1376,16 @@ private fun FinalistHomeScreen(
                 Text(s(R.string.activity_sub), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF536079))
                 // Big tiles that say what is inside (today's count, warnings in red) instead of three blank buttons.
                 if (!demoMode) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val today = activity.filter { System.currentTimeMillis() - it.at < 24 * 3_600_000 }
-                    listOf(Triple("✉", R.string.messages, "message") to today.filter { it.kind == "sms" || it.kind == "whatsapp" },
-                        Triple("☎", R.string.calls, "calls") to today.filter { it.kind == "call" },
-                        Triple("₹", R.string.payments, "payments") to today.filter { it.kind == "payment" }).forEach { (tile, items) ->
+                    // Each tile counts the same list its screen shows, so a tile never says 3 and opens on an empty screen.
+                    val dayAgo = System.currentTimeMillis() - 24 * 3_600_000L
+                    val todayMessages = remember(activity) { app.thehro.data.MessageInbox.load(ctx).filter { it.at > dayAgo } }
+                    val todayCalls = remember(activity) { app.thehro.data.CallBook.load(ctx).filter { it.at > dayAgo } }
+                    val todayPayments = activity.filter { it.kind == "payment" && it.at > dayAgo }
+                    listOf(Triple("✉", R.string.messages, "message") to (todayMessages.size to todayMessages.count { it.score >= app.thehro.core.AutomaticMessageMonitor.ALERT_THRESHOLD && it.verdict != "safe" }),
+                        Triple("☎", R.string.calls, "calls") to (todayCalls.size to todayCalls.count { it.verdict == "scam" || (!it.saved && !it.outgoing && it.verdict != "safe") }),
+                        Triple("₹", R.string.payments, "payments") to (todayPayments.size to todayPayments.count { it.warning })).forEach { (tile, counts) ->
                         val (glyph, label, destination) = tile
-                        val warnings = items.count { it.warning }
+                        val (total, warnings) = counts
                         Column(Modifier.weight(1f).height(132.dp).background(Color.White, RoundedCornerShape(20.dp)).clickable { onScreenChange(destination) }.padding(12.dp),
                             verticalArrangement = Arrangement.SpaceBetween) {
                             Box(Modifier.size(34.dp).background(if (warnings > 0) Color(0xFFFFE4E0) else Color(0xFFEEF1F5), CircleShape), contentAlignment = Alignment.Center) {
@@ -1389,7 +1393,7 @@ private fun FinalistHomeScreen(
                             }
                             Column {
                                 Text(s(label), style = MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(s(R.string.today_n, items.size), style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085), maxLines = 1)
+                                Text(s(R.string.today_n, total), style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085), maxLines = 1)
                                 Text(if (warnings > 0) "⚠ $warnings" else "✓", style = MaterialTheme.typography.labelLarge, color = if (warnings > 0) Color(0xFFB42318) else Color(0xFF1E7A4F), maxLines = 1)
                             }
                         }
@@ -1845,6 +1849,7 @@ private fun CallCard(c: app.thehro.data.CallRecord, after: List<app.thehro.data.
         "scam" -> s(if (c.verdict == "scam") R.string.you_marked_scam else R.string.looks_scam) to Color(0xFFB42318)
         "careful" -> s(R.string.be_careful) to Color(0xFF8A5A00)
         "safe" -> s(R.string.not_scam) to Color(0xFF1E7A4F)
+        "outgoing" -> s(R.string.you_called) to Color(0xFF536079)
         else -> s(R.string.saved_contact) to Color(0xFF1E7A4F)
     }
     val number = c.key.takeIf { it.length == 10 && it.all(Char::isDigit) }
@@ -1855,7 +1860,8 @@ private fun CallCard(c: app.thehro.data.CallRecord, after: List<app.thehro.data.
                     Text(if (c.source == "whatsapp") "W" else "☎", color = color, fontWeight = FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(c.caller, style = MaterialTheme.typography.titleMedium, color = Color(0xFF14213D), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(when { c.outgoing -> s(R.string.outgoing_call); c.caller == "WhatsApp or internet call" -> s(R.string.internet_call); c.caller == "Unknown caller" -> s(R.string.unknown_caller); else -> c.caller },
+                        style = MaterialTheme.typography.titleMedium, color = Color(0xFF14213D), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${if (c.source == "whatsapp") "WhatsApp" else s(R.string.phone)} · ${if (!c.answered) s(R.string.missed) else if (c.minutes < 1) s(R.string.under_minute) else s(R.string.n_min, c.minutes.toInt())} · ${relativeTime(c.at)}",
                         style = MaterialTheme.typography.labelSmall, color = Color(0xFF98A2B3))
                 }

@@ -223,6 +223,10 @@
     <string name="hold_risky">जोखिम वाला भुगतान रोकें</string>
     <string name="enter_amount_continue">आगे बढ़ने के लिए राशि डालें</string>
     <string name="continue_upi_app">UPI ऐप पर जाएँ</string>
+    <string name="you_called">आपने कॉल किया</string>
+    <string name="outgoing_call">आउटगोइंग कॉल</string>
+    <string name="internet_call">व्हाट्सऐप या इंटरनेट कॉल</string>
+    <string name="unknown_caller">अज्ञात कॉलर</string>
     <string name="checking_reports">धोखाधड़ी की रिपोर्ट देख रहे हैं…</string>
     <string name="check_again">फिर से जाँचें</string>
     <string name="hear_explanation">व्याख्या सुनें</string>

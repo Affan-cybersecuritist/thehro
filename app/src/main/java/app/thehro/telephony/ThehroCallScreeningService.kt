@@ -14,6 +14,8 @@ class ThehroCallScreeningService : CallScreeningService() {
         if (number0 != null && app.thehro.data.MessageInbox.isBlocked(this, number0)) {
             respondToCall(callDetails, CallResponse.Builder().setDisallowCall(true).setRejectCall(true).build())
             app.thehro.data.ActivityLog.add(this, "call", true, "Blocked a call from a scam sender", "You blocked this number in Thehro")
+            app.thehro.data.CallBook.add(this, app.thehro.data.CallRecord(System.currentTimeMillis(), "phone", number0, app.thehro.data.MessageInbox.senderKey(number0),
+                saved = false, international = false, answered = false, minutes = 0, verdict = "scam"))
             return
         }
         try {
