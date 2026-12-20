@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&display=swap"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap"><style>* { margin: 0 }
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&display=swap"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,600;0,700;1,400&display=swap"><style>* { margin: 0 }
 body { font: 32px/1.2 sans-serif }
 body > section { width: 1920px !important; height: 1080px !important; overflow: hidden !important; box-sizing: border-box !important; position: relative; isolation: isolate }
 section[hidden], aside, noscript { display: none !important }
@@ -9,16 +9,20 @@ p, li, h1, h2, h3, td, th { overflow-wrap: break-word; text-wrap: pretty }
 x-shape, x-icon, x-embed { display: block }
 .fragment{} </style><link rel="stylesheet" href="deck.css"></head><body><section id="cover" class="night cover">
 <h1>Thehro</h1>
-<p class="lede">Holds a UPI payment until the scam call ends.</p>
-<img class="shot rise" src="img/hold-tall.png" alt="Thehro's hold screen during a live call: Put the phone down first, with a 52:06 call timer" style="left:1140px; top:96px; width:650px; height:888px;">
+<p class="lede">Other apps warn you. Thehro waits the scammer out.</p>
+<p class="sub">A UPI payment pause that lasts as long as the scam call. Only your family can release it early.</p>
+<img class="shot rise" src="img/hold-tall.png" alt="Thehro's hold screen during a live call: Put the phone down first, with a 52:07 call timer" style="left:1140px; top:96px; width:650px; height:888px;">
 <p class="foot">Mohamed Affan H · Chennai Institute of Technology · iQOO Builders Cup 2026, FinTech and Commerce</p>
-<aside>Thehro means “wait”. It holds a UPI payment while a scam call is still going on.</aside>
+<aside>Thehro means “wait”. Built for our parents.</aside>
 </section>
 
-<section id="call" class="gold call" data-transition="fade">
-<p class="quote">“Don’t hang up. Don’t tell anyone. Send the money to this safe account.”</p>
-<p class="after">Every digital arrest call says this. The scam only works while you stay on the line.</p>
-<aside>A digital arrest scam: someone on a video or phone call claims to be CBI, police or customs, says you are under investigation, keeps you on the line and walks you through paying a “safe account”.</aside>
+<section id="needs" class="gold needs" data-transition="fade">
+<h2 class="title">The scammer needs two things</h2>
+<div class="pair">
+<div><p class="n">1</p><h3>You must hurry.</h3><p>“Pay now or your account is blocked.”</p></div>
+<div><p class="n">2</p><h3>You can’t tell anyone.</h3><p>“Don’t hang up. Don’t tell your family.”</p></div>
+</div>
+<p class="kicker">Break either one and the scam collapses. Thehro breaks both.</p>
 </section>
 
 <section id="proof">
@@ -31,90 +35,91 @@ x-shape, x-icon, x-embed { display: block }
 <aside>The same I4C data shows digital arrest cases fell in 2025, to 17,264 cases and ₹644 crore. Still a large number, and the method has not changed.</aside>
 </section>
 
-<section id="gap" class="night gap">
-<h2 class="title">Every protection today ignores the call.</h2>
-<div class="trio">
-<div><h3>Warning pop-ups</h3><p>The caller says “tap OK”, and you do.</p></div>
-<div><h3>Wait periods</h3><p>The caller simply waits it out with you.</p></div>
-<div><h3>Fraud number lists</h3><p>A fresh number isn’t on any list yet.</p></div>
-</div>
-<p class="kicker">Thehro is built on the call.</p>
+<section id="compare" class="night">
+<h2 class="title">Good tools exist. None ties the payment to the call.</h2>
+<table class="cmp">
+<tr><th></th><th>Truecaller</th><th>Google pilot</th><th>RBI draft</th><th class="us">Thehro</th></tr>
+<tr><td>Spots a risky call</td><td>Yes, spam calls</td><td>Unknown caller plus screen share</td><td>No</td><td class="us">Yes, any unsaved caller</td></tr>
+<tr><td>Steps in when a payment app opens</td><td>No</td><td>Some apps, only on screen share</td><td>No</td><td class="us">Any UPI or bank app</td></tr>
+<tr><td>Holds the payment</td><td>No</td><td>No, continue after 30 seconds</td><td>Bank transfers, not UPI</td><td class="us">Until the call ends</td></tr>
+<tr><td>Wait restarts if he calls back</td><td>No</td><td>No</td><td>No</td><td class="us">Yes</td></tr>
+<tr><td>Family can step in</td><td>Can end the call</td><td>No</td><td>Trusted person, not UPI</td><td class="us">Releases it with a code</td></tr>
+</table>
+<p class="note">From public announcements. Truecaller Family Protection, Mar 2026. Google’s pilot, Dec 2025. RBI draft rules, Nov 2026, from July 2027.</p>
+<aside>Truecaller’s admin can end a call remotely, on Android only. Google’s warning needs screen sharing and an unknown caller, with a 30-second wait before you can go on. The RBI’s November 2026 draft dropped the one-hour delay and proposes a voluntary trusted person who approves bank transfers above a set limit; UPI is not covered.</aside>
 </section>
 
-<section id="hold">
-<div style="width:640px;">
-<h2 class="title" style="font-size:80px;">You try to pay during the call. It waits.</h2>
-<p class="lede">No money moves while an unknown caller is on the line.</p>
-<p class="lede strong">Hang up, then 30 minutes. ₹50,000 or more: 60.</p>
+<section id="idea" class="idea">
+<h2 class="title" style="max-width:1600px;">The payment waits as long as the scammer stays on the line</h2>
+<div class="steps4">
+<div><p class="k">1</p><h3>On the call</h3><p>Thehro sees a stranger is on the line. It never listens.</p></div>
+<div><p class="k">2</p><h3>“Open Google Pay”</h3><p>A stop screen covers any UPI or bank app. A risky QR is held.</p></div>
+<div><p class="k">3</p><h3>He hangs up</h3><p>Only now does the 30-minute wait start.</p></div>
+<div><p class="k">4</p><h3>He calls back</h3><p>The wait starts again. His pressure works against him.</p></div>
 </div>
-<img class="shot rise" src="img/hold.png" alt="Web app hold screen: Put the phone down first, 52:06 on the call" style="left:800px; top:130px; width:594px; height:720px;">
-<img class="shot rise d1" src="img/verdict.png" alt="Android app verdict: High risk, stop and wait, with the reasons listed" style="left:1240px; top:560px; width:560px; height:376px;">
-<p class="cap" style="position:absolute; left:128px; top:860px; width:600px; white-space:normal;">Web app on a live WhatsApp call, and the Android app’s reasons</p>
-<aside>Real screens: the web app at phone size, and the Android app on an emulator replaying a scam call.</aside>
+<p class="kicker">Only a family member’s code releases it early.</p>
 </section>
 
-<section id="stop" class="night">
-<div style="width:600px;">
-<h2 class="title" style="font-size:80px;">“Open PhonePe.” Thehro gets there first.</h2>
-<p class="lede">Google Pay, PhonePe, Paytm and 22 other money apps, during an unknown call or 30 minutes after it.</p>
-</div>
-<img class="shot rise" src="img/stop-android.png" alt="Android stop screen over a UPI app: Stop. An unknown number just called you." style="left:800px; top:150px; width:494px; height:740px;">
-<img class="shot rise d1" src="img/stop-web-tall.png" alt="Web app stop screen: Stop. You are on a call with an unknown number." style="left:1340px; top:150px; width:460px; height:740px;">
-<p class="cap" style="position:absolute; left:800px; top:915px;">Android, on top of the UPI app</p>
-<p class="cap" style="position:absolute; left:1340px; top:915px;">Web app</p>
-<aside>Android can’t let one app block another. Thehro covers the UPI app with a stop screen and asks you to hang up first.</aside>
+<section id="live" class="night">
+<h2 class="title">Tested live on two real phones</h2>
+<img class="shot rise" src="img/real-stop.png" alt="Parent's phone: Stop. You are on a call with an unknown number. You just opened Google Pay." style="left:128px; top:270px; width:292px; height:640px;">
+<img class="shot rise d1" src="img/real-hold.png" alt="Parent's phone: payment on hold, CALL still active, with what is happening and what to do" style="left:470px; top:270px; width:292px; height:640px;">
+<img class="shot rise d2" src="img/real-code.png" alt="Daughter's page in a browser: Parent's phone stopped a payment of ₹4,999 to RBI Refund Desk, with release code 604 624" style="left:840px; top:270px; width:762px; height:640px;">
+<p class="cap" style="position:absolute; left:128px; top:930px; width:640px; white-space:normal;">Google Pay opened on a call: stop screen. Fake refund QR: held, call still on.</p>
+<p class="cap" style="position:absolute; left:840px; top:930px; width:760px; white-space:normal;">The daughter calls first, then reads out a one-time code.</p>
+<aside>Frames from the demo video: the parent’s phone on the left, the daughter’s page in any browser on the right. Real phones, real call.</aside>
 </section>
 
-<section id="story">
-<h2 class="title" style="max-width:1664px;">It links everything the caller sends you</h2>
-<img class="shot rise" src="img/story.png" alt="Android Calls screen card: This call so far, high risk, 75 of 100, with the SMS and payment link from the same number" style="left:128px; top:290px; width:1060px; height:587px;">
-<p class="cap" style="position:absolute; left:128px; top:900px;">Android app, Calls screen</p>
-<div class="eq">
-<div><h3>The call</h3><p>from a number you haven’t saved</p></div>
-<div><h3>+ an SMS</h3><p>from the same number</p></div>
-<div><h3>+ a payment link</h3><p>to the same UPI ID</p></div>
-<p class="total">= 75 out of 100</p>
+<section id="signals">
+<h2 class="title" style="max-width:1600px;">One decision, three signals, one family key</h2>
+<img class="shot rise" src="img/story.png" alt="Android Calls screen card: This call so far, high risk, 75 of 100, with the SMS and payment link from the same number" style="left:128px; top:300px; width:960px; height:532px;">
+<p class="cap" style="position:absolute; left:128px; top:856px;">Android app, Calls screen</p>
+<div class="sig">
+<div><h3>Call</h3><p>Saved or stranger, and how long. No audio.</p></div>
+<div><h3>Message</h3><p>Hurry, secrecy, fake offices, UPI IDs.</p></div>
+<div><h3>Payment</h3><p>First-time payee, look-alike or official-sounding name.</p></div>
+<p class="kicker">Fixed rules decide. AI only explains.</p>
 </div>
+<aside>The explanation comes in Tamil, Hindi or English and also goes to the family member’s web page, with no app needed. Rules can be tested; AI can’t be talked into letting a payment through.</aside>
 </section>
 
-<section id="family" class="night">
-<h2 class="title">Only family can let it through early</h2>
-<img class="shot rise" src="img/helper.png" alt="Family member's phone: Kamala's phone stopped a payment of ₹48,000 to RBI Verification Cell during a 52-minute WhatsApp call" style="left:128px; top:290px; width:540px; height:537px;">
-<img class="shot rise d1" src="img/code.png" alt="Release code 042 668, shown after the family member confirms they spoke to Kamala" style="left:708px; top:290px; width:620px; height:486px;">
-<p class="cap" style="position:absolute; left:128px; top:860px;">Web app: the family member’s phone</p>
-<div style="position:absolute; left:1390px; top:290px; width:402px;">
-<p style="font-size:32px; color:#F5F6F8;">The code is made on the family member’s phone.</p>
-<p style="font-size:30px; margin-top:28px;">So they call you first. It works for this one payment only.</p>
-</div>
-<aside>Pairing happens once, sitting together. The release code is made from a key that only the paired phone holds, so nothing secret goes to a server.</aside>
-</section>
-
-<section id="built">
+<section id="built" class="night">
 <h2 class="title">Built, and tested like it matters</h2>
 <div class="nums">
-<div><p class="huge">2</p><h3>real phones</h3><p>Honor on Android 13, Motorola on Android 15.</p></div>
-<div><p class="huge">14</p><h3>checks on every change</h3><p>An emulator replays a full scam: call, SMS, payment, stop screen.</p></div>
-<div><p class="huge red">0</p><h3>decisions made by AI</h3><p>Fixed rules decide. AI only explains, in English, Hindi or Tamil.</p></div>
+<div><p class="huge" style="color:#F5F6F8;">2</p><h3>real phones</h3><p>The whole scam, filmed end to end: call, message, payment, family code.</p></div>
+<div><p class="huge" style="color:#F5F6F8;">110</p><h3>automated app tests</h3><p>Run on every change, with an emulator replaying a full scam call.</p></div>
+<div><p class="huge" style="color:var(--gold);">0</p><h3>decisions made by AI</h3><p>Fixed rules decide the hold. AI only explains it.</p></div>
+</div>
+</section>
+
+<section id="trust">
+<h2 class="title">Can you trust it with your data?</h2>
+<div class="tiles">
+<div><h3>No account</h3><p>No sign-up, no phone number, no profile.</p></div>
+<div><h3>Contacts stay private</h3><p>Their messages skip AI unless a rule already flagged them. One switch turns AI off.</p></div>
+<div><h3>Numbers hidden</h3><p>Any run of four or more digits is masked before AI sees it.</p></div>
+<div><h3>Locked family alerts</h3><p>Encrypted on the phone. The server only holds data the family member’s browser can unlock.</p></div>
+<div><h3>No PIN, no money, no audio</h3><p>It never sees your UPI PIN, holds money or hears the call.</p></div>
+<div><h3>One switch for contacts</h3><p>Trust every saved contact at once. No tapping through 500.</p></div>
 </div>
 </section>
 
 <section id="next" class="night">
-<h2 class="title">What isn’t proven yet, and what’s next</h2>
+<h2 class="title">Honest limits, and what’s next</h2>
 <div class="panes">
-<div class="pane dim"><h3>Not proven yet</h3><ul><li>It interrupts other apps. It can’t block them.</li><li>Net banking and NEFT aren’t covered.</li><li>No real family has used it yet.</li></ul></div>
-<div class="pane lit"><h3>Next</h3><ul><li>20 families in Chennai, each paired with a son or daughter.</li><li>The same hold as a small SDK inside UPI and bank apps.</li></ul></div>
+<div class="pane dim"><h3>Not proven yet</h3><ul><li>RCS chats can’t be read on newer Android.</li><li>No real family has used it yet.</li><li>No independent security audit yet.</li></ul></div>
+<div class="pane lit"><h3>Next</h3><ul><li>A pilot with real families in Chennai.</li><li>An independent security review.</li><li>The same hold inside UPI apps.</li></ul></div>
 </div>
 </section>
 
 <section id="close" class="gold close">
-<h1>Try it. It takes a minute.</h1>
+<h1 style="font-size:104px; max-width:1100px;">Other apps warn you. Thehro waits the scammer out.</h1>
 <div class="links" style="max-width:1180px;">
 <p>Web app, no install: <a href="https://affan-cybersecuritist.github.io/thehro/">affan-cybersecuritist.github.io/thehro</a></p>
-<p>Android app: <a href="https://github.com/Affan-cybersecuritist/thehro/releases/latest">github.com/Affan-cybersecuritist/thehro/releases/latest</a></p>
-<p>Code: <a href="https://github.com/Affan-cybersecuritist/thehro">github.com/Affan-cybersecuritist/thehro</a></p>
+<p>Android app and code: <a href="https://github.com/Affan-cybersecuritist/thehro">github.com/Affan-cybersecuritist/thehro</a></p>
 </div>
 <img class="shot rise" src="img/welcome.png" alt="Thehro web app home: Every scam needs hurry and secrecy. Thehro breaks both. Start the guided demo, 1 minute, no sign-in, no real money" style="left:1352px; top:140px; width:440px; height:801px;">
-<p class="foot">Mohamed Affan H · Chennai Institute of Technology</p>
+<p class="foot">Built for our parents. Mohamed Affan H · Chennai Institute of Technology</p>
 </section>
 
 </body></html>

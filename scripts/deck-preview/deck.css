@@ -69,3 +69,33 @@ section p { margin:0; font-size:32px; line-height:1.35; }
 .rise { animation:rise 700ms ease-out both; }
 .rise.d1 { animation-delay:200ms; }
 .rise.d2 { animation-delay:400ms; }
+/* v6 additions */
+.sub { font-size:32px; color:var(--soft); margin-top:28px; max-width:860px; }
+.needs .pair { display:flex; gap:96px; margin-top:72px; }
+.needs .pair > div { flex:1; }
+.needs .n { font-family:'Oswald', 'Trebuchet MS', sans-serif; font-weight:700; font-size:150px; line-height:0.9; color:var(--ink); margin:0; }
+.needs h3 { font-size:64px; margin-top:16px; }
+.needs .pair p { font-size:34px; margin-top:16px; font-style:italic; }
+.needs .kicker { font-family:'Oswald', 'Trebuchet MS', sans-serif; font-weight:600; font-size:56px; margin-top:80px; color:var(--ink); }
+.cmp { width:100%; border-collapse:collapse; margin-top:56px; }
+.cmp th, .cmp td { font-size:26px; line-height:1.25; padding:16px 20px; text-align:left; vertical-align:middle; border-bottom:2px solid #2A3756; color:#D9DFEA; }
+.cmp th { font-family:'Oswald', 'Trebuchet MS', sans-serif; font-weight:600; font-size:30px; color:#F5F6F8; }
+.cmp td:first-child { color:#F5F6F8; font-weight:600; width:420px; }
+.cmp .us { background:var(--gold); color:var(--ink); font-weight:700; }
+.cmp th.us { color:var(--ink); }
+.note { position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; margin:0; }
+.night .note { color:var(--soft); }
+.steps4 { display:flex; gap:40px; margin-top:80px; }
+.steps4 > div { flex:1; border-top:8px solid var(--gold); padding-top:32px; }
+.steps4 .k { font-family:'Oswald', 'Trebuchet MS', sans-serif; font-weight:700; font-size:96px; line-height:1; color:var(--ink); margin:0; }
+.steps4 h3 { font-size:44px; margin-top:12px; }
+.steps4 p { font-size:28px; margin-top:12px; }
+.idea .kicker { font-family:'Oswald', 'Trebuchet MS', sans-serif; font-weight:600; font-size:52px; color:var(--ink); margin-top:72px; }
+.sig { position:absolute; left:1150px; top:300px; width:640px; display:flex; flex-direction:column; gap:30px; }
+.sig h3 { font-size:48px; }
+.sig p { font-size:28px; margin-top:6px; }
+.sig .kicker { font-family:'Oswald', 'Trebuchet MS', sans-serif; font-weight:600; font-size:40px; color:var(--red); margin-top:8px; }
+.tiles { display:grid; grid-template-columns:repeat(3, 1fr); gap:40px 56px; margin-top:72px; }
+.tiles h3 { font-size:44px; }
+.tiles p { font-size:28px; margin-top:12px; }
+.tiles > div { border-left:6px solid var(--gold); padding-left:28px; }
