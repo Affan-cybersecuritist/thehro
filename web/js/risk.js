@@ -102,7 +102,7 @@ export function assess(payment, phone, history, now = Date.now()) {
   const handle = (payment.vpa.split('@')[1] || '').toLowerCase();
   if (!known && isLookAlikeHandle(handle)) add('lookalike-handle', 15, `"@${handle}" looks made up to sound like a bank or an official service. Real UPI IDs end in plain handles like @ybl, @okaxis, @paytm or @oksbi; check the ID with the person before paying.`, { handle });
   const lookalike = known ? null : (history || []).find((h) => swapped(h, payment));
-  if (lookalike) add('qr-swap', 35, `This looks like ${lookalike.name || lookalike.vpa}, who you paid before at ${lookalike.vpa}, but the money would go to ${payment.vpa}. Scammers paste their own QR sticker over a shop's real one. Ask the person to read out their UPI ID before you pay.`, { was: lookalike.vpa });
+  if (lookalike) add('qr-swap', 35, `This looks like ${lookalike.name || lookalike.vpa}, who you paid before at ${lookalike.vpa}, but the money would go to ${payment.vpa}. Scammers paste their own QR sticker over a shop's real one. Ask the person to read out their UPI ID before you pay.`, { was: lookalike.vpa, name: lookalike.name || lookalike.vpa, to: payment.vpa });
   const unusualAmount = usual > 0 && payment.amount >= usual * 3 && payment.amount >= 2000;
   const highAmount = payment.amount >= 10000;
   if (unusualAmount) add('big-amount', 15, `This is much more than you usually send (around ${formatINR(Math.round(usual))}).`, { usual: Math.round(usual) });
@@ -142,13 +142,13 @@ export function assess(payment, phone, history, now = Date.now()) {
     const ago = Math.max(0, Math.floor((now - recent.endedAt) / MIN));
     const when = ago < 1 ? 'just now' : `${ago} minute${ago === 1 ? '' : 's'} ago`;
     const saved = recent.trust === 'saved';
-    if (callReports >= REPORTS_CONFIRMED) add('call-reported', 35, `${callReports} Thehro users reported the number that called you ${when} as a scam.`);
+    if (callReports >= REPORTS_CONFIRMED) add('call-reported', 35, `${callReports} Thehro users reported the number that called you ${when} as a scam.`, { n: callReports, ago });
     add(saved ? 'recent-call-saved' : 'recent-call', saved ? 10 : 25,
       `${saved ? (recent.label || 'A saved contact') : "A number you haven't saved"} called you ${when}. Scammers often hang up, send a UPI ID or QR, and say pay before they call back.`, { ago });
-    if (recent.minutes >= 10) add('call-long', 10, `That call lasted ${recent.minutes} minutes.`, { mins: recent.minutes });
+    if (recent.minutes >= 10) add('call-long', 10, `That call lasted ${recent.minutes} minutes.`, { mins: recent.minutes, ended: true });
   }
   if (callActive && independentWarning) {
-    if (callReports >= REPORTS_CONFIRMED) add('call-reported', 35, `${callReports} Thehro users reported the number you're on a call with as a scam.`);
+    if (callReports >= REPORTS_CONFIRMED) add('call-reported', 35, `${callReports} Thehro users reported the number you're on a call with as a scam.`, { n: callReports });
     if (phone.call.trust === 'trusted') add('call-trusted', 10, `You're on a call with ${phone.call.label || 'someone you trust'}, who you picked in Thehro. If they are the one asking for this payment, make sure it's really them.`);
     else if (phone.call.trust === 'saved') add('call-saved', 20, `You're on a call with ${phone.call.label || 'a saved contact'} while paying someone with warning signs. Accounts and SIMs get hijacked, so check before paying.`);
     else add('call-context', 30, "You're on a call while paying someone with warning signs. A call alone isn't a scam, but scammers keep people on the phone while they pay.");

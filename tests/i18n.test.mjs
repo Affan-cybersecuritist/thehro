@@ -67,14 +67,27 @@ test('a held payment in the history does not claim a call, since browser payment
   for (const language of ['hi', 'ta']) assert.ok(t(language, 'recordEvents').held.length > 4, `${language} held label should be translated`);
 });
 
-test('Hindi and Tamil translate every payment reason the rules can give, apart from the two that name a UPI ID or count', async () => {
+test('Hindi and Tamil translate every payment reason the rules can give', async () => {
   const { readFileSync } = await import('node:fs');
   const risk = readFileSync(new URL('../web/js/risk.js', import.meta.url), 'utf8');
-  const ids = [...new Set([...risk.matchAll(/add\('([a-z0-9-]+)'/g)].map((m) => m[1]))].filter((id) => !['qr-swap', 'call-reported'].includes(id));
+  const ids = [...new Set([...risk.matchAll(/add\('([a-z0-9-]+)'/g)].map((m) => m[1]))];
   for (const language of ['hi', 'ta']) {
     for (const id of ids) {
-      const text = reasonText({ id, points: 10, text: 'ENGLISH FALLBACK', meta: { n: 2, mins: 5, usual: 1000, ago: 3, handle: 'x', remoteApp: 'AnyDesk', was: 'a@b' } }, language);
+      const text = reasonText({ id, points: 10, text: 'ENGLISH FALLBACK', meta: { n: 2, mins: 5, usual: 1000, ago: 3, handle: 'x', remoteApp: 'AnyDesk', was: 'a@b', name: 'A', to: 'c@d' } }, language);
       assert.notEqual(text, 'ENGLISH FALLBACK', `${language} has no text for ${id}`);
     }
   }
+});
+
+test('a call that already ended is described in the past tense in every language', () => {
+  const reason = { id: 'call-long', points: 10, text: 'That call lasted 25 minutes.', meta: { mins: 25, ended: true } };
+  assert.equal(reasonText(reason, 'en'), 'That call lasted 25 minutes.');
+  assert.match(reasonText(reason, 'hi'), /चली/);
+  assert.match(reasonText(reason, 'ta'), /நீடித்தது/);
+  assert.match(reasonText({ ...reason, meta: { mins: 25 } }, 'en'), /has gone on for 25 minutes/);
+});
+
+test('a swapped-QR reason saved before its details were kept still reads in full', () => {
+  const old = { id: 'qr-swap', points: 35, text: 'This looks like Ravi Kirana, who you paid before.', meta: { was: 'ravikirana@okaxis' } };
+  for (const language of ['en', 'hi', 'ta']) assert.equal(reasonText(old, language), old.text);
 });

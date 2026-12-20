@@ -493,7 +493,7 @@ const STRINGS = {
       'call-unknown': () => 'You are on a call with a number that is not in your contacts.',
       'call-internet': () => 'You are on a WhatsApp or other internet call.',
       'call-context': () => "You're on a call while paying someone with warning signs. A call alone isn't a scam, but scammers keep people on the phone while they pay.",
-      'call-long': ({ mins }) => `The call has gone on for ${mins} minutes.`,
+      'call-long': ({ mins, ended }) => (ended ? `That call lasted ${mins} minutes.` : `The call has gone on for ${mins} minutes.`),
       'call-very-long': () => 'The call is unusually long while this payment has other warning signals.',
       'screen': () => 'Your screen is being shared or recorded.',
       'remote': ({ remoteApp }) => `${remoteApp || 'A remote-access app'} is on this phone. It lets another person see and control your screen.`,
@@ -1002,7 +1002,7 @@ const STRINGS = {
       'call-unknown': () => 'आप ऐसे नंबर से कॉल पर हैं जो आपके कॉन्टैक्ट में नहीं है।',
       'call-internet': () => 'आप व्हाट्सऐप या किसी इंटरनेट कॉल पर हैं।',
       'call-context': () => 'एक सक्रिय कॉल के साथ भुगतान का एक और चेतावनी संकेत मिला है। केवल कॉल होना धोखाधड़ी का प्रमाण नहीं है।',
-      'call-long': ({ mins }) => `यह कॉल ${mins} मिनट से चल रही है।`,
+      'call-long': ({ mins, ended }) => (ended ? `वह कॉल ${mins} मिनट चली।` : `यह कॉल ${mins} मिनट से चल रही है।`),
       'call-very-long': () => 'इस भुगतान में दूसरे चेतावनी संकेत हैं और कॉल असामान्य रूप से लंबी है।',
       'screen': () => 'आपकी स्क्रीन शेयर या रिकॉर्ड हो रही है।',
       'remote': ({ remoteApp }) => `इस फ़ोन में ${remoteApp || 'रिमोट-एक्सेस ऐप'} है। इससे कोई दूसरा व्यक्ति आपकी स्क्रीन देख और चला सकता है।`,
@@ -1030,6 +1030,10 @@ const STRINGS = {
       'caller-stay-on': () => 'आपने बताया कि कॉल करने वाले ने फ़ोन न काटने या किसी को न बताने को कहा है।',
       'call-international': () => 'यह कॉल विदेशी नंबर से है।',
       'message-during-call': () => 'इस कॉल के आसपास एक चेतावनी वाला संदेश आया। ठग अक्सर आपको लाइन पर रखते हुए नकली नोटिस भेजते हैं।',
+      'qr-swap': ({ name, was, to }) => to && `यह ${name} जैसा दिखता है, जिन्हें आपने पहले ${was} पर भुगतान किया था, पर पैसा ${to} पर जाएगा। ठग दुकान के असली QR पर अपना QR स्टिकर चिपका देते हैं। भुगतान से पहले उनसे अपनी UPI ID पढ़कर बताने को कहें।`,
+      'call-reported': ({ n, ago }) => (ago == null
+        ? `${n} Thehro उपयोगकर्ताओं ने उस नंबर को ठगी बताया है जिससे आप अभी कॉल पर हैं।`
+        : `${n} Thehro उपयोगकर्ताओं ने उस नंबर को ठगी बताया है जिसने आपको ${ago < 1 ? 'अभी' : `${ago} मिनट पहले`} कॉल किया।`),
     },
   },
 
@@ -1522,7 +1526,7 @@ const STRINGS = {
       'call-unknown': () => 'உங்கள் தொடர்புகளில் இல்லாத எண்ணுடன் நீங்கள் அழைப்பில் இருக்கிறீர்கள்.',
       'call-internet': () => 'நீங்கள் வாட்ஸ்அப் அல்லது இணைய அழைப்பில் இருக்கிறீர்கள்.',
       'call-context': () => 'செயலில் உள்ள அழைப்புடன், பணம் செலுத்துவதில் மற்றொரு எச்சரிக்கை அறிகுறியும் உள்ளது. அழைப்பு மட்டும் மோசடியை நிரூபிக்காது.',
-      'call-long': ({ mins }) => `அழைப்பு ${mins} நிமிடங்களாக நடந்து கொண்டிருக்கிறது.`,
+      'call-long': ({ mins, ended }) => (ended ? `அந்த அழைப்பு ${mins} நிமிடங்கள் நீடித்தது.` : `அழைப்பு ${mins} நிமிடங்களாக நடந்து கொண்டிருக்கிறது.`),
       'call-very-long': () => 'இந்தப் பணப்பரிவர்த்தனையில் வேறு எச்சரிக்கை அறிகுறிகள் உள்ளன; அழைப்பு வழக்கத்தை விட நீளமாக உள்ளது.',
       'screen': () => 'உங்கள் திரை பகிரப்படுகிறது அல்லது பதிவு செய்யப்படுகிறது.',
       'remote': ({ remoteApp }) => `இந்தத் தொலைபேசியில் ${remoteApp || 'தொலைநிலை அணுகல் செயலி'} உள்ளது. இதன் மூலம் வேறொருவர் உங்கள் திரையைப் பார்க்கவும் கட்டுப்படுத்தவும் முடியும்.`,
@@ -1550,6 +1554,10 @@ const STRINGS = {
       'caller-stay-on': () => 'அழைப்பைத் துண்டிக்கவோ யாரிடமும் சொல்லவோ கூடாது என்று அழைப்பவர் சொன்னார் என்று நீங்கள் சொன்னீர்கள்.',
       'call-international': () => 'இந்த அழைப்பு வெளிநாட்டு எண்ணிலிருந்து வருகிறது.',
       'message-during-call': () => 'இந்த அழைப்பின் நேரத்தில் ஒரு எச்சரிக்கைச் செய்தி வந்தது. மோசடிக்காரர்கள் உங்களை அழைப்பில் வைத்தபடியே போலி அறிவிப்புகளை அனுப்புவார்கள்.',
+      'qr-swap': ({ name, was, to }) => to && `இது முன்பு ${was} என்ற ID-க்கு நீங்கள் பணம் செலுத்திய ${name} போலத் தெரிகிறது, ஆனால் பணம் ${to}-க்குப் போகும். மோசடிக்காரர்கள் கடையின் உண்மையான QR மீது தங்கள் QR ஸ்டிக்கரை ஒட்டுவார்கள். செலுத்தும் முன் அவர்களின் UPI ID-ஐப் படித்துச் சொல்லச் சொல்லுங்கள்.`,
+      'call-reported': ({ n, ago }) => (ago == null
+        ? `நீங்கள் இப்போது அழைப்பில் இருக்கும் எண்ணை ${n} Thehro பயனர்கள் மோசடி என்று புகார் செய்துள்ளனர்.`
+        : `${ago < 1 ? 'இப்போதுதான்' : `${ago} நிமிடங்களுக்கு முன்`} உங்களை அழைத்த எண்ணை ${n} Thehro பயனர்கள் மோசடி என்று புகார் செய்துள்ளனர்.`),
     },
   },
 };
@@ -1579,7 +1587,8 @@ export function reasonText(reason, lang) {
   const dict = STRINGS[normalizeLang(lang)];
   const fn = dict.reasons?.[reason.id];
   if (fn && (reason.meta || !['call-long', 'big-amount'].includes(reason.id))) {
-    return fn(reason.meta || {});
+    const out = fn(reason.meta || {});
+    if (out) return out; // a reason saved before its details were kept falls back to its own text
   }
   return reason.text;
 }
