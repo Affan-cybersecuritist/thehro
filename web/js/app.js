@@ -736,7 +736,7 @@ async function renderHelper(req, secret, elderName, demo) {
         <h1>${esc(t(l, 'helperStopped', elderName))}</h1>
         <div class="facts">
           <div class="fact"><span>${esc(t(l, 'helperAmount'))}</span><b>${showINR(req.amount)}</b></div>
-          <div class="fact"><span>${esc(t(l, 'helperTo'))}</span><b>${esc(req.name)}<br>${esc(req.vpa)}</b></div>
+          <div class="fact"><span>${esc(t(l, 'helperTo'))}</span><b>${req.name && req.name !== req.vpa ? `${esc(req.name)}<br>` : ''}${esc(req.vpa)}</b></div>
           <div class="fact"><span>${esc(t(l, 'helperDuring'))}</span><b>${req.callMins ? esc(t(l, req.callAfter ? 'helperAfterCall' : 'helperDuringCall', req.callMins, callKind)) : esc(t(l, 'helperDuringNone'))}</b></div>
           <div class="fact"><span>${esc(t(l, 'helperPaidBefore'))}</span><b>${req.newPayee ? esc(t(l, 'helperNever')) : esc(t(l, 'helperYes'))}</b></div>
         </div>

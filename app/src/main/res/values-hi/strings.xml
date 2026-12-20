@@ -197,7 +197,7 @@
     <string name="qr_note">QR भुगतान नोट: %1$s</string>
     <string name="amount_rupees">राशि (रुपये में)</string>
     <string name="qr_no_amount">QR में राशि नहीं थी</string>
-    <string name="enter_amount_hint">राशि डालें। इस QR में सिर्फ़ पाने वाले का विवरण था।</string>
+    <string name="enter_amount_hint">राशि डालें।</string>
     <string name="scan_different">दूसरा QR स्कैन करें</string>
     <string name="chk_first_time">इस UPI ID पर पहली बार भुगतान</string>
     <string name="chk_paid_before">आप इस UPI ID पर पहले भुगतान कर चुके हैं</string>
@@ -208,7 +208,7 @@
     <string name="chk_vpa_in_msg">यह UPI ID आपको आए एक ठगी जैसे संदेश में थी</string>
     <string name="chk_not_in_msg">Thehro के देखे किसी ठगी संदेश में नहीं</string>
     <string name="payee_checks">पाने वाले की जाँच</string>
-    <string name="bank_name_warning">UPI ऐप खुलने पर वह इस खाते का बैंक में दर्ज नाम दिखाता है। अगर वह %1$s नहीं है, तो रुकें: QR में कोई भी नाम लिखा जा सकता है।</string>
+    <string name="bank_name_warning">UPI ऐप खुलने पर वह इस खाते का बैंक में दर्ज नाम दिखाता है। अगर वह %1$s नहीं है, तो रुकें: QR कोड या संदेश में कोई भी नाम लिखा जा सकता है।</string>
     <string name="who_you_expect">वही जिसकी आप उम्मीद कर रहे हैं</string>
     <string name="verdict_label">THEHRO का फ़ैसला</string>
     <string name="v_add_amount">भुगतान राशि डालें</string>

@@ -197,7 +197,7 @@
     <string name="qr_note">QR பணக் குறிப்பு: %1$s</string>
     <string name="amount_rupees">தொகை (ரூபாயில்)</string>
     <string name="qr_no_amount">QR-இல் தொகை இல்லை</string>
-    <string name="enter_amount_hint">தொகையை உள்ளிடுங்கள். இந்த QR-இல் பெறுநர் விவரம் மட்டுமே இருந்தது.</string>
+    <string name="enter_amount_hint">தொகையை உள்ளிடுங்கள்.</string>
     <string name="scan_different">வேறு QR ஸ்கேன் செய்</string>
     <string name="chk_first_time">இந்த UPI ID-க்கு முதல் முறையாகச் செலுத்துகிறீர்கள்</string>
     <string name="chk_paid_before">இந்த UPI ID-க்கு முன்பே செலுத்தியுள்ளீர்கள்</string>
@@ -208,7 +208,7 @@
     <string name="chk_vpa_in_msg">இந்த UPI ID உங்களுக்கு வந்த மோசடி போன்ற செய்தியில் இருந்தது</string>
     <string name="chk_not_in_msg">Thehro பார்த்த எந்த மோசடிச் செய்தியிலும் இல்லை</string>
     <string name="payee_checks">பெறுநர் சரிபார்ப்புகள்</string>
-    <string name="bank_name_warning">UPI செயலி திறக்கும்போது, இந்தக் கணக்குக்கு வங்கியில் உள்ள பெயரைக் காட்டும். அது %1$s இல்லையென்றால் நிறுத்துங்கள்: QR எந்தப் பெயரையும் சொல்லலாம்.</string>
+    <string name="bank_name_warning">UPI செயலி திறக்கும்போது, இந்தக் கணக்குக்கு வங்கியில் உள்ள பெயரைக் காட்டும். அது %1$s இல்லையென்றால் நிறுத்துங்கள்: QR குறியீடோ செய்தியோ எந்தப் பெயரையும் சொல்லலாம்.</string>
     <string name="who_you_expect">நீங்கள் எதிர்பார்ப்பவர்</string>
     <string name="verdict_label">THEHRO-வின் முடிவு</string>
     <string name="v_add_amount">தொகையைச் சேர்க்கவும்</string>

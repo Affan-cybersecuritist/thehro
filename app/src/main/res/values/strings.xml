@@ -198,7 +198,7 @@
     <string name="qr_note">QR payment note: %1$s</string>
     <string name="amount_rupees">Amount in rupees</string>
     <string name="qr_no_amount">QR did not include an amount</string>
-    <string name="enter_amount_hint">Enter the amount. This QR only had the payee\'s details.</string>
+    <string name="enter_amount_hint">Enter the amount.</string>
     <string name="scan_different">Scan a different QR</string>
     <string name="chk_first_time">First time you pay this UPI ID</string>
     <string name="chk_paid_before">You have paid this UPI ID before</string>
@@ -209,7 +209,7 @@
     <string name="chk_vpa_in_msg">This UPI ID was in a scam-style message you got</string>
     <string name="chk_not_in_msg">Not in any scam message Thehro saw</string>
     <string name="payee_checks">Payee checks</string>
-    <string name="bank_name_warning">When your UPI app opens, it shows the name the bank has for this account. If it isn\'t %1$s, stop: a QR can say any name.</string>
+    <string name="bank_name_warning">When your UPI app opens, it shows the name the bank has for this account. If it isn\'t %1$s, stop: a QR code or a message can say any name.</string>
     <string name="who_you_expect">who you expect</string>
     <string name="verdict_label">THEHRO\'S VERDICT</string>
     <string name="v_add_amount">ADD PAYMENT AMOUNT</string>
