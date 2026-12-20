@@ -1,6 +1,6 @@
 // Thehro's AI second opinion. Evidence only: Thehro's deterministic rules on the phone decide every payment,
 // and the app lets AI add a warning, never remove one.
-// Keys live only in Supabase secrets (GEMINI_API_KEY, GROQ_API_KEY). Only signed-in Thehro installs can call this.
+// Keys live only in Supabase secrets (OPENROUTER_API_KEY, GEMINI_API_KEY, GROQ_API_KEY). Only signed-in Thehro installs can call this.
 //
 // Request:  { text, mode?: "message" | "call" | "hold", facts?: { ...what the phone already checked }, lang?: "en" | "hi" | "ta" }
 // Response: { verdict: "scam" | "suspicious" | "safe", reason, tip, script, confidence, by }
@@ -76,6 +76,21 @@ export function buildPrompt(mode: string, text: string, facts: Record<string, un
   ].join("\n\n");
 }
 
+async function openrouter(prompt: string) {
+  const key = Deno.env.get("OPENROUTER_API_KEY");
+  if (!key) throw new Error("openrouter: no key");
+  // Cheapest models that returned correct JSON in Tamil when tested (mistral-nemo, gemma-3-4b did not); OpenRouter tries them in order and picks the cheapest host.
+  const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key, "X-Title": "Thehro" },
+    body: JSON.stringify({ models: ["openai/gpt-oss-20b", "openai/gpt-oss-120b"], provider: { sort: "price" }, temperature: 0,
+      max_tokens: 800, reasoning: { effort: "low" }, // capped so a small credit balance still covers each call
+      response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }),
+  });
+  if (!r.ok) throw new Error("openrouter " + r.status);
+  return (await r.json()).choices[0].message.content as string;
+}
+
 async function gemini(prompt: string) {
   const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent", {
     method: "POST",
@@ -112,8 +127,8 @@ Deno.serve(async (req) => {
   const mode = typeof body.mode === "string" && body.mode in MODES ? body.mode : "message";
   const lang = typeof body.lang === "string" && body.lang in LANGS ? body.lang : "en";
   const prompt = buildPrompt(mode, text, cleanFacts(body.facts), lang);
-  // Gemini first; Groq when Gemini is out of quota or down.
-  for (const [name, ask] of [["gemini", gemini], ["groq", groq]] as const) {
+  // OpenRouter (paid, cheapest) first; then Gemini, then Groq, when the one before is out of credit or down.
+  for (const [name, ask] of [["openrouter", openrouter], ["gemini", gemini], ["groq", groq]] as const) {
     try {
       const out = JSON.parse(await ask(prompt));
       const verdict = ["scam", "suspicious", "safe"].includes(out.verdict) ? out.verdict : "suspicious";

@@ -133,7 +133,7 @@
     <string name="section_ai">AI check</string>
     <string name="ai_row">AI checks messages that need it</string>
     <string name="ai_status">Status: %1$s</string>
-    <string name="ai_explain">Thehro\'s own checks run on every message. Gemini (Groq as backup) is asked only about messages the checks aren\'t sure of: money, links, payment or OTP talk that isn\'t already flagged. Bank and operator texts from registered senders, ordinary chats and clear scams skip it. Numbers like OTPs and account numbers are masked first. It can only add a warning, never remove one. Each phone gets up to 100 AI checks a day.</string>
+    <string name="ai_explain">Thehro\'s own checks run on every message. An AI model (through OpenRouter, with Gemini and Groq as backup) is asked only about messages the checks aren\'t sure of: money, links, payment or OTP talk that isn\'t already flagged. Bank and operator texts from registered senders, ordinary chats and clear scams skip it. Numbers like OTPs and account numbers are masked first. It can only add a warning, never remove one. Each phone gets up to 100 AI checks a day.</string>
     <string name="trusted_senders">Senders you trust</string>
     <string name="section_learn">Learn</string>
     <string name="see_demo">See the demo · 1 minute, no real money</string>
@@ -141,7 +141,7 @@
     <string name="how_works">How Thehro works</string>
     <string name="section_privacy">Privacy &amp; security</string>
     <string name="priv_1">Messages and calls are checked on this phone first. Ordinary messages never leave it.</string>
-    <string name="priv_2">Messages stay on this phone for 7 days. If AI check is on, new message text (numbers masked) is sent to Gemini or Groq to judge.</string>
+    <string name="priv_2">Messages stay on this phone for 7 days. If AI check is on, new message text (numbers masked) is sent to an AI model (through OpenRouter, Gemini or Groq) to judge.</string>
     <string name="priv_3">Payment screens are hidden from screenshots and screen-sharing apps like AnyDesk.</string>
     <string name="priv_4">The trusted-person secret is encrypted with Android\'s hardware keystore.</string>
     <string name="priv_5">Scam alerts and held payments go to your trusted person locked, so only their paired phone can read them.</string>
@@ -292,7 +292,7 @@
     <string name="ai_scam">looks like a scam</string>
     <string name="ai_suspicious">be careful</string>
     <string name="ai_safe">looks safe</string>
-    <string name="asking_gemini">Asking Gemini…</string>
+    <string name="asking_gemini">Asking AI…</string>
     <string name="ai_no_answer">AI couldn\'t answer right now (offline or busy). Thehro\'s own check above still stands.</string>
     <string name="ai_says">AI says %1$s: %2$s\nTip: %3$s</string>
     <string name="ask_ai_explain">Ask AI to explain this message</string>

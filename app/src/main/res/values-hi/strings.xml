@@ -132,7 +132,7 @@
     <string name="section_ai">AI जाँच</string>
     <string name="ai_row">ज़रूरत वाले संदेश AI जाँचे</string>
     <string name="ai_status">स्थिति: %1$s</string>
-    <string name="ai_explain">Thehro की अपनी जाँच हर संदेश पर चलती है। Gemini (बैकअप में Groq) से सिर्फ़ उन संदेशों के बारे में पूछा जाता है जिन पर जाँच पक्की नहीं: पैसे, लिंक, भुगतान या OTP की बात जो पहले से चिह्नित नहीं। रजिस्टर्ड बैंक और ऑपरेटर के संदेश, आम बातचीत और साफ़ ठगी इसे छोड़ देते हैं। OTP और खाता नंबर जैसे अंक पहले छिपाए जाते हैं। यह सिर्फ़ चेतावनी जोड़ सकता है, कभी हटा नहीं सकता। हर फ़ोन को दिन में 100 तक AI जाँच मिलती हैं।</string>
+    <string name="ai_explain">Thehro की अपनी जाँच हर संदेश पर चलती है। AI मॉडल (OpenRouter के ज़रिए, बैकअप में Gemini और Groq) से सिर्फ़ उन संदेशों के बारे में पूछा जाता है जिन पर जाँच पक्की नहीं: पैसे, लिंक, भुगतान या OTP की बात जो पहले से चिह्नित नहीं। रजिस्टर्ड बैंक और ऑपरेटर के संदेश, आम बातचीत और साफ़ ठगी इसे छोड़ देते हैं। OTP और खाता नंबर जैसे अंक पहले छिपाए जाते हैं। यह सिर्फ़ चेतावनी जोड़ सकता है, कभी हटा नहीं सकता। हर फ़ोन को दिन में 100 तक AI जाँच मिलती हैं।</string>
     <string name="trusted_senders">भरोसे के भेजने वाले</string>
     <string name="section_learn">सीखें</string>
     <string name="see_demo">डेमो देखें · 1 मिनट, कोई असली पैसा नहीं</string>
@@ -140,7 +140,7 @@
     <string name="how_works">Thehro कैसे काम करता है</string>
     <string name="section_privacy">निजता और सुरक्षा</string>
     <string name="priv_1">संदेश और कॉल पहले इसी फ़ोन पर जाँचे जाते हैं। आम संदेश कभी फ़ोन से बाहर नहीं जाते।</string>
-    <string name="priv_2">संदेश इस फ़ोन पर 7 दिन रहते हैं। AI जाँच चालू हो तो नए संदेश का टेक्स्ट (अंक छिपाकर) जाँच के लिए Gemini या Groq को भेजा जाता है।</string>
+    <string name="priv_2">संदेश इस फ़ोन पर 7 दिन रहते हैं। AI जाँच चालू हो तो नए संदेश का टेक्स्ट (अंक छिपाकर) जाँच के लिए AI मॉडल (OpenRouter, Gemini या Groq) को भेजा जाता है।</string>
     <string name="priv_3">भुगतान स्क्रीन स्क्रीनशॉट और AnyDesk जैसे स्क्रीन-शेयरिंग ऐप से छिपी रहती हैं।</string>
     <string name="priv_4">भरोसेमंद व्यक्ति वाली गुप्त कुंजी Android के हार्डवेयर कीस्टोर से एन्क्रिप्ट रहती है।</string>
     <string name="priv_5">ठगी की चेतावनियाँ और रोके गए भुगतान आपके भरोसेमंद व्यक्ति को लॉक होकर जाते हैं, सिर्फ़ उनका जुड़ा फ़ोन उन्हें पढ़ सकता है।</string>
@@ -291,7 +291,7 @@
     <string name="ai_scam">ठगी जैसा लगता है</string>
     <string name="ai_suspicious">सावधान रहें</string>
     <string name="ai_safe">सुरक्षित लगता है</string>
-    <string name="asking_gemini">Gemini से पूछ रहे हैं…</string>
+    <string name="asking_gemini">AI से पूछ रहे हैं…</string>
     <string name="ai_no_answer">AI अभी जवाब नहीं दे सका (ऑफ़लाइन या व्यस्त)। ऊपर Thehro की अपनी जाँच अब भी लागू है।</string>
     <string name="ai_says">AI कहता है %1$s: %2$s\nसुझाव: %3$s</string>
     <string name="ask_ai_explain">AI से यह संदेश समझाने को कहें</string>
