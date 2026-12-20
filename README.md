@@ -4,7 +4,7 @@
 
 Scammers don't hack your phone. They keep you on a call ("CBI", "your bank", "customs") until you pay. Thehro sees the call, the scary message and the QR together, and holds the payment while the call is still on. The wait starts only after you hang up, restarts if they call back, and a trusted person can release it early with a one-time code.
 
-- **Android app (APK):** [download the latest build](https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk) (Android 10+, ARM64, beta)
+- **Android app (APK):** [download the latest build](https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk) (Android 10+, 64-bit phones, beta). Open the link in Chrome on the phone itself and tap the file to install; a copy forwarded over WhatsApp or Bluetooth can arrive cut short and Android then only says "App not installed".
 - **Web app:** https://affan-cybersecuritist.github.io/thehro/ (one-minute guided demo, or sign in with your phone like WhatsApp Web)
 
 iQOO Builders Cup, India Edition 2026 · FinTech and Commerce · Mohamed Affan H, Chennai Institute of Technology
