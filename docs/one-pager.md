@@ -32,7 +32,7 @@ Warnings alone are weak under pressure. The UK payments regulator's 2025 review 
 2. **It holds the instruction, not the money.** At high risk, Thehro keeps the payment request on the phone and does not open your UPI app. No bank partner is needed and nothing is debited. When the hold clears, Thehro opens your UPI app with the payee and amount filled in.
 3. **Three ways out, all in your hands.** Cancel with one tap. Hang up and wait 30 minutes (60 for large amounts). Or ask your one trusted person: they get a plain summary such as "Rs 48,000 to a new UPI ID during a 52-minute call from an unknown number" and can release it with a 6-digit code. The code is computed from a secret both phones shared when you paired them, so a scammer cannot invent it, and in practice your son or daughter calls you before reading it out. That call is the point.
 4. **It speaks your language.** The reason for the hold is read aloud in Hindi, Tamil or English with the phone's own voice engine.
-5. **It leaves normal life alone.** Payments to people and shops you have paid before go straight through. Nothing leaves the phone; there is no Thehro server.
+5. **It leaves normal life alone.** Payments to people and shops you have paid before go straight through. The risk decision is made on the phone by fixed rules; the only things sent out are a one-way hash of a reported number or UPI ID (so other users can be warned) and the trusted-person alert, encrypted on the phone with the pair's secret.
 
 ## What the phone does
 
@@ -53,8 +53,8 @@ Parents and grandparents who pay by UPI, and the children who worry about them. 
 
 ## Feasibility and the prototype round (Dec 16 to 20)
 
-- **Already built:** a working mobile web prototype of the full flow: QR scan with the camera, risk scoring with visible reasons, the call-aware hold and countdown, the pairing and 6-digit release code, voice explanation, and hand-off to the user's UPI app through a `upi://pay` link. In the web build, the call and screen signals come from a labelled scenario panel, because a browser cannot read call state. Nine automated tests of the risk rules, hold clock, release code and text model pass, and a scripted click-through of the four demo stories passes end to end.
-- **Prototype round:** a native Android build wiring the real signals listed above into the same flow.
+- **Built in the prototype round:** a native Android app (Kotlin) on real signals, tested live on two phones (Honor, Android 13; Motorola, Android 15) and in an automated emulator run of a full scam call, SMS and payment. It reads call state through the call-screening role, SMS and WhatsApp through the notification listener, and scans QR codes with the camera or from the gallery. It holds the payment while the call is on, starts the 30-minute wait at hang-up and restarts it on a call-back. The paired trusted person sees the request on a web page, with no app needed, and gives a 6-digit release code. A stop screen appears over Google Pay, PhonePe or Paytm if they are opened during or just after an unknown call. Other users' scam reports, kept only as hashes, warn about a reported number or UPI ID.
+- **Still a web prototype too:** the original browser version of the flow, kept for laptops, where the call signal comes from a labelled scenario panel.
 - **Later:** the same rule offered to UPI apps and banks as a small SDK. Banks must offer a trusted person for bank transfers from 1 July 2027 under the RBI draft; Thehro brings the same idea to UPI and triggers it on the call, not only the amount.
 
 ## What is not proven yet
