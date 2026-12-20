@@ -1320,7 +1320,7 @@ private fun FinalistHomeScreen(
                 val pctx = LocalContext.current
                 Text(s(R.string.section_privacy), style = MaterialTheme.typography.headlineSmall, color = ink, fontWeight = FontWeight.SemiBold)
                 SettingsSection(s(R.string.privacy_how)) {
-                    listOf(R.string.priv_1, R.string.priv_2, R.string.priv_7, R.string.priv_3, R.string.priv_4, R.string.priv_5, R.string.priv_6)
+                    listOf(R.string.priv_1, R.string.priv_2, R.string.priv_7, R.string.priv_8, R.string.priv_3, R.string.priv_4, R.string.priv_5, R.string.priv_6)
                         .forEach { Text("✓  ${s(it)}", style = MaterialTheme.typography.bodyMedium, color = ink) }
                 }
                 // Deleting is a second, deliberate step: a pop-up asks first, so a stray tap can't wipe history.

@@ -493,6 +493,7 @@
     <string name="privacy_how">What Thehro does with your data</string>
     <string name="your_data">Your data</string>
     <string name="priv_7">To check an unknown number against scam reports, only a scrambled code (hash) of it is sent. Your contacts never leave this phone.</string>
+    <string name="priv_8">AI is for strangers only: messages from your saved contacts and from registered company senders (like AX-HDFCBK) are never sent to AI. Turn "AI checks" off in Settings and no message text leaves this phone at all.</string>
     <string name="forget_title">Forget every payee?</string>
     <string name="forget_body">Thehro will treat everyone you have paid as new again, so your next payments to them get extra checks. This cannot be undone.</string>
     <string name="clear_title">Delete all activity?</string>

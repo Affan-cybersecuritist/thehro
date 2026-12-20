@@ -46,6 +46,8 @@ object CommunityReports {
      *  facts: what the phone already checked (sender saved or not, called just now, reports, rule findings), so the AI judges
      *  the situation and not the words alone. The answer comes in the app's language and names the scam script it saw. */
     suspend fun explain(context: Context, text: String, mode: String = "message", facts: JSONObject? = null): JSONObject? = withContext(Dispatchers.IO) {
+        // One gate for every AI use (messages, calls, hold screen): with "AI checks" off, no text leaves the phone.
+        if (!MessageInbox.aiEnabled(context)) return@withContext null
         val result = runCatching {
             val token = token(context) ?: return@runCatching "offline" to null
             val lang = context.resources.configuration.locales[0].language.takeIf { it in setOf("en", "hi", "ta") } ?: "en"
