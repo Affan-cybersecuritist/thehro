@@ -16,6 +16,8 @@ class MessageHeuristicsTest {
         val result = MessageHeuristics.analyze("Never share your OTP with anyone. Your bank will not ask for your PIN.")
         assertTrue(result.findings.isEmpty())
         assertEquals(0.0, result.score, 0.0)
+        // The usual bank OTP SMS wording was read as a request for the OTP.
+        assertTrue(MessageHeuristics.analyze("482913 is your OTP for login. Do not share this OTP with anyone.").findings.isEmpty())
     }
 
     @Test fun flagsMoneyRedirectionAsPotentialSignal() {

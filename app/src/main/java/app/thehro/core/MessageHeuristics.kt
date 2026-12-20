@@ -9,7 +9,7 @@ object MessageHeuristics {
         RegexOption.IGNORE_CASE
     )
     private val protectiveAdvice = Regex(
-        "\\b(?:never|do\\s+not|don't|shouldn't|must\\s+not|avoid)\\s+(?:share|send|tell|provide|enter|read(?:\\s+out)?|give)\\s+(?:any\\s+|your\\s+)?(?:otp|one[- ]time\\s+password|upi\\s+pin|pin|password|cvv|card\\s+details)\\b",
+        "\\b(?:never|do\\s+not|don't|shouldn't|must\\s+not|avoid)\\s+(?:share|send|tell|provide|enter|read(?:\\s+out)?|give)\\s+(?:any\\s+|your\\s+|this\\s+|the\\s+|that\\s+)?(?:otp|one[- ]time\\s+password|upi\\s+pin|pin|password|cvv|card\\s+details)\\b",
         RegexOption.IGNORE_CASE
     )
     private val urgency = Regex(
