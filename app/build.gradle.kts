@@ -38,11 +38,20 @@ android {
 
     buildFeatures { compose = true; buildConfig = true }
 
+    // One permanent key (GitHub secret, decoded by CI) so a new release installs over the old one and keeps the user's data.
+    val keystore = System.getenv("THEHRO_KEYSTORE")?.takeIf { it.isNotBlank() && file(it).exists() }
+    signingConfigs {
+        if (keystore != null) create("thehro") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("THEHRO_KEYSTORE_PASSWORD")
+            keyAlias = "thehro"
+            keyPassword = System.getenv("THEHRO_KEYSTORE_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
-            // Produces an optimized, installable competition APK now. Replace
-            // this with a private upload key before public production release.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (keystore != null) "thehro" else "debug")
             isMinifyEnabled = false
         }
     }

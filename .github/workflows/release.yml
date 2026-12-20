@@ -50,7 +50,17 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Decode the permanent signing key
+        env:
+          KEY_B64: ${{ secrets.THEHRO_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEY_B64" ]; then echo "::error::THEHRO_KEYSTORE_B64 secret is missing: a release signed with a throwaway key would wipe every user's data on update"; exit 1; fi
+          echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/thehro-release.p12"
+          echo "THEHRO_KEYSTORE=$RUNNER_TEMP/thehro-release.p12" >> "$GITHUB_ENV"
+
       - name: Build and test the Kotlin Android app
+        env:
+          THEHRO_KEYSTORE_PASSWORD: ${{ secrets.THEHRO_KEYSTORE_PASSWORD }}
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleRelease
@@ -66,4 +76,4 @@ jobs:
             --target "${{ github.sha }}" \
             --title "Thehro beta $TAG" \
             --latest \
-            --notes "Built automatically from commit ${{ github.sha }}. Kotlin Android round-two prototype. Sideloadable ARM64 APK. Replace the debug signing key with the private competition key before production distribution. Gemma model is installed separately on the device and is not bundled in this APK."
+            --notes "Built automatically from commit ${{ github.sha }}. Kotlin Android round-two prototype. Sideloadable ARM64 APK. Signed with the permanent Thehro key: installs over earlier releases from v0.2.72 on and keeps your data. Gemma model is installed separately on the device and is not bundled in this APK."

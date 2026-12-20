@@ -57,7 +57,17 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Decode the permanent signing key
+        env:
+          KEY_B64: ${{ secrets.THEHRO_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEY_B64" ]; then echo "No signing secret: this test APK uses the debug key"; exit 0; fi
+          echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/thehro-release.p12"
+          echo "THEHRO_KEYSTORE=$RUNNER_TEMP/thehro-release.p12" >> "$GITHUB_ENV"
+
       - name: Build and test the Kotlin Android app
+        env:
+          THEHRO_KEYSTORE_PASSWORD: ${{ secrets.THEHRO_KEYSTORE_PASSWORD }}
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleRelease
