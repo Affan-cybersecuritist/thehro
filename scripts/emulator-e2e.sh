@@ -11,11 +11,13 @@ fail=0
 log() { printf '%s\n' "$*"; }
 check() { if grep -q "$2" "$OUT/ui.txt"; then log "PASS: $1"; else log "FAIL: $1 (looked for: $2)"; fail=1; fi; }
 # Taps the first on-screen element whose text is exactly $1.
+# With a second argument N it taps the Nth match instead (the bottom bar's label comes after the page's).
 tap_text() {
+  label="$1"; nth="${2:-1}"
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  B=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep "text=\"$1\"" | head -1 | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | grep -o '[0-9]*' | tr '\n' ' ')
+  B=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep "text=\"$label\"" | sed -n "${nth}p" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | grep -o '[0-9]*' | tr '\n' ' ')
   set -- $B
-  if [ $# -lt 4 ]; then log "could not find on screen: $1"; return 1; fi
+  if [ $# -lt 4 ]; then log "could not find on screen: $label"; return 1; fi
   adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); sleep 3
 }
 dump_text() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -o 'text="[^"]*"' >> "$OUT/ui.txt"; }

@@ -1215,11 +1215,14 @@ private fun FinalistHomeScreen(
     }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); liveActivity = app.thehro.data.ActivityLog.load(activityContext) } }
     val activity = if (demoMode) emptyList() else liveActivity
+    // One scroll position per screen change: a new tab or screen opens at its top, not where the last one was left.
+    val pageScroll = rememberScrollState()
+    LaunchedEffect(screen) { pageScroll.scrollTo(0) }
     Surface(color = Color(0xFFF4F6FA), modifier = Modifier.fillMaxSize().imePadding()) {
       Column(Modifier.fillMaxSize()) {
        Column(
         Modifier.weight(1f).fillMaxWidth().widthIn(max = 640.dp).align(Alignment.CenterHorizontally)
-            .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            .verticalScroll(pageScroll).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
        ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
