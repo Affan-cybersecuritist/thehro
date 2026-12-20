@@ -21,6 +21,8 @@ class ThehroCallScreeningService : CallScreeningService() {
         try {
             val number = callDetails.handle?.takeIf { it.scheme == "tel" }?.schemeSpecificPart
             val prefs = getSharedPreferences("call_context", MODE_PRIVATE).edit().putLong("observed_at", System.currentTimeMillis()).remove("contact_name")
+                // Android 10+ screens the user's own outgoing calls too; CallGuard must not take those as incoming.
+                .putBoolean("observed_outgoing", callDetails.callDirection == Call.Details.DIRECTION_OUTGOING)
                 .putBoolean("international", number != null && (number.startsWith("00") || (number.startsWith("+") && !number.startsWith("+91"))))
             // Saved-or-not, plus the caller's last 10 digits so a message or UPI ID from this same number can be linked. Stays on the phone.
             val name = number?.let(::contactName)

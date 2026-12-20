@@ -138,7 +138,8 @@ object CallGuard {
                 // Honor and other OEMs freeze Thehro as the call screen opens, so RINGING can be lost; the screening service
                 // still saw the call. Without this the call counted as outgoing and the after-call payment check never applied.
                 val cc = context.getSharedPreferences("call_context", Context.MODE_PRIVATE)
-                val screened = !heardRing && screenedIncoming(cc.getLong("observed_at", 0), maxOf(cc.getLong("last_ended_at", 0), cc.getLong("screen_used_at", 0)), cc.contains("wa_last"), now)
+                val screened = !heardRing && screenedIncoming(cc.getLong("observed_at", 0), maxOf(cc.getLong("last_ended_at", 0), cc.getLong("screen_used_at", 0)),
+                    cc.contains("wa_last") || cc.getBoolean("observed_outgoing", false), now)
                 val rang = heardRing || screened
                 prefs.edit().putString("kind", "phone").putBoolean("answered", true).putBoolean("rang", rang)
                     .putLong("started_at", when { heardRing -> prefs.getLong("started_at", now); screened -> cc.getLong("observed_at", now); else -> now }).apply()
@@ -154,9 +155,10 @@ object CallGuard {
         UpiAppWatch.start(context)
     }
 
-    /** The screening service, which runs only for incoming phone calls, saw one in the last 2 minutes that is newer than the last call that ended. */
-    internal fun screenedIncoming(observedAt: Long, lastEndedAt: Long, whatsApp: Boolean, now: Long) =
-        !whatsApp && observedAt > lastEndedAt && now - observedAt in 0..2 * 60_000L
+    /** The screening service saw an incoming phone call in the last 2 minutes, newer than the last call that ended or was used up.
+     *  [notIncoming]: the screened call was outgoing, or the caller came from WhatsApp. */
+    internal fun screenedIncoming(observedAt: Long, lastEndedAt: Long, notIncoming: Boolean, now: Long) =
+        !notIncoming && observedAt > lastEndedAt && now - observedAt in 0..2 * 60_000L
 
     fun onInternetCall(context: Context, active: Boolean, now: Long = System.currentTimeMillis()) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
