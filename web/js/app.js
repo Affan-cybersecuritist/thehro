@@ -1,4 +1,4 @@
-import { assess, tickHold, holdStatus, callMinutes, suspiciousCallLive, isKnownPayee, RECENT_CALL_MINUTES, REPORTS_CONFIRMED } from './risk.js';
+import { assess, tickHold, holdStatus, callMinutes, suspiciousCallLive, isKnownPayee, RECENT_CALL_MINUTES, REPORTS_CONFIRMED, storyActive, storyRisk, storyLevel } from './risk.js';
 import { parseUpi, buildUpiLink, isVpa, showINR, formatINR } from './upi.js';
 import { newSecret, newRequestId, releaseCode, checkCode, encodePayload, decodePayload, fromB64url, toB64url } from './release.js';
 import { model, predict } from './classifier.js';
@@ -357,6 +357,7 @@ const screens = {
           : row(t(l, 'rowMessages'), simMsg ? t(l, 'rowSimulated') : t(l, 'rowAndroidOnly'), simMsg, simMsg ? 'open-panel' : 'sign-in-phone')}
         ${link ? row(t(l, 'rowTrusted'), link.trusted || t(l, 'rowNotChosen'), !!link.trusted, 'settings') : row(t(l, 'rowTrusted'), h.name, true, 'pair')}
       </div>
+      ${storyCard()}
       ${nativeSetup()}
       <div class="quick">
         <button class="qa" data-action="scan"><span class="qa-icon">${icons.scan}</span><span><b>${esc(t(l, 'qaScan'))}</b><small>${esc(t(l, 'qaScanSub'))}</small></span></button>
@@ -967,6 +968,7 @@ function go(screen) { activeHelper = null; state.screen = screen; render(); wind
 // because "scan this to receive money" is the trap.
 function startPayment(payee, fromQr = false) {
   state.draft = { vpa: payee.vpa, name: payee.name || payee.vpa, amount: payee.amount || null, intent: null };
+  storyAdd(fromQr ? 'qr' : 'link', [payee.name, payee.vpa].filter(Boolean).join(' · '));
   if (!fromQr || isKnownPayee(payee.vpa, state.history)) state.draft.intent = 'pay';
   go(state.draft.intent ? 'amount' : 'intent');
 }
@@ -985,6 +987,7 @@ function runCheck() {
     newPayee: !isKnownPayee(d.vpa, state.history), createdAt: Date.now(),
   }, state.phone, Date.now());
   state.codeTries = 0;
+  storyAdd('held', `${showINR(d.amount)} · ${d.vpa}`);
   logEvent('held', d, `risk ${r.score}/100`);
   go('hold');
   sayHold(false);
@@ -1078,7 +1081,7 @@ document.addEventListener('click', (e) => {
     case 'scan': return go('scan');
     case 'upi-open': {
       // On a phone-sized screen the panel covers the phone: close it so the stop screen is seen.
-      if (upiAppRisky(state.phone, Date.now())) { if (window.innerWidth < 900) setPanel(false); return go('upipause'); }
+      if (upiAppRisky(state.phone, Date.now())) { storyAdd('upi', 'PhonePe'); if (window.innerWidth < 900) setPanel(false); return go('upipause'); }
       const cap = $('#caption'); if (cap) cap.textContent = t(lang(), 'upiFine');
       return;
     }
@@ -1112,7 +1115,7 @@ document.addEventListener('click', (e) => {
       state.draft.intent = el.dataset.intent;
       if (el.dataset.intent === 'receive') return runCheck();
       return go('amount');
-    case 'cancel': logEvent('cancelled', state.hold || state.draft, ''); state.hold = null; state.draft = null; globalThis.speechSynthesis?.cancel(); NATIVE?.stopSpeaking(); return go('cancelled');
+    case 'cancel': storyAdd('stopped', (state.hold || state.draft)?.vpa || ''); logEvent('cancelled', state.hold || state.draft, ''); state.hold = null; state.draft = null; globalThis.speechSynthesis?.cancel(); NATIVE?.stopSpeaking(); return go('cancelled');
     case 'pay-anyway': return release('check');
     case 'release-timer': return release('timer');
     case 'ask-helper': return askHelper();
@@ -1229,6 +1232,36 @@ function qrProblem(raw = '') {
   return 'notUpiQr';
 }
 
+/* ---------- The call story: one call and everything that followed it ---------- */
+
+function storyAdd(kind, detail = '') {
+  const st = state.phone.story;
+  if (!storyActive(st, Date.now())) return;
+  st.events.push({ at: Date.now(), kind, detail: String(detail).slice(0, 80) });
+}
+
+function storyCard() {
+  const st = state.phone.story;
+  if (!storyActive(st, Date.now()) || (st.trust !== 'unknown' && st.events.length === 0)) return '';
+  const l = lang();
+  const now = Date.now();
+  const score = storyRisk(st);
+  const level = storyLevel(score);
+  const who = t(l, 'demoCall')[st.kind] || t(l, 'demoCall').unknown;
+  const mins = Math.max(0, Math.floor((now - (st.endedAt ?? st.startedAt)) / MIN));
+  const seen = new Set();
+  const steps = st.events.filter((e) => { const k = e.kind + '|' + e.detail; if (seen.has(k)) return false; seen.add(k); return true; });
+  const ev = t(l, 'storyEv');
+  return `<section class="panel story story-${level}">
+    <div class="panel-title"><h2>${esc(t(l, 'storyTitle'))}</h2><span>${esc(st.endedAt == null ? t(l, 'storyLive', who, mins) : t(l, 'storyEnded', who, mins))}</span></div>
+    <p class="story-level"><b>${esc(t(l, level === 'danger' ? 'storyDanger' : level === 'careful' ? 'storyCareful' : 'storyCalm'))}</b></p>
+    <div class="story-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${score}" aria-label="${esc(t(l, 'storyRisk', score))}"><i style="width:${score}%"></i></div>
+    <small>${esc(t(l, 'storyRisk', score))}</small>
+    <ul class="story-steps">${steps.map((e) => `<li>⚠ ${esc(ev[e.kind] ? ev[e.kind](e.detail) : e.kind)}</li>`).join('')}</ul>
+    <small>${esc(t(l, 'storyNote'))}</small>
+  </section>`;
+}
+
 /* ---------- The phone situation panel (simulated signals) ---------- */
 
 // Same rule as Android's UpiAppGuard: a UPI app opened during an unknown or WhatsApp call, or within half an hour of an unknown one.
@@ -1247,11 +1280,18 @@ function setCall(kind, minsAgo = 0) {
     state.phone.recentCall = { endedAt: Date.now(), minutes: Math.max(0, Math.floor((Date.now() - was.startedAt) / MIN)), savedContact: was.savedContact ?? false, trust: was.trust || 'unknown', reports: was.reports || 0 };
   } else if (kind !== 'none') state.phone.recentCall = null;
   state.phone.call = kind === 'none' ? { kind: 'none', startedAt: null } : { kind, startedAt: Date.now() - minsAgo * MIN };
+  // Each incoming call starts its story; hanging up keeps it open for the next half hour.
+  if (kind === 'none') { if (state.phone.story && state.phone.story.endedAt == null) state.phone.story.endedAt = Date.now(); }
+  else if (!was || was.kind === 'none' || !state.phone.story) {
+    state.phone.story = { startedAt: state.phone.call.startedAt, endedAt: null, kind, internet: kind === 'internet', trust: kind === 'contact' ? 'saved' : 'unknown', reports: 0, events: [] };
+  }
   syncPanel();
 }
 
 function setMessage(text) {
   if (text !== state.phone.message) state.phone.messageAt = text.trim() ? Date.now() : null;
+  // A new message while a call is in play is the caller's own message in this demo: it joins the call's story.
+  if (text.trim() && !String(state.phone.message || '').trim()) storyAdd('sms', (text.match(/[a-z0-9._-]{2,}@[a-z][a-z0-9]{1,30}/i) || [''])[0]);
   state.phone.message = text;
   if (text.trim()) {
     const p = predict(model, text);
@@ -1297,6 +1337,7 @@ function applyPreset(name) {
   state.phone.screenRecorded = p.screenRecorded;
   state.phone.remoteApp = p.remoteApp;
   state.phone.recentCall = null;
+  state.phone.story = null;
   state.phone.call = { kind: 'none', startedAt: null };
   setCall(p.call.kind, p.call.minsAgo || 0);
   setMessage(p.message);

@@ -646,3 +646,18 @@ body:has(#situation-toggle:not([hidden])) .screen { padding-bottom: 96px; }
   .hero-duo b { font-size: 14px; }
   .welcome-card { gap: 14px; }
 }
+
+/* The call story: one call and everything linked to it, with a risk meter. */
+.story { border-radius: 22px; background: var(--card); }
+.story-danger { background: #fff1ef; }
+.story-careful { background: #fff6d9; }
+.story-level { margin: 0; }
+.story-danger .story-level b { color: #b42318; }
+.story-careful .story-level b { color: #8a5a00; }
+.story-calm .story-level b { color: #1e7a4f; }
+.story-meter { height: 8px; border-radius: 99px; background: rgba(20, 33, 61, .1); overflow: hidden; }
+.story-meter i { display: block; height: 100%; background: #1e7a4f; }
+.story-careful .story-meter i { background: #c28a00; }
+.story-danger .story-meter i { background: #b42318; }
+.story-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #6b4500; }
+.story small { color: var(--ink-soft); }

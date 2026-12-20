@@ -189,3 +189,24 @@ export function holdStatus(hold, phone, now = Date.now(), speed = 1) {
   const remainingMs = Math.max(0, hold.minutes * MIN - elapsed);
   return { phase: remainingMs === 0 ? 'ready' : 'countdown', remainingMs };
 }
+
+// A call and what followed it, as one story (same points as Android's CallStory): the caller, then each distinct linked step once.
+export const STORY_POINTS = { call: 0, sms: 25, scam: 20, qr: 15, link: 15, upi: 15, answer: 15, held: 10, checked: 5, stopped: 0 };
+
+export function storyActive(story, now) {
+  return Boolean(story) && (story.endedAt == null || (now - story.endedAt >= 0 && now - story.endedAt <= RECENT_CALL_MINUTES * MIN));
+}
+
+export function storyRisk(story) {
+  if (!story) return 0;
+  const reported = (story.reports || 0) >= REPORTS_CONFIRMED;
+  const caller = reported ? 45 : story.trust === 'trusted' ? 0 : story.trust === 'saved' ? 5 : story.internet ? 25 : 20;
+  const kinds = [...new Set((story.events || []).map((e) => e.kind))];
+  const linked = kinds.reduce((sum, k) => sum + (STORY_POINTS[k] || 0), 0);
+  const cap = story.trust === 'unknown' || reported ? 100 : 40;
+  return Math.max(0, Math.min(cap, caller + linked));
+}
+
+export function storyLevel(score) {
+  return score >= 55 ? 'danger' : score >= 30 ? 'careful' : 'calm';
+}

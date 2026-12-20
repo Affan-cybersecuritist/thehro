@@ -151,3 +151,11 @@ test('only a call back restarts the wait', async () => {
   assert.equal(tickHold(cooling, { call: { kind: 'unknown', startedAt: now, outgoing: true } }, now).clockStartedAt, cooling.clockStartedAt);
   assert.equal(tickHold(cooling, { call: { kind: 'internet', startedAt: now, trust: 'trusted' } }, now).clockStartedAt, cooling.clockStartedAt);
 });
+
+test('call story: the caller\'s message and a QR make an unknown call high risk; a saved caller stays below danger', async () => {
+  const { storyRisk, storyLevel, storyActive } = await import('../web/js/risk.js');
+  assert.equal(storyLevel(storyRisk({ trust: 'unknown', events: [{ kind: 'sms' }, { kind: 'qr' }, { kind: 'qr' }] })), 'danger');
+  assert.ok(storyRisk({ trust: 'saved', events: [{ kind: 'sms' }, { kind: 'qr' }, { kind: 'upi' }, { kind: 'link' }] }) <= 40);
+  assert.equal(storyActive({ endedAt: 0 }, 31 * 60000), false);
+  assert.equal(storyActive({ endedAt: 0 }, 29 * 60000), true);
+});

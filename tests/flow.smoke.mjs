@@ -154,6 +154,8 @@ hang.checked = true; hang.dispatchEvent(new w.Event('change', { bubbles: true })
 click('[data-action="upi-open"]');
 expect(/An unknown number just called you/.test(text()), 'opening PhonePe right after the unknown call still shows the stop screen');
 click('[data-nav="home"]');
+expect(/This call so far/.test(text()) && /PhonePe opened/.test(text()) && /High risk|Be careful/.test(text()), 'Home shows the call story with the UPI app linked to it');
+click('[data-nav="home"]');
 click('[data-action="manual"]');
 $('#vpa').value = 'sbi.kyc.refund@sbirefund'; submit('#manual-form');
 $('#amt').value = '2500'; submit('#amount-form');
