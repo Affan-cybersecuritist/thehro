@@ -43,12 +43,16 @@ adb shell "run-as $PKG cat shared_prefs/thehro_message_signal.xml" | tee "$OUT/m
 log "== The user pays that UPI ID"
 adb shell am start -a android.intent.action.VIEW -d "'upi://pay?pa=sbi.verify@ybl&pn=SBI%20Verification&am=2000'" $PKG
 sleep 12
+# The amount field may open the keyboard; close it so swipes scroll the page, not the keyboard.
+if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent KEYCODE_BACK; sleep 2; fi
+SIZE=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${SIZE%x*}; H=${SIZE#*x}
+X=$((W / 2)); FROM=$((H * 70 / 100)); TO=$((H * 25 / 100))
 : > "$OUT/ui.txt"
-for i in 1 2 3 4; do
+for i in 1 2 3 4 5 6 7 8; do
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -o 'text="[^"]*"' >> "$OUT/ui.txt"
   adb exec-out screencap -p > "$OUT/screen-$i.png"
-  adb shell input swipe 540 1700 540 700 400
+  adb shell input swipe $X $FROM $X $TO 500
   sleep 2
 done
 cat "$OUT/ui.txt"
