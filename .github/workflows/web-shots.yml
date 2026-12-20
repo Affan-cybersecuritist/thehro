@@ -1,0 +1,18 @@
+# Screens branch only: screenshots of the web app for the pitch deck.
+name: Web screenshots
+on:
+  push:
+    branches: [shots-v4]
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-core
+      - run: npm install --no-save playwright@1.49.1
+      - run: (python3 -m http.server -d web 8000 &) && sleep 2 && node scripts/web-shots.mjs
