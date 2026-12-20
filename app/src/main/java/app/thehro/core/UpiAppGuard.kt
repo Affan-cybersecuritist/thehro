@@ -21,6 +21,19 @@ object UpiAppGuard {
         "com.snapwork.hdfc" to "HDFC Bank",
         "com.axis.mobile" to "Axis Mobile",
         "com.msf.kbank.mobile" to "Kotak",
+        // Net banking and other money apps: a coached victim who is stopped in one app is told to open another.
+        "com.Version1" to "PNB ONE",
+        "com.bankofbaroda.mconnect" to "bob World",
+        "com.canarabank.mobility" to "Canara ai1",
+        "com.idfcfirstbank.optimus" to "IDFC FIRST Bank",
+        "com.fss.indus" to "IndusInd Bank",
+        "com.fedmobile" to "Federal Bank",
+        "in.amazon.mShop.android.shopping" to "Amazon Pay",
+        "com.myairtelapp" to "Airtel Thanks",
+        "money.super.payments" to "super.money",
+        "money.jupiter" to "Jupiter",
+        "com.epifi.paisa" to "Fi",
+        "com.nextbillion.groww" to "Groww",
     )
 
     /** Why Thehro stepped in. LIVE: the risky call is still on. RECENT: it ended a few minutes ago. */

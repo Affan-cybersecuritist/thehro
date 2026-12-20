@@ -57,12 +57,13 @@ Parents and grandparents who pay by UPI, and the children who worry about them. 
 - **Still a web prototype too:** the original browser version of the flow, kept for laptops, where the call signal comes from a labelled scenario panel.
 - **Later:** the same rule offered to UPI apps and banks as a small SDK. Banks must offer a trusted person for bank transfers from 1 July 2027 under the RBI draft; Thehro brings the same idea to UPI and triggers it on the call, not only the amount.
 
-## What is not proven yet
+## What is not proven yet, and how Thehro limits it
 
-- Thehro only guards payments made through it. A coached victim could open another UPI app; the native build will flag that during an unknown call, and the long-term home is inside UPI apps.
-- Large digital-arrest transfers often go by NEFT or RTGS from net banking, which Thehro does not cover.
-- The on-device text model is trained on a small set of example messages written from police advisories, not on a large labelled dataset.
-- The 30-minute wait and the point weights are design choices, not yet tested with real users.
+- **Other ways to pay.** Thehro holds payments made through it. A coached victim may open another app, so during and just after an unknown call Thehro puts a stop screen over UPI, net-banking and money apps (Google Pay, PhonePe, Paytm, BHIM, CRED, Amazon Pay, YONO SBI, iMobile, HDFC, Axis, Kotak, PNB ONE, bob World, Canara ai1 and others). Net banking in a browser and NEFT/RTGS from a computer are not covered. Thehro adds friction at the moment of pressure; it is not a wall. Its long-term home is inside UPI and bank apps as an SDK.
+- **A chat already open on screen.** Thehro reads WhatsApp and RCS messages from their notifications, and Android shows none for a chat that is open. Plain SMS is read directly and is not affected.
+- **Community warnings start empty.** They grow with users. Only a one-way hash of the number or UPI ID is stored. Reports count only from installs at least a day old, one per install, and one or two reports are shown as a hint; three or more hold a payment. This stops anyone from mass-reporting an honest number.
+- **The AI never decides.** Fixed, tested rules make every decision. A small on-phone text model, trained on about 3,900 messages (a public Hinglish scam-text dataset, CC BY 4.0, plus Indian examples), adds a second opinion. Gemini, only when the person turns AI checks on, explains a message in plain words, with numbers masked. Neither can clear a warning.
+- **Not yet tested with real users.** The 30-minute wait and the risk points are design choices from police advisories and published research, not yet measured in a field trial.
 
 ## Sources
 

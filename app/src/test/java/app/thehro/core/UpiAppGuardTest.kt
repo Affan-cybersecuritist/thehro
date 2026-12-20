@@ -53,4 +53,9 @@ class UpiAppGuardTest {
         assertNull(UpiAppGuard.decide(phonePe, live(CallerTrust.UNKNOWN), null, now - 30_000, now))
         assertTrue(UpiAppGuard.decide(phonePe, live(CallerTrust.UNKNOWN), null, now - 61_000, now) != null)
     }
+
+    @Test fun netBankingAndOtherMoneyAppsAreWatchedToo() {
+        for (pkg in listOf("com.Version1", "com.canarabank.mobility", "in.amazon.mShop.android.shopping"))
+            assertEquals(pkg, UpiAppGuard.Moment.LIVE, UpiAppGuard.decide(pkg, live(CallerTrust.UNKNOWN), null, null, now)?.moment)
+    }
 }
