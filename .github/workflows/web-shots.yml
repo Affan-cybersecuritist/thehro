@@ -3,6 +3,7 @@ name: Web screenshots
 on:
   push:
     branches: [shots-v4]
+    paths: ['scripts/web-shots.mjs', '.github/workflows/web-shots.yml']
 permissions:
   contents: read
 jobs:

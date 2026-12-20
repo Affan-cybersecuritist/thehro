@@ -1,0 +1,18 @@
+# Scratch branch only: renders the pitch deck preview.
+name: Deck preview
+on:
+  push:
+    branches: [shots-v4]
+    paths: ['scripts/deck-preview/**', '.github/workflows/deck-preview.yml']
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright@1.49.1
+      - run: (python3 -m http.server -d scripts/deck-preview 8001 &) && sleep 2 && node scripts/deck-preview/shoot.mjs
