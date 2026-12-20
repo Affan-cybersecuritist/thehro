@@ -24,10 +24,11 @@ section p { margin:0; font-size:32px; line-height:1.35; }
 .after { font-size:44px; margin-top:64px; max-width:1400px; }
 /* proof */
 .cols { display:flex; gap:64px; margin-top:110px; }
-.col { flex:1; border-top:10px solid var(--gold); padding-top:48px; display:flex; flex-direction:column; gap:28px; }
+.col { flex:1 1 0; min-width:0; border-top:10px solid var(--gold); padding-top:48px; display:flex; flex-direction:column; gap:28px; }
 .col p { font-size:36px; }
 .col.alert { border-top-color:var(--red); }
-.col .big { font-family:'Oswald', 'Trebuchet MS', sans-serif; font-weight:600; font-size:120px; line-height:1; color:var(--ink); margin:0; white-space:nowrap; }
+.col .big { font-family:'Oswald', 'Trebuchet MS', sans-serif; font-weight:600; font-size:100px; line-height:1; color:var(--ink); margin:0; white-space:nowrap; }
+.col .big .unit { font-size:56px; }
 .col.alert .big { color:var(--red); }
 .col .src { font-size:26px; color:var(--body); }
 /* gap */
