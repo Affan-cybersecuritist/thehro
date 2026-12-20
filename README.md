@@ -109,7 +109,7 @@ archive/            The first Java prototype, kept for reference
 
 ## Run it yourself
 
-- **Web:** `python -m http.server -d web 8000`, then open http://localhost:8000. Choose "See the guided demo".
+- **Web:** `python -m http.server -d web 8000`, then open http://localhost:8000. Choose "Start the guided demo".
 - **Tests:** `npm test` (web unit tests) and `npm install --no-save jsdom && node tests/flow.smoke.mjs` (click-through). Android: `./gradlew :app:testDebugUnitTest` with JDK 21 and Android SDK 36.
 - **Android:** every push to `main` runs the tests, builds `thehro.apk` and publishes a [release](https://github.com/Affan-cybersecuritist/thehro/releases).
 - **Authorship:** commits use `Affan-cybersecuritist` only. Enable the hooks with `git config core.hooksPath .githooks`; GitHub Actions checks every push too.
