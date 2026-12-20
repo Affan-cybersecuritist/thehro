@@ -979,7 +979,10 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         scope.launch {
             // Paired: the details reach their Thehro page encrypted, so the SMS stays one short line. The long link is only the offline fallback.
             val sent = pairedHold && app.thehro.data.CommunityReports.alertTrusted(context, "hold", "Asks for your OK: Rs $amount to ${payment.name.ifBlank { payment.vpa }}",
-                "${payment.vpa}\nCall them first. Only give the code if they really want this.", org.json.JSONObject().put("req", holdRequest()))
+                "${payment.vpa}\n" +
+                    // The hold screen's AI explanation is cached per hold; reusing it gives the trusted person the story at no extra AI call.
+                    (context.getSharedPreferences("thehro_call_hold", Context.MODE_PRIVATE).getString("ai_$requestId", null)?.takeIf { it.isNotBlank() }?.let { "Thehro AI: $it\n" } ?: "") +
+                    "Call them first. Only give the code if they really want this.", org.json.JSONObject().put("req", holdRequest()))
             val details = when {
                 sent -> "$ask If you agree, your code is on your Thehro page: https://affan-cybersecuritist.github.io/thehro/"
                 pairedHold -> "$ask If you agree it's safe, get the code here: ${pairUrl("help", holdRequest())}"
