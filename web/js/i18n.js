@@ -150,7 +150,7 @@ const STRINGS = {
     recordCheckBtn: 'Check the record',
     recordTamperBtn: 'See what happens if someone edits it',
     recordEvents: {
-      held: 'Held during a call',
+      held: 'Payment held',
       released: 'Released',
       cancelled: 'Cancelled',
       blocked: 'Blocked receive-money QR',
@@ -661,7 +661,7 @@ const STRINGS = {
     recordCheckBtn: 'रिकॉर्ड जांचें',
     recordTamperBtn: 'देखें कि कोई रिकॉर्ड बदले तो क्या होता है',
     recordEvents: {
-      held: 'कॉल के दौरान रोका गया',
+      held: 'पेमेंट रोका गया',
       released: 'जारी किया गया',
       cancelled: 'रद्द किया गया',
       blocked: 'पैसे लेने वाला QR रोका गया',
@@ -1170,7 +1170,7 @@ const STRINGS = {
     recordCheckBtn: 'பதிவைச் சரிபார்',
     recordTamperBtn: 'யாராவது மாற்றினால் என்ன ஆகும் என்று பார்க்கவும்',
     recordEvents: {
-      held: 'அழைப்பின் போது நிறுத்தப்பட்டது',
+      held: 'பணம் நிறுத்தி வைக்கப்பட்டது',
       released: 'விடுவிக்கப்பட்டது',
       cancelled: 'ரத்து செய்யப்பட்டது',
       blocked: 'பணம் பெறும் QR தடுக்கப்பட்டது',

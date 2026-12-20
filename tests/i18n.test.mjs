@@ -61,3 +61,8 @@ test('the Android note in the demo panel matches what the app reads (WhatsApp pr
   assert.doesNotMatch(t('en', 'apkNote'), /read WhatsApp automatically|Phone testing is still required/);
   for (const language of ['hi', 'ta']) assert.ok(/WhatsApp/.test(t(language, 'apkNote')), `${language} apkNote should be translated`);
 });
+
+test('a held payment in the history does not claim a call, since browser payments can be held with no call', () => {
+  assert.equal(t('en', 'recordEvents').held, 'Payment held');
+  for (const language of ['hi', 'ta']) assert.ok(t(language, 'recordEvents').held.length > 4, `${language} held label should be translated`);
+});
