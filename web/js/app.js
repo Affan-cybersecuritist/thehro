@@ -711,7 +711,7 @@ function clockWhat(st) {
     const kind = state.phone.call.kind === 'internet' ? t(l, 'callKindInternet') : t(l, 'callKindUnknown');
     return t(l, 'clockWaiting', kind, state.hold.minutes);
   }
-  if (st.phase === 'countdown') return t(l, 'clockCountdown', state.speed > 1);
+  if (st.phase === 'countdown') return t(l, state.hold.callKind === 'none' && state.phone.call.kind === 'none' ? 'clockCountdownNoCall' : 'clockCountdown', state.speed > 1);
   return t(l, 'clockReady');
 }
 

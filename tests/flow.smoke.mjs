@@ -179,7 +179,7 @@ click('[data-action="manual"]');
 $('#vpa').value = 'rbi.refund22@okicici'; submit('#manual-form');
 $('#amt').value = '25000'; submit('#amount-form');
 await sleep(300);
-expect($('.screen.hold') && /Take a few minutes before you pay/.test(text()) && !/The call has ended/.test(text()) && !/Demo speed/.test(text()),
+expect($('.screen.hold') && /Take a few minutes before you pay/.test(text()) && !/The call has ended/.test(text()) && !/Demo speed/.test(text()) && /When the wait ends/.test(text()) && !/If they call again/.test(text()),
   'browser mode holds in real time and does not say a call ended when there was none');
 
 // 8. Home counts each payment once: a hold and its cancel are one payment

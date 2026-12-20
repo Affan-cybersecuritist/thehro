@@ -266,6 +266,7 @@ const STRINGS = {
     callKindContact: 'call with a saved contact',
     clockWaiting: (kind, mins) => `You are still on this ${kind}. The ${mins}-minute wait starts when you hang up.`,
     clockCountdown: (demo) => `If they call again, the wait starts over.${demo ? ' (Demo speed.)' : ''}`,
+    clockCountdownNoCall: (demo) => `When the wait ends, you can go on to your UPI app.${demo ? ' (Demo speed.)' : ''}`,
     clockReady: 'The wait is over.',
 
     blockTitle: 'Stop. This QR code takes money from you.',
@@ -776,6 +777,7 @@ const STRINGS = {
     callKindContact: 'सेव किए गए संपर्क की कॉल',
     clockWaiting: (kind, mins) => `आप अभी भी इस ${kind} पर हैं। फ़ोन रखने के बाद ${mins} मिनट की प्रतीक्षा शुरू होगी।`,
     clockCountdown: (demo) => `अगर वे फिर कॉल करें, तो प्रतीक्षा फिर से शुरू होगी।${demo ? ' (डेमो गति।)' : ''}`,
+    clockCountdownNoCall: (demo) => `प्रतीक्षा खत्म होने पर आप अपने UPI ऐप पर जा सकते हैं।${demo ? ' (डेमो गति।)' : ''}`,
     clockReady: 'प्रतीक्षा पूरी हो गई है।',
 
     blockTitle: 'रुकिए। यह QR कोड आपसे पैसे काटता है।',
@@ -1300,6 +1302,7 @@ const STRINGS = {
     callKindContact: 'சேமித்த தொடர்பின் அழைப்பு',
     clockWaiting: (kind, mins) => `நீங்கள் இன்னும் இந்த ${kind}-இல் இருக்கிறீர்கள். நீங்கள் அழைப்பைத் துண்டித்த பிறகு ${mins} நிமிட காத்திருப்பு தொடங்கும்.`,
     clockCountdown: (demo) => `அவர்கள் மீண்டும் அழைத்தால், காத்திருப்பு மீண்டும் தொடங்கும்.${demo ? ' (டெமோ வேகம்.)' : ''}`,
+    clockCountdownNoCall: (demo) => `காத்திருப்பு முடிந்ததும் உங்கள் UPI செயலிக்குச் செல்லலாம்.${demo ? ' (டெமோ வேகம்.)' : ''}`,
     clockReady: 'காத்திருப்பு முடிந்துவிட்டது.',
 
     blockTitle: 'நில்லுங்கள். இந்த QR குறியீடு உங்களிடமிருந்து பணத்தை எடுக்கும்.',
