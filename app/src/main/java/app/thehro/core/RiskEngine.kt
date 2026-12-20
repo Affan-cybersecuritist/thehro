@@ -77,7 +77,7 @@ object RiskEngine {
         val answers = if (callActive || recent != null) phone.callAnswers else emptySet()
         if (!known) add("new-payee", 15, "You haven't paid this UPI ID through Thehro before.")
         val handle = payment.vpa.trim().substringAfter('@').lowercase()
-        if (!known && UpiHandles.isLookAlike(handle)) add("lookalike-handle", 15, "\"@$handle\" looks made up to sound like a bank or an official service. Real UPI IDs end in plain handles like @ybl, @okaxis, @paytm or @oksbi; check the ID with the person before paying.")
+        if (!known && UpiHandles.isLookAlike(handle)) add("lookalike-handle", 15, "\"@$handle\" is not a real UPI handle: it is one letter off a real one or made up to sound like a bank or an official service. Real UPI IDs end in plain handles like @ybl, @okaxis, @paytm or @oksbi; check the ID with the person before paying.")
         val lookalike = if (known) null else history.firstOrNull { swapped(it, payment) }
         if (lookalike != null) add("qr-swap", 35, "This looks like ${lookalike.name.ifBlank { lookalike.vpa }}, who you paid before at ${lookalike.vpa}, but the money would go to ${payment.vpa}. Scammers paste their own QR sticker over a shop's real one. Ask the person to read out their UPI ID before you pay.")
         if (unusualAmount) add("big-amount", 15, "This is much more than you usually send.")
@@ -213,7 +213,22 @@ object UpiHandles {
     /** Not a real handle and dressed up to look like one: that is a warning sign. A handle Thehro simply doesn't know is not. */
     fun isLookAlike(handle: String): Boolean {
         val h = handle.trim().lowercase()
-        return !isKnown(h) && (brand.containsMatchIn(h) || official.containsMatchIn(h))
+        return !isKnown(h) && (brand.containsMatchIn(h) || official.containsMatchIn(h) || oneOffKnown(h))
+    }
+
+    // A swapped QR sticker passes a glance when its handle is one letter off a real one: @okaxls, @0ksbi, @ybi.
+    private fun oneOffKnown(h: String) = h.length >= 3 && known.any { it.length >= 3 && oneEdit(h, it) }
+
+    /** True when a and b differ by exactly one inserted, deleted or changed character. */
+    private fun oneEdit(a: String, b: String): Boolean {
+        if (a == b || kotlin.math.abs(a.length - b.length) > 1) return false
+        var i = 0; var j = 0; var edits = 0
+        while (i < a.length && j < b.length) {
+            if (a[i] == b[j]) { i++; j++; continue }
+            if (++edits > 1) return false
+            when { a.length > b.length -> i++; a.length < b.length -> j++; else -> { i++; j++ } }
+        }
+        return edits + (a.length - i) + (b.length - j) == 1
     }
 }
 

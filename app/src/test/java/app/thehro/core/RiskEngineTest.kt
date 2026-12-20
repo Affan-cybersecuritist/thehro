@@ -217,6 +217,9 @@ class RiskEngineTest {
         val fake = RiskEngine.assess(Payment("kyc.update@rbirefund", "KYC", 500.0), PhoneSignals(), history, now)
         assertTrue(fake.reasons.any { it.id == "lookalike-handle" })
         assertTrue(RiskEngine.assess(Payment("help@paytmsupport", "Paytm", 500.0), PhoneSignals(), history, now).reasons.any { it.id == "lookalike-handle" })
+        // One letter off a real handle, the swapped-sticker trick: okaxls for okaxis, 0ksbi for oksbi, ybi for ybl, paytmm for paytm.
+        for (vpa in listOf("sharmagrocery@okaxls", "shop@0ksbi", "shop@ybi", "shop@paytmm"))
+            assertTrue(vpa, RiskEngine.assess(Payment(vpa, "Sharma Grocery", 250.0), PhoneSignals(), history, now).reasons.any { it.id == "lookalike-handle" })
         // Real handles, and real but uncommon bank handles Thehro doesn't list, are not flagged.
         for (vpa in listOf("shop@ybl", "ravi@okaxis", "a.b@paytm", "x@oksbi", "9876543210@upi", "member@saraswatbank", "ram@apgvb"))
             assertTrue(vpa, RiskEngine.assess(Payment(vpa, "Someone", 500.0), PhoneSignals(), history, now).reasons.none { it.id == "lookalike-handle" })

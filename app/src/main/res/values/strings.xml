@@ -474,7 +474,7 @@
     <string name="qr_torch_on">Turn the flashlight on</string>
     <string name="qr_torch_off">Turn the flashlight off</string>
     <string name="qr_point">Point at the QR code. Thehro checks who you are paying before your UPI app opens.</string>
-    <string name="qr_gallery">🖼  Choose from gallery</string>
+    <string name="qr_gallery">Choose from gallery</string>
     <string name="qr_also_signin">Also reads the sign-in code shown on a computer</string>
     <string name="qr_not_upi">Not a UPI payment QR. Nothing was opened. Try another code or close the scanner.</string>
     <string name="paste">Paste</string>
@@ -519,7 +519,7 @@
     <string name="cc_break_secrecy">Break the secrecy: call %1$s now</string>
     <string name="qc_title">Quick check before you pay</string>
     <string name="qc_handle_ok">%1$s is a real UPI handle</string>
-    <string name="qc_handle_bad">%1$s looks made up to sound like a bank or an official service</string>
+    <string name="qc_handle_bad">%1$s is not a real UPI handle: it is one letter off a real one, or made up to sound like a bank</string>
     <string name="qc_in_scam">This UPI ID was in a scam-style message you got this week</string>
     <string name="qc_caller">This UPI ID belongs to the unknown number that just called you</string>
     <string name="qc_checking">Checking scam reports…</string>

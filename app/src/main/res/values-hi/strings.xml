@@ -473,7 +473,7 @@
     <string name="qr_torch_on">टॉर्च चालू करें</string>
     <string name="qr_torch_off">टॉर्च बंद करें</string>
     <string name="qr_point">QR कोड की तरफ़ कैमरा करें। आपका UPI ऐप खुलने से पहले Thehro जाँचता है कि आप किसे भुगतान कर रहे हैं।</string>
-    <string name="qr_gallery">🖼  गैलरी से चुनें</string>
+    <string name="qr_gallery">गैलरी से चुनें</string>
     <string name="qr_also_signin">कंप्यूटर पर दिखने वाला साइन-इन कोड भी पढ़ता है</string>
     <string name="qr_not_upi">यह UPI भुगतान QR नहीं है। कुछ नहीं खुला। दूसरा कोड आज़माएँ या स्कैनर बंद करें।</string>
     <string name="paste">पेस्ट करें</string>
@@ -518,7 +518,7 @@
     <string name="cc_break_secrecy">राज़ तोड़ें: अभी %1$s को कॉल करें</string>
     <string name="qc_title">भुगतान से पहले जल्दी जाँच</string>
     <string name="qc_handle_ok">%1$s एक असली UPI हैंडल है</string>
-    <string name="qc_handle_bad">%1$s किसी बैंक या सरकारी सेवा जैसा दिखने के लिए बनाया गया लगता है</string>
+    <string name="qc_handle_bad">%1$s असली UPI हैंडल नहीं है: यह किसी असली हैंडल से एक अक्षर अलग है, या बैंक जैसा दिखने के लिए बनाया गया है</string>
     <string name="qc_in_scam">यह UPI ID इस हफ़्ते आए एक ठगी जैसे संदेश में था</string>
     <string name="qc_caller">यह UPI ID उसी अनजान नंबर का है जिसने अभी कॉल किया</string>
     <string name="qc_checking">ठगी रिपोर्ट जाँची जा रही हैं…</string>

@@ -473,7 +473,7 @@
     <string name="qr_torch_on">ஒளிவிளக்கை இயக்கு</string>
     <string name="qr_torch_off">ஒளிவிளக்கை அணை</string>
     <string name="qr_point">QR குறியீட்டை நோக்கிக் காட்டுங்கள். UPI செயலி திறக்கும் முன் யாருக்குச் செலுத்துகிறீர்கள் என்று Thehro சரிபார்க்கும்.</string>
-    <string name="qr_gallery">🖼  கேலரியிலிருந்து தேர்வு செய்</string>
+    <string name="qr_gallery">கேலரியிலிருந்து தேர்வு செய்</string>
     <string name="qr_also_signin">கணினியில் காட்டும் உள்நுழைவுக் குறியீட்டையும் படிக்கும்</string>
     <string name="qr_not_upi">இது UPI பண QR அல்ல. எதுவும் திறக்கவில்லை. வேறு குறியீட்டை முயற்சிக்கவும் அல்லது ஸ்கேனரை மூடவும்.</string>
     <string name="paste">ஒட்டு</string>
@@ -518,7 +518,7 @@
     <string name="cc_break_secrecy">ரகசியத்தை உடை: இப்போதே %1$s-ஐ அழை</string>
     <string name="qc_title">பணம் செலுத்தும் முன் விரைவுச் சரிபார்ப்பு</string>
     <string name="qc_handle_ok">%1$s உண்மையான UPI கைப்பிடி</string>
-    <string name="qc_handle_bad">%1$s வங்கி அல்லது அரசு சேவை போலத் தோன்ற உருவாக்கப்பட்டது போல் உள்ளது</string>
+    <string name="qc_handle_bad">%1$s உண்மையான UPI ஹேண்டில் இல்லை: உண்மையான ஒன்றிலிருந்து ஒரு எழுத்து வேறுபடுகிறது, அல்லது வங்கி போலத் தோன்ற உருவாக்கப்பட்டது</string>
     <string name="qc_in_scam">இந்த UPI ID இந்த வாரம் வந்த மோசடி போன்ற செய்தியில் இருந்தது</string>
     <string name="qc_caller">இந்த UPI ID இப்போது அழைத்த தெரியாத எண்ணுடையது</string>
     <string name="qc_checking">மோசடி புகார்கள் சரிபார்க்கப்படுகின்றன…</string>

@@ -143,6 +143,13 @@ class QrScannerActivity : ComponentActivity() {
                 setPadding(0, (10 * dp).toInt(), 0, 0)
             })
             root.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+            // Edge to edge on Android 15: keep the close/torch row and the gallery button clear of the status and navigation bars.
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+                val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                top.setPadding(top.paddingLeft, (16 * dp).toInt() + bars.top, top.paddingRight, 0)
+                bottom.setPadding(bottom.paddingLeft, 0, bottom.paddingRight, (24 * dp).toInt() + bars.bottom)
+                insets
+            }
             setContentView(root)
             val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
             val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
