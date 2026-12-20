@@ -96,8 +96,8 @@ object RiskEngine {
         val rules = phone.messageFindings.warnings().filterNot { it.startsWith("Thehro's AI: ") }.take(2).joinToString("; ")
         val ai = phone.messageFindings.firstOrNull { it.startsWith("Thehro's AI: ") }?.removePrefix("Thehro's AI: ")
         fun messageReason(fallback: String) = when {
-            rules.isNotBlank() -> "A message you got shows: $rules."
-            ai != null -> "Thehro's AI checked a message you got: $ai."
+            rules.isNotBlank() -> "A message you got shows: ${rules.trimEnd('.')}."
+            ai != null -> "Thehro's AI checked a message you got: ${ai.trimEnd('.')}."
             else -> fallback
         }
         if (phone.messageScore >= .8) add("scam-words", 25, messageReason("A message you got looks like a scam."))

@@ -1,0 +1,24 @@
+package app.thehro.telephony
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CallGuardTest {
+    private val now = 1_000_000_000L
+
+    // Live two-phone test on Honor: RINGING never reached Thehro, so an incoming scam call was logged as outgoing.
+    @Test fun aCallTheScreeningServiceJustSawIsIncoming() {
+        assertTrue(CallGuard.screenedIncoming(observedAt = now - 15_000, lastEndedAt = now - 3_600_000, whatsApp = false, now = now))
+    }
+
+    @Test fun anOutgoingCallRightAfterAnIncomingOneStaysOutgoing() {
+        // The incoming call was screened, then ended; the user dials back a minute later.
+        assertFalse(CallGuard.screenedIncoming(observedAt = now - 90_000, lastEndedAt = now - 60_000, whatsApp = false, now = now))
+    }
+
+    @Test fun anOldScreeningOrAWhatsAppCallerDoesNotCount() {
+        assertFalse(CallGuard.screenedIncoming(observedAt = now - 5 * 60_000, lastEndedAt = 0, whatsApp = false, now = now))
+        assertFalse(CallGuard.screenedIncoming(observedAt = now - 15_000, lastEndedAt = 0, whatsApp = true, now = now))
+    }
+}

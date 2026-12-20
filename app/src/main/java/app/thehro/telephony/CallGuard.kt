@@ -134,9 +134,14 @@ object CallGuard {
             }
             "OFFHOOK" -> {
                 if (prefs.getString("kind", null) == "phone" && prefs.getBoolean("answered", false)) return
-                val rang = prefs.getBoolean("rang", false) && now - prefs.getLong("started_at", 0) < 5 * 60_000
+                val heardRing = prefs.getBoolean("rang", false) && now - prefs.getLong("started_at", 0) < 5 * 60_000
+                // Honor and other OEMs freeze Thehro as the call screen opens, so RINGING can be lost; the screening service
+                // still saw the call. Without this the call counted as outgoing and the after-call payment check never applied.
+                val cc = context.getSharedPreferences("call_context", Context.MODE_PRIVATE)
+                val screened = !heardRing && screenedIncoming(cc.getLong("observed_at", 0), cc.getLong("last_ended_at", 0), cc.contains("wa_last"), now)
+                val rang = heardRing || screened
                 prefs.edit().putString("kind", "phone").putBoolean("answered", true).putBoolean("rang", rang)
-                    .putLong("started_at", if (rang) prefs.getLong("started_at", now) else now).apply()
+                    .putLong("started_at", when { heardRing -> prefs.getLong("started_at", now); screened -> cc.getLong("observed_at", now); else -> now }).apply()
                 show(context, if (rang) incomingCaller(context, now) else Caller.OUTGOING, ringing = false)
             }
             "IDLE" -> end(context, now)
@@ -144,6 +149,10 @@ object CallGuard {
         // Around a risky call, watch for a UPI app coming to the front (stops by itself once the call window passes).
         UpiAppWatch.start(context)
     }
+
+    /** The screening service, which runs only for incoming phone calls, saw one in the last 2 minutes that is newer than the last call that ended. */
+    internal fun screenedIncoming(observedAt: Long, lastEndedAt: Long, whatsApp: Boolean, now: Long) =
+        !whatsApp && observedAt > lastEndedAt && now - observedAt in 0..2 * 60_000L
 
     fun onInternetCall(context: Context, active: Boolean, now: Long = System.currentTimeMillis()) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
