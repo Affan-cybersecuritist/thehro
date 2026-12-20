@@ -117,6 +117,8 @@ object MessageInbox {
             return null
         }
         ActivityLog.message(context, source, check, AutomaticMessageMonitor.ALERT_THRESHOLD)
+        // Joins the message to a call that is on or just ended: the caller's own SMS, or any scam-style message meanwhile.
+        CallStoryStore.onMessage(context, source, sender, check, now)
         if (aiEnabled(context) && needsAi(sender, text, check, saved)) aiScope.launch { aiReview(context.applicationContext, now, source, sender, label, text, check, aiFacts(context, source, sender, saved, inBook, check, now)) }
         // The number itself, checked against scam reports from other Thehro users (only its hash leaves the phone).
         val number = phoneNumber(sender)

@@ -129,6 +129,7 @@ object CallGuard {
         when (state) {
             "RINGING" -> {
                 prefs.edit().putBoolean("rang", true).putLong("started_at", now).putString("kind", "phone").apply()
+                app.thehro.data.CallStoryStore.begin(context, now, internet = false)
                 show(context, incomingCaller(context, now), ringing = true)
             }
             "OFFHOOK" -> {
@@ -149,6 +150,7 @@ object CallGuard {
         if (active) {
             if (prefs.getString("kind", null) != null) return // a phone call already owns the guard
             prefs.edit().putString("kind", "internet").putBoolean("answered", true).putLong("started_at", now).apply()
+            app.thehro.data.CallStoryStore.begin(context, now, internet = true)
             show(context, Caller.INTERNET, ringing = false)
         } else if (prefs.getString("kind", null) == "internet") end(context, now)
         UpiAppWatch.start(context)
@@ -196,8 +198,53 @@ object CallGuard {
         app.thehro.data.CallBook.add(context, app.thehro.data.CallBook.entryFor(started, kind == "internet", caller == Caller.OUTGOING, known,
             cc.getString("caller_label", null), cc.getString("caller_key", null), known && cc.getBoolean("saved_contact", false),
             known && cc.getBoolean("international", false), answered, minutes))
+        if (caller != Caller.OUTGOING) app.thehro.data.CallStoryStore.end(context, now)
         prefs.edit().clear().apply()
         context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+    }
+
+    /**
+     * A message, QR, payment link or UPI app was linked to the call. While the call is on, the call notification says so,
+     * with everything linked so far; after it, a high-risk story gets one heads-up.
+     */
+    fun storyChanged(context: Context, story: app.thehro.core.CallStory.Story, now: Long = System.currentTimeMillis()) {
+        if (context.getSharedPreferences("thehro_mode", Context.MODE_PRIVATE).getBoolean("demo_active", false)) return
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val score = app.thehro.core.CallStory.risk(story)
+        if (app.thehro.core.CallStory.level(score) == app.thehro.core.CallStory.Level.CALM) return
+        val linked = app.thehro.core.CallStory.timeline(story).filter { it.kind != app.thehro.core.CallStory.Kind.CALL }
+        if (linked.isEmpty()) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val channel = "call_guard_alert"
+        if (manager.getNotificationChannel(channel) == null)
+            manager.createNotificationChannel(NotificationChannel(channel, "Unknown caller warnings", NotificationManager.IMPORTANCE_HIGH))
+        val title = context.getString(R.string.story_notif_title, linked.size)
+        val text = linked.joinToString("\n") { "• " + storyLine(context, it) } + "\n" + context.getString(R.string.story_notif_tip)
+        val open = PendingIntent.getActivity(context, 7313, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val check = PendingIntent.getActivity(context, 7314, Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_CHECK_CALL)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        manager.notify(NOTIFICATION_ID, Notification.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_thehro_mark).setContentTitle(title).setContentText(text.substringBefore('\n'))
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .addAction(Notification.Action.Builder(null, context.getString(R.string.notif_check_call), check).build())
+            .setOngoing(isLive(context)).setCategory(Notification.CATEGORY_CALL).setContentIntent(open)
+            .apply { if (!isLive(context)) setTimeoutAfter(30 * 60_000L) }.build())
+    }
+
+    /** One plain line for a linked step, in the user's language. */
+    fun storyLine(context: Context, e: app.thehro.core.CallStory.Event): String = when (e.kind) {
+        app.thehro.core.CallStory.Kind.CALL -> context.getString(R.string.story_call)
+        app.thehro.core.CallStory.Kind.SMS_FROM_CALLER -> context.getString(R.string.story_sms, e.detail)
+        app.thehro.core.CallStory.Kind.SCAM_MESSAGE -> context.getString(R.string.story_scam_msg, e.detail)
+        app.thehro.core.CallStory.Kind.QR -> context.getString(R.string.story_qr, e.detail)
+        app.thehro.core.CallStory.Kind.PAY_LINK -> context.getString(R.string.story_link, e.detail)
+        app.thehro.core.CallStory.Kind.UPI_APP -> context.getString(R.string.story_upi, e.detail)
+        app.thehro.core.CallStory.Kind.ANSWER -> context.getString(R.string.story_answer, e.detail)
+        app.thehro.core.CallStory.Kind.PAYMENT_HELD -> context.getString(R.string.story_held, e.detail)
+        app.thehro.core.CallStory.Kind.PAYMENT_CHECKED -> context.getString(R.string.story_checked, e.detail)
+        app.thehro.core.CallStory.Kind.PAYMENT_STOPPED -> context.getString(R.string.story_stopped, e.detail)
     }
 
     // The call-screening service records saved/unknown a moment before the phone rings.

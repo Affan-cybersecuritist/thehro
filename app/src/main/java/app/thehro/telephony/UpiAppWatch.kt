@@ -103,6 +103,7 @@ object UpiAppWatch {
         val last = p.getLong("shown_$pkg@${s.callId}", -1).takeIf { it >= 0 }
         val pause = UpiAppGuard.decide(pkg, s, dismissed, last, now, testApps) ?: return
         p.edit().putLong("shown_$pkg@${s.callId}", now).apply()
+        app.thehro.data.CallStoryStore.add(context, app.thehro.core.CallStory.Kind.UPI_APP, pause.app, now)
         val cc = context.getSharedPreferences("call_context", Context.MODE_PRIVATE)
         val label = if (pause.moment == UpiAppGuard.Moment.LIVE) cc.getString("caller_label", null) else cc.getString("last_label", null)
         val minutes = if (pause.moment == UpiAppGuard.Moment.LIVE) s.liveMinutes else ((now - (s.recent?.endedAt ?: now)) / 60_000)

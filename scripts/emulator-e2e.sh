@@ -91,6 +91,20 @@ check "the pause screen offers to check the call" "Is this a scam? Check the cal
 tap_text "I know this caller, continue to Test UPI app"
 adb shell input keyevent KEYCODE_HOME; sleep 2
 
+log "== Home shows the call and everything linked to it as one story"
+adb shell am start -n $PKG/.MainActivity
+sleep 5
+tap_text "Home" last
+: > "$OUT/ui.txt"
+dump_text
+adb shell input swipe $X $FROM $X $TO 500; sleep 2
+dump_text
+adb exec-out screencap -p > "$OUT/home-story.png"
+cat "$OUT/ui.txt"
+check "Home shows the call story" "This call so far"
+check "the call story says the risk is high" "High risk: this looks like a scam call"
+adb shell input keyevent KEYCODE_HOME; sleep 2
+
 log "== The user makes an outgoing call, then opens Activity > Calls"
 adb shell am start -a android.intent.action.CALL -d tel:1234567890
 sleep 10
@@ -102,9 +116,13 @@ sleep 5
 tap_text "Activity" && tap_text "Calls"
 dump_text
 adb exec-out screencap -p > "$OUT/calls.png"
+for i in 1 2 3; do adb shell input swipe $X $FROM $X $TO 500; sleep 2; dump_text; done
 cat "$OUT/ui.txt"
 check "the incoming call is in the Calls screen" "9876543210"
 check "the outgoing call is in the Calls screen" "Outgoing call"
+check "the call story links the caller's SMS to the call" "Message from the same number"
+check "the call story links the payment link to the call" "Payment link opened"
+check "the call story links the UPI app to the call" "Test UPI app opened"
 : > "$OUT/ui.txt"
 tap_text "Activity" last && tap_text "Messages"
 dump_text

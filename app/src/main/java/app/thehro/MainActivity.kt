@@ -477,6 +477,8 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         result.data?.data?.let(Upi::parse)?.let {
             qrFromImage = result.data?.getBooleanExtra("from_image", false) == true
             payment = it
+            // A QR scanned while a call is on, or just after, becomes part of that call's story.
+            app.thehro.data.CallStoryStore.add(context, app.thehro.core.CallStory.Kind.QR, listOf(it.name, it.vpa).filter(String::isNotBlank).joinToString(" · "))
             amountInput = it.amount.takeIf { amount -> amount > 0 }?.let { amount -> "%.2f".format(Locale.US, amount) } ?: ""
             productScreen = "review"
         }
@@ -716,6 +718,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
             Toast.makeText(context, context.getString(R.string.already_on_hold), Toast.LENGTH_LONG).show()
         } else if (initial != null) {
             payment = initial
+            app.thehro.data.CallStoryStore.add(context, app.thehro.core.CallStory.Kind.PAY_LINK, listOf(initial.name, initial.vpa).filter(String::isNotBlank).joinToString(" · "))
             amountInput = initial.amount.takeIf { it > 0 }?.let { "%.2f".format(Locale.US, it) } ?: ""
             message = ""
             messageChecked = false
@@ -793,6 +796,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
 
     fun beginHold() {
         holdHidden = false
+        app.thehro.data.CallStoryStore.add(context, app.thehro.core.CallStory.Kind.PAYMENT_HELD, "₹${amountInput.ifBlank { "0" }} · ${payment.vpa}")
         val newSecret = secret ?: pairingSecret ?: ReleaseCode.randomSecret()
         val newRequest = requestId.ifBlank { java.util.UUID.randomUUID().toString().take(12) }
         holdCoolingMinutes = assessment.holdMinutes.coerceIn(1, 60)
@@ -830,6 +834,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
             Toast.makeText(context, context.getString(R.string.demo_no_upi), Toast.LENGTH_LONG).show()
             return false
         }
+        app.thehro.data.CallStoryStore.add(context, app.thehro.core.CallStory.Kind.PAYMENT_CHECKED, "₹${amountInput.ifBlank { "0" }} · ${payment.vpa}")
         val upiIntent = upiIntents(context, Upi.build(payment)).firstOrNull() ?: Intent(Intent.ACTION_VIEW, Upi.build(payment))
         val externalApps = context.packageManager.queryIntentActivities(upiIntent, PackageManager.MATCH_DEFAULT_ONLY)
             .filterNot { it.activityInfo.packageName == context.packageName }
@@ -898,6 +903,7 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
 
     fun cancelHold() {
         hold = HoldState.Cancelled
+        app.thehro.data.CallStoryStore.add(context, app.thehro.core.CallStory.Kind.PAYMENT_STOPPED, payment.vpa)
         holdTimingPrefs.edit().remove("started_at").apply()
         if (!demoMode) {
             store.clearHold()
@@ -1305,6 +1311,14 @@ private fun FinalistHomeScreen(
                 val today = activity.filter { java.time.Instant.ofEpochMilli(it.at).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now() }
                 Text("${s(when { hour < 12 -> R.string.good_morning; hour < 17 -> R.string.good_afternoon; else -> R.string.good_evening })}${if (userName.isBlank()) "" else ", $userName"}",
                     style = MaterialTheme.typography.headlineSmall, color = ink, fontWeight = FontWeight.SemiBold)
+                // The call that is on, or just ended, and everything linked to it so far. Refreshed every few seconds while Home is open.
+                if (!demoMode) {
+                    var storyTick by remember { mutableStateOf(0) }
+                    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(4_000); storyTick++ } }
+                    val story = remember(storyTick, activity, callActive) { app.thehro.data.CallStoryStore.current(ctx) }
+                    if (story != null && (story.trust == app.thehro.core.CallerTrust.UNKNOWN || app.thehro.core.Reports.confirmed(story.reports) || story.events.any { it.kind != app.thehro.core.CallStory.Kind.CALL }))
+                        CallStoryCard(story, callAnswers, onToggleCallAnswer, onCheckCall = { onScreenChange("callcheck") })
+                }
                 if (demoMode && assessment.level == app.thehro.core.Level.HOLD) {
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF6D9)), shape = RoundedCornerShape(22.dp)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1843,6 +1857,12 @@ private fun CallsSection(demoMode: Boolean) {
     }
     if (demoMode) { Text(s(R.string.real_calls_hidden), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF667085)); return }
     var calls by remember { mutableStateOf(app.thehro.data.CallBook.load(ctx)) }
+    // Calls that something followed (a message from that number, a QR, a payment) are shown as one story each.
+    val stories = remember(calls) { app.thehro.data.CallStoryStore.recent(ctx).filter { st -> st.events.any { it.kind != app.thehro.core.CallStory.Kind.CALL } }.take(3) }
+    if (stories.isNotEmpty()) {
+        Text(s(R.string.story_past), style = MaterialTheme.typography.titleMedium, color = Color(0xFF1B2A4A), fontWeight = FontWeight.SemiBold)
+        stories.forEach { CallStoryCard(it) }
+    }
     val inbox = remember(calls) { app.thehro.data.MessageInbox.load(ctx) }
     DisposableEffect(Unit) {
         val prefs = ctx.getSharedPreferences(app.thehro.data.CallBook.PREFS, Context.MODE_PRIVATE)
@@ -2190,6 +2210,70 @@ private fun ActivityCard(events: List<app.thehro.data.ActivityEvent>, demoMode: 
 }
 
 private fun activityDestination(e: app.thehro.data.ActivityEvent) = when (e.kind) { "call" -> "calls"; "payment" -> "payments"; else -> "message" }
+
+/**
+ * One call and what followed it, as one story: who called, a risk meter that rises with each linked SMS, QR, payment link or
+ * UPI app, and, while it matters, the three questions that give away a scam call plus a one-tap call to the trusted person.
+ */
+@Composable
+private fun CallStoryCard(story: app.thehro.core.CallStory.Story, answers: Set<String> = emptySet(), onToggleAnswer: ((String) -> Unit)? = null,
+                          onCheckCall: (() -> Unit)? = null, now: Long = System.currentTimeMillis()) {
+    val ctx = LocalContext.current
+    val ink = Color(0xFF14213D)
+    val withAnswers = story.copy(events = story.events + answers.map { app.thehro.core.CallStory.Event(now, app.thehro.core.CallStory.Kind.ANSWER, it) })
+    val score = app.thehro.core.CallStory.risk(withAnswers)
+    val level = app.thehro.core.CallStory.level(score)
+    val (tint, bg) = when (level) {
+        app.thehro.core.CallStory.Level.DANGER -> Color(0xFFB42318) to Color(0xFFFFF1EF)
+        app.thehro.core.CallStory.Level.CAREFUL -> Color(0xFF8A5A00) to Color(0xFFFFF6D9)
+        app.thehro.core.CallStory.Level.CALM -> Color(0xFF1E7A4F) to Color.White
+    }
+    val who = story.callerLabel ?: s(R.string.unknown_caller)
+    val live = story.endedAt == null
+    val mins = (((if (live) now - story.startedAt else now - story.endedAt!!)) / 60_000).toInt().coerceAtLeast(0)
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = bg), shape = RoundedCornerShape(22.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(38.dp).background(tint.copy(alpha = .14f), CircleShape), contentAlignment = Alignment.Center) { Text("☎", color = tint, fontWeight = FontWeight.Bold) }
+                Column(Modifier.weight(1f)) {
+                    Text(s(R.string.story_title), style = MaterialTheme.typography.labelMedium, color = Color(0xFF667085))
+                    Text(if (live) s(R.string.story_live, who, mins) else s(R.string.story_ended, who, mins), style = MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Text(s(when (level) { app.thehro.core.CallStory.Level.DANGER -> R.string.story_level_danger; app.thehro.core.CallStory.Level.CAREFUL -> R.string.story_level_careful; else -> R.string.story_level_calm }),
+                style = MaterialTheme.typography.bodyMedium, color = tint, fontWeight = FontWeight.SemiBold)
+            androidx.compose.material3.LinearProgressIndicator(progress = { score / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp), color = tint, trackColor = tint.copy(alpha = .15f))
+            Text(s(R.string.story_risk, score), style = MaterialTheme.typography.labelSmall, color = Color(0xFF667085))
+            if (app.thehro.core.Reports.confirmed(story.reports) || app.thehro.core.Reports.hint(story.reports)) Text(s(R.string.upi_pause_reports, story.reports), style = MaterialTheme.typography.bodySmall, color = Color(0xFFB42318))
+            app.thehro.core.CallStory.timeline(story).forEach { e ->
+                val warn = e.kind != app.thehro.core.CallStory.Kind.CALL && e.kind != app.thehro.core.CallStory.Kind.PAYMENT_STOPPED
+                Text("${if (warn) "⚠" else "•"}  ${app.thehro.telephony.CallGuard.storyLine(ctx, e)}", style = MaterialTheme.typography.bodySmall, color = if (warn) Color(0xFF6B4500) else Color(0xFF384660))
+            }
+            if (onToggleAnswer != null && story.trust == app.thehro.core.CallerTrust.UNKNOWN) {
+                Text(s(R.string.story_ask), style = MaterialTheme.typography.labelLarge, color = ink, modifier = Modifier.padding(top = 4.dp))
+                listOf("authority" to R.string.story_q_authority, "asks-pay" to R.string.story_q_pay, "stay-on" to R.string.story_q_stay).forEach { (id, label) ->
+                    val on = id in answers
+                    Row(Modifier.fillMaxWidth().background(if (on) tint.copy(alpha = .12f) else Color.White, RoundedCornerShape(14.dp)).clickable { onToggleAnswer(id) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(if (on) "☑" else "☐", color = if (on) tint else Color(0xFF98A2B3))
+                        Text(s(label), style = MaterialTheme.typography.bodyMedium, color = ink)
+                    }
+                }
+            }
+            if (onCheckCall != null && level != app.thehro.core.CallStory.Level.CALM) {
+                val trusted = remember { ctx.getSharedPreferences("trusted_person", Context.MODE_PRIVATE) }
+                val phone = trusted.getString("phone", null)?.takeIf { it.isNotBlank() }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (phone != null) Button(onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:$phone"))) } }, modifier = Modifier.weight(1f)) {
+                        Text(s(R.string.upi_pause_call_trusted, trusted.getString("name", null) ?: s(R.string.trusted_person)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(onClick = onCheckCall, modifier = Modifier.weight(1f)) { Text(s(R.string.notif_check_call), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+            }
+            if (onToggleAnswer != null) Text(s(R.string.story_linked_note), style = MaterialTheme.typography.labelSmall, color = Color(0xFF667085))
+        }
+    }
+}
 
 @Composable
 private fun HowItDecidesCard() {
