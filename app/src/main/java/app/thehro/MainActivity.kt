@@ -796,6 +796,14 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
     // What the trusted person's page needs to show the payment and make its code; it travels only inside the encrypted alert.
     fun holdRequest() = org.json.JSONObject().put("id", requestId).put("vpa", payment.vpa).put("name", payment.name).put("amount", "%.2f".format(java.util.Locale.US, payment.amount))
         .put("newPayee", store.history().none { it.vpa.equals(payment.vpa, true) }).put("by", context.getSharedPreferences("thehro_intro", Context.MODE_PRIVATE).getString("user_name", "").orEmpty().ifBlank { "Your family member" })
+        .apply {
+            // The trusted person's page shows this under "During"; the request is usually sent after hang-up, so it uses the call saved at hold time.
+            val started = holdTimingPrefs.getLong("call_started", 0)
+            if (started > 0) {
+                val ended = context.getSharedPreferences("call_context", Context.MODE_PRIVATE).getLong("last_ended_at", 0).takeIf { !callActive && it >= started } ?: System.currentTimeMillis()
+                put("callMins", maxOf(1L, (ended - started) / 60_000)).put("callKind", holdTimingPrefs.getString("call_kind", "unknown")).put("callAfter", holdTimingPrefs.getBoolean("call_after", false))
+            }
+        }
 
     fun beginHold() {
         holdHidden = false
@@ -804,7 +812,15 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         val newRequest = requestId.ifBlank { java.util.UUID.randomUUID().toString().take(12) }
         holdCoolingMinutes = assessment.holdMinutes.coerceIn(1, 60)
         val initialHold = if (callActive) HoldState.OnCall else HoldMachine.onCallEnded(HoldState.OnCall, System.currentTimeMillis(), holdCoolingMinutes)
-        holdTimingPrefs.edit().putLong("started_at", System.currentTimeMillis()).apply()
+        val now = System.currentTimeMillis()
+        val callKind = { internet: Boolean, trust: app.thehro.core.CallerTrust -> if (internet) "internet" else if (trust != app.thehro.core.CallerTrust.UNKNOWN) "contact" else "unknown" }
+        // The call this payment was held on, or the one that had just ended, for the trusted person's page.
+        val (callStarted, kind, after) = when {
+            callActive -> Triple(call.startedAt ?: now, callKind(call.kind == CallSignal.Kind.INTERNET, call.trust), false)
+            recentCall != null -> Triple(recentCall.endedAt - recentCall.minutes * 60_000, callKind(false, recentCall.trust), true)
+            else -> Triple(0L, null, false)
+        }
+        holdTimingPrefs.edit().putLong("started_at", now).putLong("call_started", callStarted).putString("call_kind", kind).putBoolean("call_after", after).apply()
         secret = newSecret; requestId = newRequest; hold = initialHold; heldAssessment = assessment
         if (!demoMode) {
             store.saveHold(payment, newRequest, newSecret, initialHold, holdCoolingMinutes, heldAssessment)
@@ -2601,7 +2617,7 @@ private fun HoldInterventionScreen(
                         Text(s(R.string.why_stopped), style = MaterialTheme.typography.titleLarge, color = ink)
                         Text("${assessment.score} / 100", style = MaterialTheme.typography.titleMedium, color = ink)
                     }
-                    assessment.reasons.sortedByDescending { it.points }.forEach { reason ->
+                    assessment.reasons.map { if (callActive) it else RiskEngine.afterHangUp(it) }.sortedByDescending { it.points }.forEach { reason ->
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("+${reason.points}", style = MaterialTheme.typography.labelLarge, color = ink)
                             Text(reason.local(holdContext), style = MaterialTheme.typography.bodyMedium, color = ink)

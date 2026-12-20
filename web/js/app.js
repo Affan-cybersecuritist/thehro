@@ -725,7 +725,7 @@ async function renderHelper(req, secret, elderName, demo) {
   phone.scrollTop = 0;
   window.scrollTo(0, 0);
   updateChrome('helper');
-  const callKind = req.callKind === 'internet' ? t(l, 'callKindInternet') : t(l, 'callKindUnknown');
+  const callKind = t(l, req.callKind === 'internet' ? 'callKindInternet' : req.callKind === 'contact' ? 'callKindContact' : 'callKindUnknown');
   const whose = demo ? state.helper.name : t(l, 'helperYour');
   const pairedText = ok ? t(l, 'helperPairedSuffix', esc(elderName)) : t(l, 'helperNotPairedSuffix');
   phone.innerHTML = `${state.mode === 'demo' ? '<div class="mode-banner simulated"><b>DEMO · SIMULATED</b><span>' + esc(t(l, 'demoHelperBanner')) + '</span></div>' : ''}<section class="screen helper">
@@ -737,7 +737,7 @@ async function renderHelper(req, secret, elderName, demo) {
         <div class="facts">
           <div class="fact"><span>${esc(t(l, 'helperAmount'))}</span><b>${showINR(req.amount)}</b></div>
           <div class="fact"><span>${esc(t(l, 'helperTo'))}</span><b>${esc(req.name)}<br>${esc(req.vpa)}</b></div>
-          <div class="fact"><span>${esc(t(l, 'helperDuring'))}</span><b>${req.callMins ? esc(t(l, 'helperDuringCall', req.callMins, callKind)) : esc(t(l, 'helperDuringNone'))}</b></div>
+          <div class="fact"><span>${esc(t(l, 'helperDuring'))}</span><b>${req.callMins ? esc(t(l, req.callAfter ? 'helperAfterCall' : 'helperDuringCall', req.callMins, callKind)) : esc(t(l, 'helperDuringNone'))}</b></div>
           <div class="fact"><span>${esc(t(l, 'helperPaidBefore'))}</span><b>${req.newPayee ? esc(t(l, 'helperNever')) : esc(t(l, 'helperYes'))}</b></div>
         </div>
       </div>

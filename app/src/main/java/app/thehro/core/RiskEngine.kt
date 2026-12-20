@@ -176,6 +176,14 @@ object RiskEngine {
     private val impersonationWord = Regex("rbi|reserve ?bank|police|cbi|customs|cyber ?cell|narcotic|income ?tax|refund|kyc|court|digital ?arrest|govt|government|customer ?care|help ?desk|helpline|support ?team|kbc|lottery|courier|fedex|electricity ?(?:board|office)|army|trai|sbi ?(?:care|support|kyc)", RegexOption.IGNORE_CASE)
 
     fun callMinutes(call: CallSignal, now: Long): Long = if (call.kind == CallSignal.Kind.NONE || call.startedAt == null) 0 else max(0, (now - call.startedAt) / 60_000)
+    /** A held payment keeps the reasons written during the call; once the call ends they must speak of it in the past. */
+    fun afterHangUp(reason: RiskReason): RiskReason {
+        val id = when (reason.id) { "call-trusted", "call-saved" -> "recent-call-saved"; "call-context" -> "recent-call"; else -> reason.id }
+        val text = listOf("You're on a call" to "You were on a call", "you're on a call" to "you were on a call", "If they are the one" to "If they were the one",
+            "This call has lasted" to "That call lasted", "The call is from" to "That call was from").fold(reason.text) { t, (now, past) -> t.replace(now, past) }
+        return reason.copy(id = id, text = text)
+    }
+
     fun isVpa(value: String): Boolean = Regex("^[a-z0-9._-]{2,256}@[a-z][a-z0-9.-]{1,63}$", RegexOption.IGNORE_CASE).matches(value.trim())
 }
 

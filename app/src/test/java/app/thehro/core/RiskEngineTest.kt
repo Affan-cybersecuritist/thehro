@@ -288,4 +288,15 @@ class RiskEngineTest {
         assertTrue(!HoldMachine.resetsWait(CallSignal(CallSignal.Kind.RINGING)))
         assertTrue(!HoldMachine.resetsWait(CallSignal(CallSignal.Kind.NONE)))
     }
+
+    // Live test: after hang-up the hold screen still said "You're on a call with Afsheen".
+    @Test fun heldReasonsSpeakOfTheCallInThePastAfterHangUp() {
+        val phone = PhoneSignals(CallSignal(CallSignal.Kind.UNKNOWN, now - 12 * 60_000, trust = CallerTrust.TRUSTED, label = "Afsheen"))
+        val live = RiskEngine.assess(Payment("refund.helpdesk@ybl", "Refund Desk", 4999.0), phone, history, now).reasons
+        val after = live.map(RiskEngine::afterHangUp)
+        assertTrue(live.any { it.text.startsWith("You're on a call with Afsheen") })
+        assertTrue(after.none { "You're on a call" in it.text || "This call has lasted" in it.text })
+        assertEquals("You were on a call with Afsheen, who you picked in Thehro. If they were the one asking for this payment, make sure it's really them.",
+            after.first { it.id == "recent-call-saved" }.text)
+    }
 }
