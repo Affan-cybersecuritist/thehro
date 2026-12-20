@@ -29,6 +29,16 @@ class SenderCheckTest {
         assertTrue(r.score < alert)
     }
 
+    // Live two-phone test: this came from a saved contact right after their call and showed as "No scam signs".
+    @Test fun savedContactUrgingPaymentToAUpiIdInSecretAlerts() {
+        val r = check("Sir this is from bank KYC team. Your account will be blocked today. Pay Rs 4999 urgently to refund.helpdesk@ybl to verify. Do not tell anyone.",
+            SenderFacts("Afsheen", savedContact = true))
+        assertTrue(r.score >= alert)
+        assertTrue(r.findings.warnings().any { it.contains("Accounts get hacked") })
+        // A friend's plain "pay me back" with a UPI ID and no pressure stays a check.
+        assertTrue(check("Pay 1200 to afsheen@okaxis for the tickets", SenderFacts("Afsheen", savedContact = true)).score < alert)
+    }
+
     @Test fun personalNumberPretendingToBeABankAlerts() {
         val text = "Dear customer your SBI KYC has expired, update today"
         val r = check(text, SenderFacts("+91 98765 43210"))

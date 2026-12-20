@@ -53,7 +53,9 @@ object SenderCheck {
             Reports.confirmed(sender.reports) -> Unit
             sender.savedContact -> when {
                 // Friends share UPI IDs to split bills: from a contact that alone means "check", not "alert".
-                asksForSomethingDangerous(check, text, upiIdCounts = false) -> {
+                // ...but a UPI ID with pressure (hurry, secrecy, police) is how a taken-over account asks; bill-splitting friends don't.
+                asksForSomethingDangerous(check, text, upiIdCounts = false) || (check.vpas.isNotEmpty() &&
+                    check.findings.any { it.startsWith("Urgency") || it.startsWith("Secrecy") || it.startsWith("A claim of police") }) -> {
                     findings += "$name is in your contacts, but this asks for something a scammer would. Accounts get hacked: call $name on the number you know first."
                     score = maxOf(score, .65)
                 }

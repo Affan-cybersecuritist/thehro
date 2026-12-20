@@ -20,6 +20,10 @@ import app.thehro.data.AutomaticMessageSignalStore
 class ThehroMessageListenerService : NotificationListenerService() {
     companion object { @Volatile var connected = false }
     private var lastChecked = ""
+    // Android's own placeholder, in the phone's language; null before Android 15, where nothing is hidden.
+    private val redactedPlaceholder by lazy {
+        android.content.res.Resources.getSystem().let { r -> r.getIdentifier("redacted_notification_message", "string", "android").takeIf { it != 0 }?.let(r::getString) }
+    }
     // This service stays bound in the background, so it is where WhatsApp and other internet calls are noticed.
     private val audioModeListener = android.media.AudioManager.OnModeChangedListener { mode ->
         app.thehro.telephony.CallGuard.onInternetCall(this, mode == android.media.AudioManager.MODE_IN_COMMUNICATION)
@@ -65,6 +69,14 @@ class ThehroMessageListenerService : NotificationListenerService() {
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))
             ?.toString()?.trim()?.take(4_000).orEmpty()
         if (text.isBlank()) return // No preview means no message content to analyze.
+        // Android 15 hides the text of messages that look like they carry a code ("Pay Rs 4999" counts) from notification
+        // listeners. Checking the placeholder said "Looks normal" for a real scam: say it wasn't checked instead.
+        if (text == redactedPlaceholder) {
+            if (sbn.key != lastChecked) app.thehro.data.ActivityLog.add(this, if (sbn.packageName.startsWith("com.whatsapp")) "whatsapp" else "sms", false,
+                "A message Thehro couldn't read", "Android hid its text from Thehro, so it wasn't checked. If it asks for money, paste it into Check a message.", sbn.postTime)
+            lastChecked = sbn.key
+            return
+        }
         if (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT != 0) return
         if (Regex("^\\d+ new messages?$|^checking for new messages", RegexOption.IGNORE_CASE).containsMatchIn(text)) return
         // Apps re-post the same notification when it updates; check each message once.
