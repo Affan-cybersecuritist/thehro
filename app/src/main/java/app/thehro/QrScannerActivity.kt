@@ -108,7 +108,12 @@ class QrScannerActivity : ComponentActivity() {
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 layoutParams = android.widget.LinearLayout.LayoutParams(0, -2, 1f)
             }
-            val torch = roundButton("🔦", getString(R.string.qr_torch_on))
+            val torch = android.widget.ImageView(this).apply {
+                setImageResource(R.drawable.ic_torch); setColorFilter(Color.WHITE); contentDescription = getString(R.string.qr_torch_on)
+                val pad = (12 * dp).toInt(); setPadding(pad, pad, pad, pad)
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x66000000) }
+                layoutParams = android.widget.LinearLayout.LayoutParams((48 * dp).toInt(), (48 * dp).toInt())
+            }
             top.addView(close); top.addView(title); top.addView(torch)
             root.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
             val bottom = android.widget.LinearLayout(this).apply {
