@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,7 +77,7 @@ class UpiPauseActivity : ComponentActivity() {
         val trustedName = getSharedPreferences("trusted_person", Context.MODE_PRIVATE).getString("name", null)?.takeIf { it.isNotBlank() }
         setContent {
             MaterialTheme {
-                Box(Modifier.fillMaxSize().background(Color(0xFF14213D)).padding(22.dp)) {
+                Box(Modifier.fillMaxSize().background(Color(0xFF14213D)).systemBarsPadding().padding(22.dp)) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Spacer(Modifier.height(4.dp))
                         Box(Modifier.size(52.dp).background(Color(0xFFFFB020), CircleShape), contentAlignment = Alignment.Center) {

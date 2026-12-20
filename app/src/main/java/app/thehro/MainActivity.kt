@@ -33,6 +33,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -1232,7 +1235,7 @@ private fun FinalistHomeScreen(
     val pageScroll = rememberScrollState()
     LaunchedEffect(screen) { pageScroll.scrollTo(0) }
     Surface(color = Color(0xFFF4F6FA), modifier = Modifier.fillMaxSize().imePadding()) {
-      Column(Modifier.fillMaxSize()) {
+      Column(Modifier.fillMaxSize().statusBarsPadding()) {
        Column(
         Modifier.weight(1f).fillMaxWidth().widthIn(max = 640.dp).align(Alignment.CenterHorizontally)
             .verticalScroll(pageScroll).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -1812,7 +1815,8 @@ private fun FinalistHomeScreen(
             }
         }
        }
-       Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+       // Android 15+ draws edge to edge: the tabs sit above the phone's own back/home buttons, white running behind them.
+       Row(Modifier.fillMaxWidth().background(Color.White).navigationBarsPadding().padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
            val recentWarning = activity.any { it.warning && System.currentTimeMillis() - it.at < 60 * 60_000 }
            listOf(Triple(R.drawable.ic_nav_home, s(R.string.nav_home), "home"), Triple(R.drawable.ic_nav_scan, s(R.string.nav_pay), "scan"), Triple(R.drawable.ic_nav_activity, s(R.string.activity), "activity"), Triple(R.drawable.ic_nav_settings, s(R.string.settings), "settings")).forEach { (icon, label, destination) ->
                val selected = when (destination) { "scan" -> screen in setOf("scan", "review", "upi", "callcheck"); "home" -> screen in setOf("home", "guide"); "settings" -> screen in setOf("settings", "guardian", "privacy"); "activity" -> screen in setOf("activity", "message", "calls", "payments"); else -> false }
@@ -2350,7 +2354,8 @@ private fun WelcomeScreen(onDemo: () -> Unit, onReal: () -> Unit) {
     val current = pages.getOrNull(pager.currentPage)
     androidx.activity.compose.BackHandler(enabled = pager.currentPage > 0) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
     Surface(color = current?.bg ?: Color(0xFFEEF1F5), modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp)) {
+        // Android 15+ draws edge to edge: keep Skip and Next clear of the status and navigation bars.
+        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp, vertical = 28.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("THEHRO", style = MaterialTheme.typography.titleMedium, color = current?.ink ?: Color(0xFF1B2A4A), fontWeight = FontWeight.Bold)
                 if (pager.currentPage < pages.size) TextButton(onClick = { scope.launch { pager.animateScrollToPage(pages.size) } }) { Text(s(R.string.skip), color = current?.ink ?: Color(0xFF1B2A4A)) }
