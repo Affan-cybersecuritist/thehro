@@ -560,4 +560,25 @@
     <string name="qc_reported_few">%1$d Thehro user(s) reported this UPI ID. A few reports can be a mistake: ask the person before paying.</string>
     <string name="qc_handle_unknown">Thehro doesn\'t know %1$s yet. That\'s normal for smaller banks; it isn\'t a warning by itself.</string>
     <string name="cc_named_by_ai">Named by Thehro AI from what they said</string>
+    <string name="upi_pause_channel">UPI app opened during a risky call</string>
+    <string name="upi_pause_title_live">Wait: you opened %1$s during an unknown call</string>
+    <string name="upi_pause_title_recent">Wait: you opened %1$s right after an unknown call</string>
+    <string name="upi_pause_notif">Scammers ask you to open your UPI app while they stay on the line. Hang up first. Tap to see why.</string>
+    <string name="upi_pause_head_live">Stop. You are on a call with an unknown number.</string>
+    <string name="upi_pause_head_recent">Stop. An unknown number just called you.</string>
+    <string name="upi_pause_body">You just opened %1$s. Scammers pretend to be police, your bank or customs, then ask you to open your UPI app and pay while they stay on the line.</string>
+    <string name="upi_pause_fact_live">On a call with %1$s · %2$d min</string>
+    <string name="upi_pause_fact_recent">Call from %1$s ended %2$d min ago</string>
+    <string name="upi_pause_reports">%1$d Thehro users reported this number as a scam</string>
+    <string name="upi_pause_never">Real police, banks and RBI never ask you to pay or share an OTP on a call.</string>
+    <string name="upi_pause_hang_up">I will hang up first</string>
+    <string name="upi_pause_leave">Leave the payment for now</string>
+    <string name="upi_pause_call_trusted">Call %1$s first</string>
+    <string name="upi_pause_check">Is this a scam? Check the call</string>
+    <string name="upi_pause_know">I know this caller, continue to %1$s</string>
+    <string name="upi_guard_title">Step in when a UPI app opens during a risky call</string>
+    <string name="upi_guard_body">If you open Google Pay, PhonePe, Paytm or a bank app while an unknown number is on the line, or just after, Thehro shows a stop screen over it. It sees app names only, never your screen.</string>
+    <string name="upi_guard_usage">Usage access</string>
+    <string name="upi_guard_overlay">Show over other apps</string>
+    <string name="upi_apps_row">UPI apps on calls</string>
 </resources>

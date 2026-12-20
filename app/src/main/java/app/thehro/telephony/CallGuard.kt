@@ -140,6 +140,8 @@ object CallGuard {
             }
             "IDLE" -> end(context, now)
         }
+        // Around a risky call, watch for a UPI app coming to the front (stops by itself once the call window passes).
+        UpiAppWatch.start(context)
     }
 
     fun onInternetCall(context: Context, active: Boolean, now: Long = System.currentTimeMillis()) {
@@ -149,6 +151,7 @@ object CallGuard {
             prefs.edit().putString("kind", "internet").putBoolean("answered", true).putLong("started_at", now).apply()
             show(context, Caller.INTERNET, ringing = false)
         } else if (prefs.getString("kind", null) == "internet") end(context, now)
+        UpiAppWatch.start(context)
     }
 
     private fun end(context: Context, now: Long) {

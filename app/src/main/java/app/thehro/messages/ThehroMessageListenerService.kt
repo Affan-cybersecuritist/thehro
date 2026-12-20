@@ -28,6 +28,8 @@ class ThehroMessageListenerService : NotificationListenerService() {
         if (Build.VERSION.SDK_INT >= 31) getSystemService(android.media.AudioManager::class.java).addOnModeChangedListener(mainExecutor, audioModeListener)
         // Messages that arrived while the phone had stopped Thehro are still in the shade: check them now.
         runCatching { activeNotifications }.getOrNull()?.forEach { onNotificationPosted(it) }
+        // This service keeps Thehro alive in the background, so the UPI-app watcher started by a call keeps running.
+        app.thehro.telephony.UpiAppWatch.start(this)
     }
     override fun onListenerDisconnected() {
         connected = false

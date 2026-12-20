@@ -26,6 +26,10 @@ adb wait-for-device
 adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
 adb install -r -g "$APK" || exit 1
 for p in READ_PHONE_STATE READ_CONTACTS RECEIVE_SMS POST_NOTIFICATIONS READ_CALL_LOG; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
+# What a user turns on in Settings > "Step in when a UPI app opens during a risky call".
+adb shell appops set $PKG GET_USAGE_STATS allow
+adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow
+adb shell cmd notification allow_listener $PKG/$PKG.messages.ThehroMessageListenerService
 adb shell cmd role add-role-holder android.app.role.CALL_SCREENING $PKG 0
 adb shell cmd role get-role-holders android.app.role.CALL_SCREENING
 # Skip the welcome pages: a returning user named Kamala.
@@ -71,6 +75,19 @@ check "the payment is held" "Hold risky payment"
 check "the call that just ended counts after hang-up" "called you"
 check "the SMS from the caller is linked to the payment" "came from the number that called you"
 check "the UPI ID from the scam SMS is flagged" "sent to you in a message that looks like a scam"
+
+log "== Right after the unknown call, the user opens a UPI app (this emulator build treats Settings as one)"
+adb shell input keyevent KEYCODE_HOME; sleep 2
+adb shell am start -a android.settings.SETTINGS
+sleep 6
+: > "$OUT/ui.txt"
+dump_text
+adb exec-out screencap -p > "$OUT/upi-pause.png"
+cat "$OUT/ui.txt"
+check "Thehro steps in front of the UPI app after the unknown call" "An unknown number just called you"
+check "the pause screen offers to check the call" "Is this a scam? Check the call"
+tap_text "I know this caller, continue to Test UPI app"
+adb shell input keyevent KEYCODE_HOME; sleep 2
 
 log "== The user makes an outgoing call, then opens Activity > Calls"
 adb shell am start -a android.intent.action.CALL -d tel:1234567890

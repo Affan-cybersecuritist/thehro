@@ -559,4 +559,25 @@
     <string name="qc_reported_few">%1$d தெஹ்ரோ பயனர்(கள்) இந்த UPI ID-ஐப் புகார் செய்தனர். சில புகார்கள் தவறாக இருக்கலாம்: பணம் செலுத்தும் முன் அந்த நபரிடம் கேளுங்கள்.</string>
     <string name="qc_handle_unknown">தெஹ்ரோவுக்கு %1$s இன்னும் தெரியாது. சிறிய வங்கிகளுக்கு இது சாதாரணம்; இது தானாக எச்சரிக்கை அல்ல.</string>
     <string name="cc_named_by_ai">அவர்கள் சொன்னதிலிருந்து தெஹ்ரோ AI கண்டறிந்தது</string>
+    <string name="upi_pause_channel">ஆபத்தான அழைப்பின்போது UPI ஆப் திறக்கப்பட்டது</string>
+    <string name="upi_pause_title_live">நில்லுங்கள்: தெரியாத அழைப்பின்போது %1$s திறந்தீர்கள்</string>
+    <string name="upi_pause_title_recent">நில்லுங்கள்: தெரியாத அழைப்புக்குப் பிறகு உடனே %1$s திறந்தீர்கள்</string>
+    <string name="upi_pause_notif">மோசடிக்காரர்கள் அழைப்பில் இருந்தபடியே UPI ஆப்பைத் திறக்கச் சொல்வார்கள். முதலில் அழைப்பைத் துண்டியுங்கள். காரணம் அறிய தட்டவும்.</string>
+    <string name="upi_pause_head_live">நில்லுங்கள். நீங்கள் தெரியாத எண்ணுடன் அழைப்பில் இருக்கிறீர்கள்.</string>
+    <string name="upi_pause_head_recent">நில்லுங்கள். ஒரு தெரியாத எண் இப்போதுதான் அழைத்தது.</string>
+    <string name="upi_pause_body">நீங்கள் இப்போது %1$s திறந்தீர்கள். மோசடிக்காரர்கள் போலீஸ், வங்கி அல்லது சுங்கத்துறை என்று சொல்லி, அழைப்பில் இருந்தபடியே UPI ஆப்பில் பணம் அனுப்பச் சொல்வார்கள்.</string>
+    <string name="upi_pause_fact_live">%1$s உடன் அழைப்பில் · %2$d நிமிடம்</string>
+    <string name="upi_pause_fact_recent">%1$s அழைப்பு %2$d நிமிடம் முன்பு முடிந்தது</string>
+    <string name="upi_pause_reports">%1$d Thehro பயனர்கள் இந்த எண்ணை மோசடி என்று புகாரளித்துள்ளனர்</string>
+    <string name="upi_pause_never">உண்மையான போலீஸ், வங்கி, RBI ஒருபோதும் அழைப்பில் பணமோ OTP-யோ கேட்காது.</string>
+    <string name="upi_pause_hang_up">முதலில் அழைப்பைத் துண்டிக்கிறேன்</string>
+    <string name="upi_pause_leave">இப்போதைக்கு பணம் அனுப்ப வேண்டாம்</string>
+    <string name="upi_pause_call_trusted">முதலில் %1$s-ஐ அழையுங்கள்</string>
+    <string name="upi_pause_check">இது மோசடியா? அழைப்பைச் சரிபாருங்கள்</string>
+    <string name="upi_pause_know">இவரை எனக்குத் தெரியும், %1$s-க்குத் தொடர்க</string>
+    <string name="upi_guard_title">ஆபத்தான அழைப்பின்போது UPI ஆப் திறந்தால் தடுத்து நிறுத்து</string>
+    <string name="upi_guard_body">தெரியாத எண்ணுடன் அழைப்பில் இருக்கும்போதோ அதற்குப் பிறகு உடனேயோ Google Pay, PhonePe, Paytm அல்லது வங்கி ஆப்பைத் திறந்தால், Thehro அதன் மேல் நிறுத்தும் திரையைக் காட்டும். ஆப் பெயரை மட்டுமே பார்க்கும், உங்கள் திரையை அல்ல.</string>
+    <string name="upi_guard_usage">பயன்பாட்டு அணுகல்</string>
+    <string name="upi_guard_overlay">மற்ற ஆப்களின் மேல் காட்டு</string>
+    <string name="upi_apps_row">அழைப்பின்போது UPI ஆப்கள்</string>
 </resources>

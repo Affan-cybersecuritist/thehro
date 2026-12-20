@@ -246,6 +246,7 @@ class MainActivity : ComponentActivity() {
         refreshCallAndMessageAccess()
         registerCallObserver()
         remoteApp.value = installedRemoteApp()
+        app.thehro.telephony.UpiAppWatch.start(this)
         Thread { app.thehro.data.WebLink.sendHistoryOnce(applicationContext) }.start()
         // Notes contacts saved since the last look, so a number saved this week isn't trusted yet.
         Thread { app.thehro.data.ContactBook.refresh(applicationContext) }.start()
@@ -1333,6 +1334,8 @@ private fun FinalistHomeScreen(
                         if (demoMode) null else if (!messageMonitoringEnabled) onSetupMessageMonitoring else { { openBackgroundSettings(ctx) } },
                         s(if (!messageMonitoringEnabled) R.string.turn_on else R.string.fix))
                     MonitorRow(s(R.string.trusted_person), if (demoMode) s(R.string.priya_demo) else trustedName.ifBlank { s(R.string.not_chosen) }, trustedName.isNotBlank() || demoMode, if (demoMode) null else { { onScreenChange("guardian") } }, s(R.string.choose))
+                    val upiWatch = demoMode || (app.thehro.telephony.UpiAppWatch.enabled(ctx) && app.thehro.telephony.UpiAppWatch.hasUsageAccess(ctx))
+                    MonitorRow(s(R.string.upi_apps_row), s(if (upiWatch) R.string.watching else R.string.off), upiWatch, if (demoMode) null else { { onScreenChange("settings") } })
                 }
                 if (!demoMode && automaticMessageSignal != null) {
                     val mins = ((System.currentTimeMillis() - automaticMessageSignal.observedAt) / 60_000).coerceAtLeast(0)
@@ -1448,6 +1451,24 @@ private fun FinalistHomeScreen(
                 }
                 // A browser that signed itself out shows as signed out here too.
                 LaunchedEffect(Unit) { if (linkedAt != null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.thehro.data.WebLink.browserSignedOut(ctx) } }
+                // Stepping in front of Google Pay or PhonePe when one opens during a risky call: two Android permissions, shown with their state.
+                var upiGuardOn by remember { mutableStateOf(app.thehro.telephony.UpiAppWatch.enabled(ctx)) }
+                var usageOk by remember { mutableStateOf(app.thehro.telephony.UpiAppWatch.hasUsageAccess(ctx)) }
+                var overlayOk by remember { mutableStateOf(app.thehro.telephony.UpiAppWatch.canShowOverApps(ctx)) }
+                LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1500); usageOk = app.thehro.telephony.UpiAppWatch.hasUsageAccess(ctx); overlayOk = app.thehro.telephony.UpiAppWatch.canShowOverApps(ctx) } }
+                SettingsSection(s(R.string.upi_guard_title)) {
+                    Text(s(R.string.upi_guard_body), style = MaterialTheme.typography.bodySmall, color = Color(0xFF667085), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    SettingsRow(s(R.string.upi_guard_title), onOff(upiGuardOn)) { upiGuardOn = !upiGuardOn; app.thehro.telephony.UpiAppWatch.setEnabled(ctx, upiGuardOn) }
+                    if (upiGuardOn) {
+                        SettingsRow(s(R.string.upi_guard_usage), if (usageOk) "✓" else s(R.string.turn_on)) {
+                            runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS, android.net.Uri.parse("package:${ctx.packageName}"))) }
+                                .onFailure { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)) } }
+                        }
+                        SettingsRow(s(R.string.upi_guard_overlay), if (overlayOk) "✓" else s(R.string.turn_on)) {
+                            runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${ctx.packageName}"))) }
+                        }
+                    }
+                }
                 SettingsSection(s(R.string.section_computer)) {
                     if (linkedAt == null) {
                         Text(s(R.string.computer_intro),

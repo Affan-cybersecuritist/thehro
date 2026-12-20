@@ -559,4 +559,25 @@
     <string name="qc_reported_few">%1$d ठहरो उपयोगकर्ता(ओं) ने इस UPI ID की रिपोर्ट की। कुछ रिपोर्ट गलती हो सकती हैं: भुगतान से पहले उस व्यक्ति से पूछें।</string>
     <string name="qc_handle_unknown">ठहरो अभी %1$s को नहीं जानता। छोटे बैंकों के लिए यह आम है; यह अपने आप में चेतावनी नहीं है।</string>
     <string name="cc_named_by_ai">ठहरो AI ने उनकी बातों से पहचाना</string>
+    <string name="upi_pause_channel">जोखिम वाली कॉल के दौरान UPI ऐप खुला</string>
+    <string name="upi_pause_title_live">रुकिए: अज्ञात कॉल के दौरान आपने %1$s खोला</string>
+    <string name="upi_pause_title_recent">रुकिए: अज्ञात कॉल के ठीक बाद आपने %1$s खोला</string>
+    <string name="upi_pause_notif">ठग कॉल पर बने रहते हुए आपसे UPI ऐप खुलवाते हैं। पहले कॉल काटें। वजह देखने के लिए टैप करें।</string>
+    <string name="upi_pause_head_live">रुकिए। आप एक अज्ञात नंबर से कॉल पर हैं।</string>
+    <string name="upi_pause_head_recent">रुकिए। अभी एक अज्ञात नंबर से कॉल आया था।</string>
+    <string name="upi_pause_body">आपने अभी %1$s खोला। ठग पुलिस, बैंक या कस्टम्स बनकर कॉल पर बने रहते हैं और आपसे UPI ऐप खोलकर पैसे भेजने को कहते हैं।</string>
+    <string name="upi_pause_fact_live">%1$s से कॉल पर · %2$d मिनट</string>
+    <string name="upi_pause_fact_recent">%1$s की कॉल %2$d मिनट पहले खत्म हुई</string>
+    <string name="upi_pause_reports">%1$d Thehro यूज़र्स ने इस नंबर को स्कैम बताया है</string>
+    <string name="upi_pause_never">असली पुलिस, बैंक और RBI कभी कॉल पर पैसे या OTP नहीं मांगते।</string>
+    <string name="upi_pause_hang_up">पहले कॉल काटें</string>
+    <string name="upi_pause_leave">पेमेंट अभी रहने दें</string>
+    <string name="upi_pause_call_trusted">पहले %1$s को कॉल करें</string>
+    <string name="upi_pause_check">क्या यह स्कैम है? कॉल जांचें</string>
+    <string name="upi_pause_know">ये मेरे जान-पहचान वाले हैं, %1$s पर जारी रखें</string>
+    <string name="upi_guard_title">जोखिम वाली कॉल के दौरान UPI ऐप खुलने पर रोकें</string>
+    <string name="upi_guard_body">अगर अज्ञात नंबर से कॉल के दौरान या ठीक बाद आप Google Pay, PhonePe, Paytm या बैंक ऐप खोलते हैं, तो Thehro उसके ऊपर रुकने की स्क्रीन दिखाता है। यह सिर्फ ऐप का नाम देखता है, आपकी स्क्रीन नहीं।</string>
+    <string name="upi_guard_usage">यूसेज एक्सेस</string>
+    <string name="upi_guard_overlay">दूसरे ऐप्स के ऊपर दिखाएं</string>
+    <string name="upi_apps_row">कॉल पर UPI ऐप्स</string>
 </resources>

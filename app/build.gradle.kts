@@ -24,6 +24,8 @@ android {
             // CI's emulator test (.github/workflows/emulator-e2e.yml) runs on x86_64; judges' APKs stay ARM64-only.
             if (project.hasProperty("thehroEmulator")) abiFilters += "x86_64"
         }
+        // Only the emulator test build treats Android's Settings app as a UPI app, so CI can open one; judges' APKs get "".
+        buildConfigField("String", "TEST_UPI_PACKAGE", if (project.hasProperty("thehroEmulator")) "\"com.android.settings\"" else "\"\"")
     }
 
     compileOptions {
@@ -34,7 +36,7 @@ android {
         compilerOptions { jvmTarget.set(JvmTarget.JVM_21) }
     }
 
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 
     buildTypes {
         release {

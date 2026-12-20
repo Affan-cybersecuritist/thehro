@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <queries>
         <!-- Lets Thehro see which app is the default SMS app (Android 11+ hides it otherwise), so SMS notifications are checked. -->
         <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="smsto" /></intent>
@@ -24,6 +25,10 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Which app is in front, only around a risky call, to step in when a UPI app opens. App names only. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <application
         android:allowBackup="false"
@@ -58,6 +63,14 @@
         </activity>
 
         <activity android:name=".QrScannerActivity" android:exported="false" />
+        <activity
+            android:name=".UpiPauseActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="app.thehro.pause"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
 
         <service
             android:name=".telephony.ThehroCallScreeningService"
