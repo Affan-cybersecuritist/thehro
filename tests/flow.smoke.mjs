@@ -182,5 +182,16 @@ await sleep(300);
 expect($('.screen.hold') && /Take a few minutes before you pay/.test(text()) && !/The call has ended/.test(text()) && !/Demo speed/.test(text()),
   'browser mode holds in real time and does not say a call ended when there was none');
 
+// 8. Home counts each payment once: a hold and its cancel are one payment
+click('[data-action="cancel"]');
+click('[data-action="home"]');
+{
+  const ledger = JSON.parse(localStorage.getItem('thehro-v1')).ledger;
+  const today = ledger.filter((e) => new Date(e.at).toDateString() === new Date().toDateString());
+  const once = today.filter((e) => e.event === 'held' || e.event === 'blocked' || (e.event === 'released' && e.note === 'after the check')).length;
+  const shown = Number($('.stats div b').textContent);
+  expect(shown === once && shown < today.length, `Home counts ${shown} payments for ${today.length} history entries`);
+}
+
 console.log('all flows passed');
 process.exit(0);

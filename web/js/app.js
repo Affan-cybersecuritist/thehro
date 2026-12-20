@@ -342,6 +342,8 @@ const screens = {
     const phoneToday = link ? phoneFeed.filter((e) => isToday(e.at)) : [];
     const row = (label, value, on, action) => `<${action ? `button data-action="${action}"` : 'div'} class="mon-row"><span><i class="${on ? 'on' : 'off'}"></i>${esc(label)}</span><b class="${on ? 'on' : 'off'}">${esc(value)}</b></${action ? 'button' : 'div'}>`;
     const stat = (n, label) => `<div><b>${n}</b><span>${esc(label)}</span></div>`;
+    // One payment is one entry: a hold's later release or cancel is the same payment, not another one.
+    const isPayment = (e) => e.event === 'held' || e.event === 'blocked' || (e.event === 'released' && e.note === 'after the check');
     return `<section class="screen home">
       ${pending}
       <div class="hello"><h1>${esc(t(l, 'namaste', state.user.name))}</h1></div>
@@ -351,7 +353,7 @@ const screens = {
         <small>${esc(t(l, 'checkedToday'))}</small>
         <div class="stats">${link
           ? stat(phoneToday.filter((e) => e.kind === 'call').length, t(l, 'statCalls')) + stat(phoneToday.filter((e) => e.kind === 'payment' && e.warning).length + today.filter((e) => e.event === 'held').length, t(l, 'statHeld')) + stat(phoneToday.filter((e) => e.warning).length + today.filter((e) => e.event === 'held' || e.event === 'blocked').length, t(l, 'statWarnings'))
-          : stat(today.length, t(l, 'statPayments')) + stat(today.filter((e) => e.event === 'held').length, t(l, 'statHeld')) + stat(today.filter((e) => e.event === 'held' || e.event === 'blocked').length, t(l, 'statWarnings'))}</div>
+          : stat(today.filter(isPayment).length, t(l, 'statPayments')) + stat(today.filter((e) => e.event === 'held').length, t(l, 'statHeld')) + stat(today.filter((e) => e.event === 'held' || e.event === 'blocked').length, t(l, 'statWarnings'))}</div>
         ${link ? row(t(l, 'rowCalls'), t(l, link.calls ? 'rowOnPhone' : 'rowOffPhone'), link.calls, 'settings')
           : row(t(l, 'rowCalls'), simCall ? t(l, 'rowSimulated') : t(l, 'rowAndroidOnly'), simCall, simCall ? 'open-panel' : 'sign-in-phone')}
         ${link ? row(t(l, 'rowMessages'), t(l, link.messages ? 'rowOnPhone' : 'rowOffPhone'), link.messages, 'settings')
@@ -998,7 +1000,7 @@ function runCheck() {
 
 function release(via) {
   const src = state.hold || state.draft;
-  const how = { helper: "early, with Priya's code", timer: 'after the wait', check: 'after the check' }[via];
+  const how = { helper: `early, with ${state.helper.name}'s code`, timer: 'after the wait', check: 'after the check' }[via];
   if (how) logEvent('released', src, how);
   state.released = { vpa: src.vpa, name: src.name, amount: src.amount, via };
   state.hold = null;
