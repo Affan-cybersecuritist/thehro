@@ -50,7 +50,7 @@ India recorded **28.15 lakh cyber fraud cases in 2025 and lost ₹22,495 crore**
 Thehro's own rules decide every payment. They run on the phone, offline, and are unit-tested. AI is a second opinion on messages only:
 
 - **When:** only for a message the rules are unsure about, meaning one that mentions money, a link, a payment or an OTP but is not already flagged. Ordinary chats, clear scams (already flagged) and bank or operator texts from registered senders (`AX-HDFCBK`, `AT-650025-P`) skip it, unless the rules already saw a scam sign.
-- **How:** the phone masks OTPs and account numbers, then sends the text to a Supabase Edge Function (`supabase/functions/explain`) together with plain facts it already checked: whether the sender is saved, a registered business or an unsaved number, whether that number just called, and what the rules found. The function calls Gemini, with Groq as the backup, names the scam script it sees (digital arrest, courier, KYC, electricity, fake buyer, prize, task job, video blackmail) and answers in English, Hindi or Tamil. It has three modes: a message, what a caller said (Check a call) and why a payment was paused (the hold screen). The API keys live only in Supabase secrets, never in the app or this repository.
+- **How:** the phone masks OTPs and account numbers, then sends the text to a Supabase Edge Function (`supabase/functions/explain`) together with plain facts it already checked: whether the sender is saved, a registered business or an unsaved number, whether that number just called, and what the rules found. The function asks OpenRouter's lowest-cost model (gpt-oss-20b) first, then Gemini, then Groq if one is down, names the scam script it sees (digital arrest, courier, KYC, electricity, fake buyer, prize, task job, video blackmail) and answers in English, Hindi or Tamil. It has three modes: a message, what a caller said (Check a call) and why a payment was paused (the hold screen). The API keys live only in Supabase secrets, never in the app or this repository.
 - **Limits:** each phone gets up to 100 AI checks a day, 1,000 for everyone together. Only signed-in Thehro installs can call it.
 - **Power:** AI can add a warning, never remove one, so a scammer cannot talk it out of an alert. It can be turned off in Settings.
 
@@ -67,6 +67,15 @@ Thehro's own rules decide every payment. They run on the phone, offline, and are
 | Screen sharing | AnyDesk, TeamViewer, RustDesk and AirDroid detected; payment screens block screenshots | Simulated in the demo |
 
 ## Screenshots
+
+**Demo video (3 min, two real phones):** https://drive.google.com/file/d/1skIPQZ90zPjyYpF_ggmZPAf7PCFXf7pm/view
+
+Real phones, release v0.2.85 (parent's phone on the left of the demo, scammer's phone on the right):
+
+| Stop screen when Google Pay opens on an unknown call | Payment held: the call is still on | He hung up: the 30-minute wait starts | Trusted person's page: the one-time code |
+|---|---|---|---|
+| ![Stop screen over Google Pay](docs/screenshots/live-stop-screen.png) | ![Hold screen, call still on](docs/screenshots/live-hold-call-on.png) | ![Hold screen, cooling after the call](docs/screenshots/live-hold-cooling.png) | ![Trusted person's page with the release code](docs/screenshots/live-trusted-person-code.png) |
+
 
 | Web on a laptop | |
 |---|---|
