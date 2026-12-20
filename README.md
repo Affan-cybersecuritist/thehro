@@ -11,7 +11,7 @@ iQOO Builders Cup, India Edition 2026 · FinTech and Commerce · Mohamed Affan H
 
 **Demo video (3 min, two real phones):** https://drive.google.com/file/d/1L1IBjzM08UuYPnntEOulikQp78IsZYq9/view
 
-Screenshots from real phones (release v0.2.86):
+Screenshots from the real phones in the demo video:
 
 | Stop screen when Google Pay opens on an unknown call | Payment held: the call is still on | He hung up: the 30-minute wait starts | Trusted person's page: the one-time code |
 |---|---|---|---|
