@@ -4,12 +4,18 @@
 
 Scammers don't hack your phone. They keep you on a call ("CBI", "your bank", "customs") until you pay. Thehro sees the call, the scary message and the QR together, and holds the payment while the call is still on. The wait starts only after you hang up, restarts if they call back, and a trusted person can release it early with a one-time code.
 
-- **Android app (APK):** [download the latest build](https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk) (Android 10+, 64-bit phones, beta). Open the link in Chrome on the phone itself and tap the file to install; a copy forwarded over WhatsApp or Bluetooth can arrive cut short and Android then only says "App not installed".
-
-  **If Play Protect says "App blocked to protect your device":** in India, Google Play Protect blocks every app installed from outside the Play Store that asks to read SMS or notifications. Thehro needs both to catch the scam message, so it is blocked like any such app. To install: Play Store → your profile picture → Play Protect → settings (gear) → turn off "Scan apps with Play Protect" → install `thehro.apk` → turn it back on. Not on Android, or short on time? The web app and the demo video show the same flow.
-
-  **If the switches for message checks, Usage access or "Display over other apps" are greyed out ("Restricted setting"):** Android 13+ restricts these for every app installed from a file. Tap the greyed switch once, then phone Settings → Apps → Thehro → ⋮ (top right) → "Allow restricted settings", confirm, and turn the switches on.
+- **Android app (APK):** [download the latest build](https://github.com/Affan-cybersecuritist/thehro/releases/latest/download/thehro.apk) (Android 10+, 64-bit phones, beta). Android will show a few warnings for an app from outside the Play Store: see **Installing the APK** just below.
 - **Web app:** https://affan-cybersecuritist.github.io/thehro/ (one-minute guided demo, or sign in with your phone like WhatsApp Web)
+
+**Installing the APK** (about two minutes):
+
+1. Open the download link in Chrome on the phone itself and tap the file. A copy forwarded over WhatsApp or Bluetooth can arrive cut short, and Android then only says "App not installed".
+2. If Play Protect warns that the app is unknown or unsafe: tap **More details → Install anyway**.
+3. If Play Protect says **"App blocked to protect your device"**: in India, Play Protect blocks every app installed from a file that asks to read SMS or notifications, and Thehro needs both to catch the scam message. Play Store → your profile picture → Play Protect → settings (gear) → turn off "Scan apps with Play Protect" → install `thehro.apk` → turn scanning back on.
+4. If the switches for message checks, notifications, Usage access or "Display over other apps" are greyed out ("Restricted setting", Android 13+): tap the greyed switch once, then phone Settings → Apps → Thehro → ⋮ (top right) → **Allow restricted settings**, confirm, and turn the switches on.
+5. Then turn on **Usage access** and **Display over other apps** when Thehro asks. These let it put the stop screen over Google Pay, PhonePe and other UPI apps during a call.
+
+Not on Android, or short on time? The web app and the demo video show the same flow.
 
 iQOO Builders Cup, India Edition 2026 · FinTech and Commerce · Mohamed Affan H, Chennai Institute of Technology
 
