@@ -1,0 +1,59 @@
+#!/bin/sh
+# End-to-end check on an Android emulator: a real (emulated) phone call from an unsaved number, hang-up,
+# an SMS from that same number carrying a UPI ID, then a UPI payment to that ID. Thehro must hold it and say why.
+set -u
+APK="${1:-app/build/outputs/apk/debug/app-debug.apk}"
+OUT="${2:-e2e-out}"
+mkdir -p "$OUT"
+PKG=app.thehro
+CALLER=9876543210
+fail=0
+log() { printf '%s\n' "$*"; }
+check() { if grep -q "$2" "$OUT/ui.txt"; then log "PASS: $1"; else log "FAIL: $1 (looked for: $2)"; fail=1; fi; }
+
+adb wait-for-device
+adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
+adb install -r -g "$APK" || exit 1
+for p in READ_PHONE_STATE READ_CONTACTS RECEIVE_SMS POST_NOTIFICATIONS READ_CALL_LOG; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
+adb shell cmd role add-role-holder android.app.role.CALL_SCREENING $PKG 0
+adb shell cmd role get-role-holders android.app.role.CALL_SCREENING
+# Skip the welcome pages: a returning user named Kamala.
+adb shell "run-as $PKG mkdir -p shared_prefs"
+printf '%s' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><boolean name=\"complete\" value=\"true\" /><string name=\"user_name\">Kamala</string></map>" > "$OUT/intro.xml"
+adb push "$OUT/intro.xml" /data/local/tmp/intro.xml
+adb shell "run-as $PKG cp /data/local/tmp/intro.xml shared_prefs/thehro_intro.xml"
+adb shell am start -n $PKG/.MainActivity
+sleep 8
+adb shell input keyevent KEYCODE_HOME
+
+log "== Incoming call from an unsaved number, answered, then hung up"
+adb emu gsm call $CALLER
+sleep 6
+adb emu gsm accept $CALLER
+sleep 75
+adb emu gsm cancel $CALLER
+sleep 5
+adb shell "run-as $PKG cat shared_prefs/call_context.xml" | tee "$OUT/call_context.xml"
+
+log "== The same number sends an SMS with a UPI ID"
+adb emu sms send $CALLER "Sir this is SBI. Your account will be blocked today. Pay the verification fee urgently to sbi.verify@ybl"
+sleep 8
+adb shell "run-as $PKG cat shared_prefs/thehro_message_signal.xml" | tee "$OUT/message_signal.xml"
+
+log "== The user pays that UPI ID"
+adb shell am start -a android.intent.action.VIEW -d "'upi://pay?pa=sbi.verify@ybl&pn=SBI%20Verification&am=2000'" $PKG
+sleep 12
+: > "$OUT/ui.txt"
+for i in 1 2 3 4; do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -o 'text="[^"]*"' >> "$OUT/ui.txt"
+  adb exec-out screencap -p > "$OUT/screen-$i.png"
+  adb shell input swipe 540 1700 540 700 400
+  sleep 2
+done
+cat "$OUT/ui.txt"
+check "the payment is held" "Hold risky payment"
+check "the call that just ended counts after hang-up" "called you"
+check "the SMS from the caller is linked to the payment" "came from the number that called you"
+check "the UPI ID from the scam SMS is flagged" "sent to you in a message that looks like a scam"
+exit $fail

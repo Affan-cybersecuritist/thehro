@@ -19,7 +19,11 @@ android {
         versionName = "0.14.0"
         // This judge-facing APK currently supports ARM64 Android phones only.
         // 32-bit ARM and x86 emulator ABIs are not packaged.
-        ndk { abiFilters += "arm64-v8a" }
+        ndk {
+            abiFilters += "arm64-v8a"
+            // CI's emulator test (.github/workflows/emulator-e2e.yml) runs on x86_64; judges' APKs stay ARM64-only.
+            if (project.hasProperty("thehroEmulator")) abiFilters += "x86_64"
+        }
     }
 
     compileOptions {
