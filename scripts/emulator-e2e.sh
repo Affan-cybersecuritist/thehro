@@ -131,4 +131,34 @@ for i in 1 2; do adb shell input swipe $X $FROM $X $TO 500; sleep 2; dump_text; 
 adb exec-out screencap -p > "$OUT/messages.png"
 cat "$OUT/ui.txt"
 check "the scam SMS is in the Messages screen" "sbi.verify@ybl"
+# Deck screenshots (screens branch only): a live call, a payment to a "CBI safe account", the hold, Home during the call.
+if [ "${PRINT_SHOTS:-}" = 1 ]; then
+  log "== Extra screens for the pitch deck"
+  adb shell dumpsys deviceidle whitelist +$PKG >/dev/null 2>&1
+  adb emu gsm call 9123456780; sleep 4; adb emu gsm accept 9123456780; sleep 25
+  adb shell am start -a android.intent.action.VIEW -d "'upi://pay?pa=cbi.safe.acct@ybl&pn=CBI%20Safe%20Account&am=48000'" $PKG
+  sleep 12
+  if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent KEYCODE_BACK; sleep 2; fi
+  adb exec-out screencap -p > "$OUT/deck-review-1.png"
+  adb shell input swipe $X $FROM $X $TO 500; sleep 2
+  adb exec-out screencap -p > "$OUT/deck-review-2.png"
+  for i in 1 2 3 4 5 6 7 8; do
+    if tap_text "Hold risky payment"; then break; fi
+    adb shell input swipe $X $FROM $X $TO 500; sleep 2
+  done
+  sleep 5
+  adb exec-out screencap -p > "$OUT/deck-hold-1.png"
+  adb shell input swipe $X $FROM $X $TO 500; sleep 2
+  adb exec-out screencap -p > "$OUT/deck-hold-2.png"
+  adb shell input swipe $X $FROM $X $TO 500; sleep 2
+  adb exec-out screencap -p > "$OUT/deck-hold-3.png"
+  adb emu gsm cancel 9123456780; sleep 8
+  adb exec-out screencap -p > "$OUT/deck-hold-after.png"
+  for f in upi-pause home-story calls messages screen-1 screen-2 screen-3 deck-review-1 deck-review-2 deck-hold-1 deck-hold-2 deck-hold-3 deck-hold-after; do
+    [ -f "$OUT/$f.png" ] || continue
+    echo "=====SHOT $f"
+    base64 -w 3000 "$OUT/$f.png"
+    echo "=====END $f"
+  done
+fi
 exit $fail

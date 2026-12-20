@@ -39,6 +39,8 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon assembleDebug -PthehroEmulator
+        env:
+          THEHRO_DEMO_CAPTURE: '1'
       - name: Run the scam story on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -47,7 +49,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: ./scripts/emulator-e2e.sh app/build/outputs/apk/debug/app-debug.apk e2e-out
+          script: PRINT_SHOTS=1 ./scripts/emulator-e2e.sh app/build/outputs/apk/debug/app-debug.apk e2e-out
       - name: Keep the screenshots and logs
         if: always()
         uses: actions/upload-artifact@v4
