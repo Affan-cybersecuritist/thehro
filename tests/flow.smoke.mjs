@@ -26,6 +26,7 @@ const expect = (cond, msg) => { if (!cond) { console.log('FAIL:', msg, '\n', tex
 // 0. Choose a mode directly; no fake login or OTP is presented.
 expect(/Start the guided demo/.test(text()) && /Pay from this browser/.test(text()), 'mode chooser is the first screen');
 expect($('.path-help') && /Scan a payment QR/.test($('.path-help').textContent) && /browser cannot see calls or messages/.test($('.path-help').textContent), 'startup quick guide explains the browser and Android boundaries');
+expect($('#app').dataset.screen === 'login' && /\.app\[data-screen="login"\] \.app-nav \{ visibility: hidden; \}/.test(readFileSync(path.join(here, '..', 'web', 'css', 'app.css'), 'utf8')), 'the menu is hidden on the start screen, where it would do nothing');
 const savedBeforeDemo = localStorage.getItem('thehro-v1');
 click('[data-action="enter-demo"]');
 expect($('#tour') && /Meet Kamala/.test($('#tour').textContent) && $('#tour.centered'), 'guided demo opens straight into the story tour');

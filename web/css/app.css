@@ -483,6 +483,8 @@ h2 { font-size: 20px; line-height: 1.25; font-weight: 600; }
 
 /* A trusted person's real pages: no demo navigation or demo panel. */
 body.trusted .app-nav, body.trusted #situation-toggle, body.trusted #situation { display: none; }
+/* The start screen has its own three choices; the menu would only lead back to it. */
+.app[data-screen="login"] .app-nav { visibility: hidden; }
 
 /* ---------- Phone-style Home, Activity and Settings (same shapes and colours as the Android app) ---------- */
 .shield-card { display: flex; flex-direction: column; gap: 12px; padding: 20px; border-radius: 28px; color: #fff;
