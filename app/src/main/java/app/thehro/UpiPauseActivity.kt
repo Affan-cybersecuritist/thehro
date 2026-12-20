@@ -77,13 +77,13 @@ class UpiPauseActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 Box(Modifier.fillMaxSize().background(Color(0xFF14213D)).padding(22.dp)) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Spacer(Modifier.height(24.dp))
-                        Box(Modifier.size(64.dp).background(Color(0xFFFFB020), CircleShape), contentAlignment = Alignment.Center) {
-                            Text("✋", fontSize = 30.sp)
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Spacer(Modifier.height(4.dp))
+                        Box(Modifier.size(52.dp).background(Color(0xFFFFB020), CircleShape), contentAlignment = Alignment.Center) {
+                            Text("✋", fontSize = 26.sp)
                         }
                         Text(stringResource(if (live) R.string.upi_pause_head_live else R.string.upi_pause_head_recent),
-                            color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp)
+                            color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
                         Text(stringResource(R.string.upi_pause_body, app), color = Color(0xFFD7DEEA), fontSize = 17.sp, lineHeight = 24.sp)
                         Column(Modifier.fillMaxWidth().background(Color(0xFF1F2E52), RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             val who = caller ?: stringResource(R.string.unknown_caller)
@@ -92,7 +92,6 @@ class UpiPauseActivity : ComponentActivity() {
                             if (reports > 0) Text(stringResource(R.string.upi_pause_reports, reports), color = Color(0xFFFFB4A8), fontSize = 15.sp)
                             Text(stringResource(R.string.upi_pause_never), color = Color(0xFFB8C2D6), fontSize = 14.sp)
                         }
-                        Spacer(Modifier.height(4.dp))
                         Button(onClick = { goHome() }, modifier = Modifier.fillMaxWidth().height(54.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFB020), contentColor = Color(0xFF14213D))) {
                             Text(stringResource(if (live) R.string.upi_pause_hang_up else R.string.upi_pause_leave), fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -102,6 +101,14 @@ class UpiPauseActivity : ComponentActivity() {
                             finish()
                         }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
                             Text(stringResource(R.string.upi_pause_call_trusted, trustedName ?: stringResource(R.string.trusted_person)), color = Color.White)
+                        }
+                        // The scammer's QR or UPI ID gets Thehro's check (lookalike shop IDs, scan-to-receive traps, the caller's own number).
+                        OutlinedButton(onClick = {
+                            startActivity(Intent(this@UpiPauseActivity, MainActivity::class.java).setAction(MainActivity.ACTION_SCAN_QR)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                            finish()
+                        }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                            Text(stringResource(R.string.upi_pause_scan), color = Color.White)
                         }
                         OutlinedButton(onClick = {
                             startActivity(Intent(this@UpiPauseActivity, MainActivity::class.java).setAction(MainActivity.ACTION_CHECK_CALL)

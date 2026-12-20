@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_REVIEW_SHARED_MESSAGE = "app.thehro.action.REVIEW_SHARED_MESSAGE"
         /** From the call notification: open Check a call while the caller is still talking. */
         const val ACTION_CHECK_CALL = "app.thehro.action.CHECK_CALL"
+        const val ACTION_SCAN_QR = "app.thehro.action.SCAN_QR"
         const val EXTRA_SHARED_MESSAGE = "app.thehro.extra.SHARED_MESSAGE"
     }
 
@@ -127,6 +128,7 @@ class MainActivity : ComponentActivity() {
     private val incomingPayment = mutableStateOf<Payment?>(null)
     private val reviewRecentMessage = mutableStateOf(0L)
     private val openCallCheck = mutableStateOf(0L)
+    private val openScan = mutableStateOf(0L)
     // Android 15+: someone is recording or sharing this app's screen (AnyDesk, Meet, WhatsApp screen share).
     private val screenRecorded = mutableStateOf(false)
     private var screenRecordingCallback: java.util.function.Consumer<Int>? = null
@@ -171,6 +173,7 @@ class MainActivity : ComponentActivity() {
             ?: if (intent?.action == Intent.ACTION_SEND) intent?.getStringExtra(Intent.EXTRA_TEXT) else null
         reviewRecentMessage.value = if (intent?.action == ACTION_REVIEW_SHARED_MESSAGE) System.currentTimeMillis() else 0L
         openCallCheck.value = if (intent?.action == ACTION_CHECK_CALL) System.currentTimeMillis() else 0L
+        openScan.value = if (intent?.action == ACTION_SCAN_QR) System.currentTimeMillis() else 0L
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -194,7 +197,7 @@ class MainActivity : ComponentActivity() {
                 )
             ) {
                 ThehroScreen(incomingPayment.value, sharedMessage.value, observedCall.value, remoteApp.value, callStateKnown.value, callScreeningEnabled.value,
-                    screenRecorded = screenRecorded.value,
+                    screenRecorded = screenRecorded.value, openScan = openScan.value,
                     messageMonitoringEnabled.value, messageAlertsEnabled.value, reviewRecentMessage.value, openCallCheck.value,
                     ::requestPermissionsAndRole, ::requestMessageMonitoring, ::requestMessageAlerts, store, speak = { text ->
                     val engine = tts
@@ -279,6 +282,7 @@ class MainActivity : ComponentActivity() {
         val body = intent.getStringExtra(EXTRA_SHARED_MESSAGE)
             ?: if (intent.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT) else null
         if (intent.action == ACTION_CHECK_CALL) openCallCheck.value = System.currentTimeMillis()
+        if (intent.action == ACTION_SCAN_QR) openScan.value = System.currentTimeMillis()
         if (intent.action == ACTION_REVIEW_SHARED_MESSAGE) {
             sharedMessage.value = null
             reviewRecentMessage.value = System.currentTimeMillis()
@@ -437,7 +441,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: CallSignal, remoteApp: String?, callStateKnown: Boolean, callScreeningEnabled: Boolean,
-                          screenRecorded: Boolean = false,
+                          screenRecorded: Boolean = false, openScan: Long = 0L,
                           messageMonitoringEnabled: Boolean, messageAlertsEnabled: Boolean, reviewRecentMessage: Long, openCallCheck: Long,
                           requestRole: () -> Unit, requestMessageMonitoring: () -> Unit, requestMessageAlerts: () -> Unit,
                           store: LocalStore, speak: (String) -> Unit, gemma: GemmaAnalyzer = viewModel()) {
@@ -477,6 +481,8 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
             productScreen = "review"
         }
     }
+    // "Scan the QR with Thehro first" on the pause screen over Google Pay or PhonePe opens the scanner straight away.
+    LaunchedEffect(openScan) { if (openScan > 0L) qrScanner.launch(Intent(context, QrScannerActivity::class.java)) }
     var hold by remember { mutableStateOf(stored?.state) }
     // The user can step away from a held payment to use the rest of Thehro; the hold keeps running.
     var holdHidden by remember { mutableStateOf(false) }

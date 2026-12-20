@@ -580,4 +580,5 @@
     <string name="upi_guard_usage">பயன்பாட்டு அணுகல்</string>
     <string name="upi_guard_overlay">மற்ற ஆப்களின் மேல் காட்டு</string>
     <string name="upi_apps_row">அழைப்பின்போது UPI ஆப்கள்</string>
+    <string name="upi_pause_scan">முதலில் அவர்களின் QR-ஐ Thehro-வில் ஸ்கேன் செய்யுங்கள்</string>
 </resources>

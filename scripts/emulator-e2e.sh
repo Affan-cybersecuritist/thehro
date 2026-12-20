@@ -83,6 +83,8 @@ sleep 6
 : > "$OUT/ui.txt"
 dump_text
 adb exec-out screencap -p > "$OUT/upi-pause.png"
+adb shell input swipe $X $FROM $X $TO 500; sleep 2
+dump_text
 cat "$OUT/ui.txt"
 check "Thehro steps in front of the UPI app after the unknown call" "An unknown number just called you"
 check "the pause screen offers to check the call" "Is this a scam? Check the call"

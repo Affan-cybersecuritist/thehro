@@ -581,4 +581,5 @@
     <string name="upi_guard_usage">Usage access</string>
     <string name="upi_guard_overlay">Show over other apps</string>
     <string name="upi_apps_row">UPI apps on calls</string>
+    <string name="upi_pause_scan">Scan their QR with Thehro first</string>
 </resources>

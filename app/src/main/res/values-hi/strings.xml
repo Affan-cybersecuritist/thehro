@@ -580,4 +580,5 @@
     <string name="upi_guard_usage">यूसेज एक्सेस</string>
     <string name="upi_guard_overlay">दूसरे ऐप्स के ऊपर दिखाएं</string>
     <string name="upi_apps_row">कॉल पर UPI ऐप्स</string>
+    <string name="upi_pause_scan">पहले उनका QR Thehro से स्कैन करें</string>
 </resources>
