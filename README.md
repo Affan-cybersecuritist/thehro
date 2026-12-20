@@ -72,9 +72,11 @@ Thehro's own rules decide every payment. They run on the phone, offline, and are
 |---|---|
 | ![One-minute demo intro](docs/screenshots/web-laptop-intro.png) | ![Continue on your phone](docs/screenshots/web-laptop-continue-on-phone.png) |
 
-| Android: hold screen | Web on a phone |
-|---|---|
-| ![Android hold screen](docs/screenshots/android-hold.png) | ![Web home on a phone](docs/screenshots/web-phone-home.png) |
+| Android: hold screen | Android: stop screen over a UPI app | Android: the call's story | Web on a phone |
+|---|---|---|---|
+| ![Android hold screen](docs/screenshots/android-hold.png) | ![Stop screen shown when a UPI app opens during an unknown call](docs/screenshots/android-stop-screen.png) | ![Calls screen with the call story](docs/screenshots/android-call-story.png) | ![Web home on a phone](docs/screenshots/web-phone-home.png) |
+
+Android screenshots are from the automated emulator run (Pixel 6 size) of a full scam call, SMS and payment.
 
 ## Repository layout
 
