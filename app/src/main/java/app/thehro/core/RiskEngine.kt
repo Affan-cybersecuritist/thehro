@@ -216,7 +216,7 @@ object UpiHandles {
         return !isKnown(h) && (brand.containsMatchIn(h) || official.containsMatchIn(h) || oneOffKnown(h))
     }
 
-    // A swapped QR sticker passes a glance when its handle is one letter off a real one: @okaxls, @0ksbi, @ybi.
+    // A swapped QR sticker passes a glance when its handle is one letter off a real one: @okaxls, @oksbl, @ybi.
     private fun oneOffKnown(h: String) = h.length >= 3 && known.any { it.length >= 3 && oneEdit(h, it) }
 
     /** True when a and b differ by exactly one inserted, deleted or changed character. */
