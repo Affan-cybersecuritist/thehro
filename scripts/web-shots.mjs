@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
 const base = 'http://localhost:8000/';
 const shots = [];
-const browser = await chromium.launch();
+const browser = await chromium.launch({ channel: 'chrome' });
 async function snap(page, name) { const f = `/tmp/web-${name}.png`; await page.screenshot({ path: f }); shots.push([name, f]); }
 async function run(name, viewport, scale) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: scale });

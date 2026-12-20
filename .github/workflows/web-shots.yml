@@ -2,7 +2,7 @@
 name: Web screenshots
 on:
   push:
-    branches: [screens]
+    branches: [screens-web]
 permissions:
   contents: read
 jobs:
@@ -13,5 +13,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
+      - run: npm install --no-save playwright@1.49.1
       - run: (python3 -m http.server -d web 8000 &) && sleep 2 && node scripts/web-shots.mjs
