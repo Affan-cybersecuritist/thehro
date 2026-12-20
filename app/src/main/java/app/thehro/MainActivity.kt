@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -1250,6 +1253,7 @@ private fun FinalistHomeScreen(
     // One scroll position per screen change: a new tab or screen opens at its top, not where the last one was left.
     val pageScroll = rememberScrollState()
     LaunchedEffect(screen) { pageScroll.scrollTo(0) }
+    SystemBarIcons(onLight = true)
     Surface(color = Color(0xFFF4F6FA), modifier = Modifier.fillMaxSize().imePadding()) {
       Column(Modifier.fillMaxSize().statusBarsPadding()) {
        Column(
@@ -1327,7 +1331,6 @@ private fun FinalistHomeScreen(
                 var userName by remember { mutableStateOf(namePrefs.getString("user_name", "").orEmpty()) }
                 var nameDraft by remember { mutableStateOf("") }
                 val hour = remember { java.time.LocalTime.now().hour }
-                val today = activity.filter { java.time.Instant.ofEpochMilli(it.at).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now() }
                 Text("${s(when { hour < 12 -> R.string.good_morning; hour < 17 -> R.string.good_afternoon; else -> R.string.good_evening })}${if (userName.isBlank()) "" else ", $userName"}",
                     style = MaterialTheme.typography.headlineSmall, color = ink, fontWeight = FontWeight.SemiBold)
                 // The call that is on, or just ended, and everything linked to it so far. Refreshed every few seconds while Home is open.
@@ -1365,7 +1368,7 @@ private fun FinalistHomeScreen(
                         allOn -> R.string.shield_sub_on
                         else -> R.string.shield_sub_off
                     }),
-                    stats = listOf("${today.count { it.kind == "sms" || it.kind == "whatsapp" }}" to s(R.string.stat_messages), "${today.count { it.kind == "call" }}" to s(R.string.stat_calls), "${today.count { it.warning }}" to s(R.string.stat_warnings))
+                    stats = remember(activity, demoMode) { todayCounts(ctx, activity, demoMode) }.let { c -> listOf("${c[0].first}" to s(R.string.stat_messages), "${c[1].first}" to s(R.string.stat_calls), "${c.sumOf { it.second }}" to s(R.string.stat_warnings)) }
                 ) {
                     MonitorRow(s(R.string.calls), s(when { callActive -> R.string.live_now; callRinging -> R.string.ringing; callScreeningEnabled -> R.string.watching; else -> R.string.off }), callScreeningEnabled || demoMode, if (demoMode) null else onRequestRole)
                     MonitorRow(s(R.string.sms_whatsapp), s(when { demoMode -> R.string.simulated; !messageMonitoringEnabled -> R.string.off; !listenerLive -> R.string.paused_by_phone; !batteryFree -> R.string.battery_saver; else -> R.string.watching }),
@@ -1390,8 +1393,8 @@ private fun FinalistHomeScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickAction(s(R.string.scan_pay), s(R.string.camera_or_photo), R.drawable.ic_nav_scan, Color(0xFFF2A900), Color(0xFF20180A), Modifier.weight(1f), onScan)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SmallAction(s(R.string.calls), "☎") { onScreenChange("calls") }
-                        SmallAction(s(R.string.messages), "✉") { onScreenChange("message") }
+                        SmallAction(s(R.string.calls), R.drawable.ic_phone) { onScreenChange("calls") }
+                        SmallAction(s(R.string.messages), R.drawable.ic_message) { onScreenChange("message") }
                     }
                 }
                 // Home shows what needed you; the many clean messages become one line instead of filling the card.
@@ -1422,19 +1425,15 @@ private fun FinalistHomeScreen(
                 // Big tiles that say what is inside (today's count, warnings in red) instead of three blank buttons.
                 if (!demoMode) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Each tile counts the same list its screen shows, so a tile never says 3 and opens on an empty screen.
-                    val dayAgo = System.currentTimeMillis() - 24 * 3_600_000L
-                    val todayMessages = remember(activity) { app.thehro.data.MessageInbox.load(ctx).filter { it.at > dayAgo } }
-                    val todayCalls = remember(activity) { app.thehro.data.CallBook.load(ctx).filter { it.at > dayAgo } }
-                    val todayPayments = activity.filter { it.kind == "payment" && it.at > dayAgo }
-                    listOf(Triple("✉", R.string.messages, "message") to (todayMessages.size to todayMessages.count { it.score >= app.thehro.core.AutomaticMessageMonitor.ALERT_THRESHOLD && it.verdict != "safe" }),
-                        Triple("☎", R.string.calls, "calls") to (todayCalls.size to todayCalls.count { it.verdict == "scam" || (!it.saved && !it.outgoing && it.verdict != "safe") }),
-                        Triple("₹", R.string.payments, "payments") to (todayPayments.size to todayPayments.count { it.warning })).forEach { (tile, counts) ->
+                    val tileCounts = remember(activity, demoMode) { todayCounts(ctx, activity, demoMode) }
+                    listOf(Triple(R.drawable.ic_message, R.string.messages, "message"), Triple(R.drawable.ic_phone, R.string.calls, "calls"),
+                        Triple(R.drawable.ic_rupee, R.string.payments, "payments")).zip(tileCounts).forEach { (tile, counts) ->
                         val (glyph, label, destination) = tile
                         val (total, warnings) = counts
                         Column(Modifier.weight(1f).height(132.dp).background(Color.White, RoundedCornerShape(20.dp)).clickable { onScreenChange(destination) }.padding(12.dp),
                             verticalArrangement = Arrangement.SpaceBetween) {
                             Box(Modifier.size(34.dp).background(if (warnings > 0) Color(0xFFFFE4E0) else Color(0xFFEEF1F5), CircleShape), contentAlignment = Alignment.Center) {
-                                Text(glyph, color = if (warnings > 0) Color(0xFFB42318) else ink, fontWeight = FontWeight.Bold)
+                                Icon(painterResource(glyph), contentDescription = null, tint = if (warnings > 0) Color(0xFFB42318) else ink, modifier = Modifier.size(18.dp))
                             }
                             Column {
                                 Text(s(label), style = MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1927,7 +1926,7 @@ private fun CallCard(c: app.thehro.data.CallRecord, after: List<app.thehro.data.
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(42.dp).background(color.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
-                    Text(if (c.source == "whatsapp") "W" else "☎", color = color, fontWeight = FontWeight.Bold)
+                    if (c.source == "whatsapp") Text("W", color = color, fontWeight = FontWeight.Bold) else Icon(painterResource(R.drawable.ic_phone), contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
                 }
                 Column(Modifier.weight(1f)) {
                     Text(when { c.outgoing -> s(R.string.outgoing_call); c.caller == "WhatsApp or internet call" -> s(R.string.internet_call); c.caller == "Unknown caller" -> s(R.string.unknown_caller); else -> c.caller },
@@ -2176,11 +2175,33 @@ private fun QuickAction(title: String, subtitle: String, icon: Int, background: 
     }
 }
 
+/** Dark status and navigation bar icons on a light screen, light ones on a dark screen. */
 @Composable
-private fun SmallAction(title: String, glyph: String, onClick: () -> Unit) {
+internal fun SystemBarIcons(onLight: Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    SideEffect {
+        val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+        androidx.core.view.WindowCompat.getInsetsController(window, view).run { isAppearanceLightStatusBars = onLight; isAppearanceLightNavigationBars = onLight }
+    }
+}
+
+/** Today's (total, warnings) for messages, calls and payments: the home shield and the Activity tiles count the same things. */
+private fun todayCounts(ctx: Context, activity: List<app.thehro.data.ActivityEvent>, demoMode: Boolean): List<Pair<Int, Int>> {
+    if (demoMode) return List(3) { 0 to 0 }
+    val midnight = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    val messages = app.thehro.data.MessageInbox.load(ctx).filter { it.at >= midnight }
+    val calls = app.thehro.data.CallBook.load(ctx).filter { it.at >= midnight }
+    val payments = activity.filter { it.kind == "payment" && it.at >= midnight }
+    return listOf(messages.size to messages.count { it.score >= app.thehro.core.AutomaticMessageMonitor.ALERT_THRESHOLD && it.verdict != "safe" },
+        calls.size to calls.count { it.verdict == "scam" || (!it.saved && !it.outgoing && it.verdict != "safe") },
+        payments.size to payments.count { it.warning })
+}
+
+@Composable
+private fun SmallAction(title: String, icon: Int, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(60.dp).background(Color.White, RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp).semantics { contentDescription = title },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(32.dp).background(Color(0xFFEEF1F5), CircleShape), contentAlignment = Alignment.Center) { Text(glyph, color = Color(0xFF14213D), fontWeight = FontWeight.Bold) }
+        Box(Modifier.size(32.dp).background(Color(0xFFEEF1F5), CircleShape), contentAlignment = Alignment.Center) { Icon(painterResource(icon), contentDescription = null, tint = Color(0xFF14213D), modifier = Modifier.size(18.dp)) }
         Text(title, style = MaterialTheme.typography.titleSmall, color = Color(0xFF14213D), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -2215,7 +2236,9 @@ private fun ActivityCard(events: List<app.thehro.data.ActivityEvent>, demoMode: 
             else events.forEach { e ->
                 Row(Modifier.fillMaxWidth().then(if (onOpen != null) Modifier.clickable { onOpen(e) } else Modifier), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(38.dp).background(if (e.warning) Color(0xFFFFE4E0) else Color(0xFFE6F4EC), CircleShape), contentAlignment = Alignment.Center) {
-                        Text(when (e.kind) { "call" -> "☎"; "whatsapp" -> "W"; "payment" -> "₹"; else -> "✉" }, color = if (e.warning) Color(0xFFB42318) else Color(0xFF1E7A4F), fontWeight = FontWeight.Bold)
+                        val tint = if (e.warning) Color(0xFFB42318) else Color(0xFF1E7A4F)
+                        if (e.kind == "whatsapp") Text("W", color = tint, fontWeight = FontWeight.Bold)
+                        else Icon(painterResource(when (e.kind) { "call" -> R.drawable.ic_phone; "payment" -> R.drawable.ic_rupee; else -> R.drawable.ic_message }), contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
                     }
                     Column(Modifier.weight(1f)) {
                         Text(e.title, style = MaterialTheme.typography.bodyLarge, color = if (e.warning) Color(0xFFB42318) else Color(0xFF14213D), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2254,7 +2277,7 @@ private fun CallStoryCard(story: app.thehro.core.CallStory.Story, answers: Set<S
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = bg), shape = RoundedCornerShape(22.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(38.dp).background(tint.copy(alpha = .14f), CircleShape), contentAlignment = Alignment.Center) { Text("☎", color = tint, fontWeight = FontWeight.Bold) }
+                Box(Modifier.size(38.dp).background(tint.copy(alpha = .14f), CircleShape), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_phone), contentDescription = null, tint = tint, modifier = Modifier.size(18.dp)) }
                 Column(Modifier.weight(1f)) {
                     Text(s(R.string.story_title), style = MaterialTheme.typography.labelMedium, color = Color(0xFF667085))
                     Text(if (live) s(R.string.story_live, who, mins) else s(R.string.story_ended, who, mins), style = MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.SemiBold)
@@ -2275,7 +2298,7 @@ private fun CallStoryCard(story: app.thehro.core.CallStory.Story, answers: Set<S
                     val on = id in answers
                     Row(Modifier.fillMaxWidth().background(if (on) tint.copy(alpha = .12f) else Color.White, RoundedCornerShape(14.dp)).clickable { onToggleAnswer(id) }.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(if (on) "☑" else "☐", color = if (on) tint else Color(0xFF98A2B3))
+                        Checkbox(checked = on, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = tint))
                         Text(s(label), style = MaterialTheme.typography.bodyMedium, color = ink)
                     }
                 }
@@ -2356,18 +2379,19 @@ private fun RiskReason.local(ctx: Context): String =
 
 @Composable
 private fun WelcomeScreen(onDemo: () -> Unit, onReal: () -> Unit) {
-    data class Page(val bg: Color, val ink: Color, val art: String, val title: String, val body: String)
+    data class Page(val bg: Color, val ink: Color, val art: Int, val title: String, val body: String)
     val pages = listOf(
-        Page(Color(0xFFF2A900), Color(0xFF20180A), "⏸", s(R.string.w1_title), s(R.string.w1_body)),
-        Page(Color(0xFF1B2A4A), Color.White, "📞💬", s(R.string.w2_title), s(R.string.w2_body)),
-        Page(Color(0xFFE1F1E8), Color(0xFF12402B), "🤝", s(R.string.w3_title), s(R.string.w3_body)),
-        Page(Color.White, Color(0xFF1B2A4A), "🔒", s(R.string.w4_title), s(R.string.w4_body))
+        Page(Color(0xFFF2A900), Color(0xFF20180A), R.drawable.ic_thehro_mark, s(R.string.w1_title), s(R.string.w1_body)),
+        Page(Color(0xFF1B2A4A), Color.White, R.drawable.ic_phone, s(R.string.w2_title), s(R.string.w2_body)),
+        Page(Color(0xFFE1F1E8), Color(0xFF12402B), R.drawable.ic_nav_trusted, s(R.string.w3_title), s(R.string.w3_body)),
+        Page(Color.White, Color(0xFF1B2A4A), R.drawable.ic_lock, s(R.string.w4_title), s(R.string.w4_body))
     )
     val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { pages.size + 1 })
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var name by remember { mutableStateOf("") }
     val current = pages.getOrNull(pager.currentPage)
+    SystemBarIcons(onLight = (current?.bg ?: Color.White).luminance() > .5f)
     androidx.activity.compose.BackHandler(enabled = pager.currentPage > 0) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
     Surface(color = current?.bg ?: Color(0xFFEEF1F5), modifier = Modifier.fillMaxSize()) {
         // Android 15+ draws edge to edge: keep Skip and Next clear of the status and navigation bars.
@@ -2381,7 +2405,7 @@ private fun WelcomeScreen(onDemo: () -> Unit, onReal: () -> Unit) {
                 if (page != null) {
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                         Box(Modifier.size(132.dp).background(page.ink.copy(alpha = .1f), CircleShape), contentAlignment = Alignment.Center) {
-                            Text(page.art, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 44.sp), color = page.ink)
+                            Icon(painterResource(page.art), contentDescription = null, tint = if (page.art == R.drawable.ic_thehro_mark) Color.Unspecified else page.ink, modifier = Modifier.size(56.dp))
                         }
                         Spacer(Modifier.height(28.dp))
                         Text(page.title, style = MaterialTheme.typography.headlineLarge, color = page.ink)

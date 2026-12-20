@@ -96,9 +96,9 @@
     <string name="shield_sub_call">Don\'t pay anyone or share an OTP until the call ends. Thehro is holding risky payments.</string>
     <string name="shield_sub_on">Every SMS, WhatsApp message and call on this phone is being checked.</string>
     <string name="shield_sub_off">Turn on the missing checks below so Thehro can see scams coming.</string>
-    <string name="stat_messages">messages</string>
-    <string name="stat_calls">calls</string>
-    <string name="stat_warnings">warnings</string>
+    <string name="stat_messages">Messages</string>
+    <string name="stat_calls">Calls</string>
+    <string name="stat_warnings">Warnings</string>
     <string name="live_now">Live now</string>
     <string name="ringing">Ringing</string>
     <string name="watching">Watching</string>

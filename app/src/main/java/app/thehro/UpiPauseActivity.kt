@@ -1,5 +1,7 @@
 package app.thehro
 
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -77,11 +79,12 @@ class UpiPauseActivity : ComponentActivity() {
         val trustedName = getSharedPreferences("trusted_person", Context.MODE_PRIVATE).getString("name", null)?.takeIf { it.isNotBlank() }
         setContent {
             MaterialTheme {
+                SystemBarIcons(onLight = false)
                 Box(Modifier.fillMaxSize().background(Color(0xFF14213D)).systemBarsPadding().padding(22.dp)) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Spacer(Modifier.height(4.dp))
-                        Box(Modifier.size(52.dp).background(Color(0xFFFFB020), CircleShape), contentAlignment = Alignment.Center) {
-                            Text("✋", fontSize = 26.sp)
+                        Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.ic_thehro_mark), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(52.dp))
                         }
                         Text(stringResource(if (live) R.string.upi_pause_head_live else R.string.upi_pause_head_recent),
                             color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
