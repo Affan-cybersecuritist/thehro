@@ -34,7 +34,7 @@ adb shell cmd role add-role-holder android.app.role.CALL_SCREENING $PKG 0
 adb shell cmd role get-role-holders android.app.role.CALL_SCREENING
 # Skip the welcome pages: a returning user named Kamala.
 adb shell "run-as $PKG mkdir -p shared_prefs"
-printf '%s' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><boolean name=\"complete\" value=\"true\" /><string name=\"user_name\">Kamala</string></map>" > "$OUT/intro.xml"
+printf '%s' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><boolean name=\"complete\" value=\"true\" /><boolean name=\"tour_done\" value=\"true\" /><string name=\"user_name\">Kamala</string></map>" > "$OUT/intro.xml"
 adb push "$OUT/intro.xml" /data/local/tmp/intro.xml
 adb shell "run-as $PKG cp /data/local/tmp/intro.xml shared_prefs/thehro_intro.xml"
 adb shell am start -n $PKG/.MainActivity

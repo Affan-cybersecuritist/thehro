@@ -126,11 +126,18 @@ object CommunityReports {
         return json.getString("access_token")
     }
 
-    private fun post(path: String, body: String, bearer: String?, timeoutMs: Int = 4000): Pair<Int, String> {
+    // Mobile data often takes 2 s or more to reach the backend; read-only lookups (rpc) are retried once, writes never (no double reports).
+    private fun post(path: String, body: String, bearer: String?, timeoutMs: Int = 8000): Pair<Int, String> {
+        if (!path.startsWith("/rest/v1/rpc/")) return send(path, body, bearer, timeoutMs)
+        val first = runCatching { send(path, body, bearer, timeoutMs) }
+        return first.getOrNull()?.takeIf { it.first < 500 } ?: send(path, body, bearer, timeoutMs)
+    }
+
+    private fun send(path: String, body: String, bearer: String?, timeoutMs: Int): Pair<Int, String> {
         val connection = URL(BASE + path).openConnection() as HttpURLConnection
         return try {
             connection.requestMethod = "POST"
-            connection.connectTimeout = 4000
+            connection.connectTimeout = 8000
             connection.readTimeout = timeoutMs
             connection.doOutput = true
             connection.setRequestProperty("apikey", KEY)

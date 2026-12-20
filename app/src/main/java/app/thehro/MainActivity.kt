@@ -115,6 +115,7 @@ import app.thehro.core.Upi
 import app.thehro.data.LocalStore
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -647,7 +648,10 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
         communityReports = 0
         communityChecked = false
         communityPending = !demoMode && RiskEngine.isVpa(payment.vpa)
-        if (communityPending) app.thehro.data.CommunityReports.count(payment.vpa).let { communityReports = it ?: 0; communityChecked = it != null }
+        // The pay button waits for the lookup at most 8 s; a slow network must not hold the person's own payment hostage.
+        if (communityPending) kotlinx.coroutines.withTimeoutOrNull(8_000) {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async { app.thehro.data.CommunityReports.count(payment.vpa) }.await()
+        }.let { communityReports = it ?: 0; communityChecked = it != null }
         communityPending = false
     }
     val payeeIsCaller = !demoMode && app.thehro.telephony.CallGuard.recentUnknownCaller(context)?.let { payment.vpa.substringBefore('@').filter(Char::isDigit).contains(it) } == true
