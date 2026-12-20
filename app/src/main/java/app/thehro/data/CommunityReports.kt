@@ -4,7 +4,11 @@ import android.content.Context
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -74,8 +78,17 @@ object CommunityReports {
     suspend fun alertTrusted(context: Context, kind: String, title: String, detail: String, extra: JSONObject? = null): Boolean = withContext(Dispatchers.IO) {
         val stored = context.getSharedPreferences("trusted_person", Context.MODE_PRIVATE).getString("pair_secret", null) ?: return@withContext false
         val secret = runCatching { app.thehro.security.SecretVault().decrypt(stored) }.getOrNull() ?: return@withContext false
-        sendLocked(context, secret, kind, title, detail, extra)
+        val payload = (extra ?: JSONObject()).apply { if (!has("at")) put("at", System.currentTimeMillis()) }
+        if (sendLocked(context, secret, kind, title, detail, payload)) return@withContext true
+        // Many phones lose mobile data during a voice call, the very moment Thehro alerts; keep trying after the call.
+        // shortcut: retries live in memory and stop if Android kills the process; move to WorkManager if that shows up in the field.
+        val app = context.applicationContext
+        retryScope.launch { for (wait in RETRY_SECONDS) { delay(wait * 1000L); if (sendLocked(app, secret, kind, title, detail, payload)) break } }
+        false
     }
+
+    private val retryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val RETRY_SECONDS = listOf(15L, 30L, 60L, 120L, 240L, 480L)
 
     /** Posts {at, kind, title, detail, ...extra} locked with a key only the paired page holds. Blocking: call off the main thread. */
     fun sendLocked(context: Context, secret: ByteArray, kind: String, title: String, detail: String, extra: JSONObject? = null): Boolean =
