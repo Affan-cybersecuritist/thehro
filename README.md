@@ -43,7 +43,7 @@ India recorded **28.15 lakh cyber fraud cases in 2025 and lost ₹22,495 crore**
 | RBI's one-hour hold idea (discussion paper, Apr 2026) | A fixed delay on transfers above ₹10,000 | A fixed hour is easy to wait out while the scammer is still talking. It did not reach the November draft. |
 | RBI draft: Stop Switch and Trusted Person (Nov 2026, from 1 Jul 2027) | A trusted person approves large bank transfers | UPI is excluded, and the trigger is the amount, not what is happening on the phone. |
 | DoT Fraud Risk Indicator in UPI apps | Warns on numbers already flagged for fraud | Only works once a number is on the list. |
-| **Thehro** | Holds the payment while the call is live, starts the wait after hang-up, resets on call back, trusted person releases with a code, catches swapped QRs | Covers UPI payments started through Thehro (see limits). |
+| **Thehro** | Holds the payment while the call is live, starts the wait after hang-up, resets on call back, trusted person releases with a code, catches swapped QRs | Holds UPI payments started through Thehro; puts a stop screen over 25 UPI, bank and money apps during or just after an unknown call (see limits). |
 
 ## Where the AI is used (and where it is not)
 
@@ -72,9 +72,11 @@ Thehro's own rules decide every payment. They run on the phone, offline, and are
 |---|---|
 | ![One-minute demo intro](docs/screenshots/web-laptop-intro.png) | ![Continue on your phone](docs/screenshots/web-laptop-continue-on-phone.png) |
 
-| Android: hold screen | Web on a phone |
-|---|---|
-| ![Android hold screen](docs/screenshots/android-hold.png) | ![Web home on a phone](docs/screenshots/web-phone-home.png) |
+| Android: hold screen | Android: stop screen over a UPI app | Android: the call's story | Web on a phone |
+|---|---|---|---|
+| ![Android hold screen](docs/screenshots/android-hold.png) | ![Stop screen shown when a UPI app opens during an unknown call](docs/screenshots/android-stop-screen.png) | ![Calls screen with the call story](docs/screenshots/android-call-story.png) | ![Web home on a phone](docs/screenshots/web-phone-home.png) |
+
+Android screenshots are from the automated emulator run (Pixel 6 size) of a full scam call, SMS and payment.
 
 ## Repository layout
 
@@ -99,13 +101,13 @@ archive/            The first Java prototype, kept for reference
 
 ## Limits we know about
 
-- Thehro guards UPI payments started inside it. Someone can still open another UPI app directly, and large digital-arrest transfers often go by NEFT or RTGS, which Thehro does not cover.
+- Thehro holds UPI payments started inside it. If another UPI or bank app is opened during or just after an unknown call, Thehro puts a stop screen over it (with Usage access and "Display over other apps" on), but it cannot block that app. Net banking in a browser and NEFT or RTGS from a computer are not covered.
 - WhatsApp checks see notification previews only. Hidden previews and aggressive battery savers (Honor, Huawei, Xiaomi) can stop checks; Home shows "Paused by phone" with a fix button.
 - The message model scores 98.5% on held-out messages from its training sources but 77% on Indian-style messages it never saw. It is a second opinion next to the rules.
 - The swapped-QR check needs one earlier payment to that shop through Thehro.
 - Community scam reports could be gamed with many anonymous users; CAPTCHA on sign-up is the fix before a public launch.
 - The 30-minute wait and the point weights are design choices, not yet tested with real users.
-- Tested on one Honor phone (Android 13): SMS, WhatsApp messages and calls, phone calls with call-back reset, QR camera and gallery, computer sign-in and sign-out. The APK is signed with a debug key.
+- Tested live on two phones (Honor, Android 13; Motorola, Android 15) and in an automated emulator run of a full scam call, SMS and payment on every change. Releases are signed with one permanent key, so updates install over the old version.
 
 ## Sources
 
