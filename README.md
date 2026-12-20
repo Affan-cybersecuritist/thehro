@@ -9,9 +9,13 @@ Scammers don't hack your phone. They keep you on a call ("CBI", "your bank", "cu
 
 iQOO Builders Cup, India Edition 2026 · FinTech and Commerce · Mohamed Affan H, Chennai Institute of Technology
 
-| Android: the call is still on | Android: why it was stopped | Web: one-minute demo |
-|---|---|---|
-| ![Android home during a call](docs/screenshots/android-home.png) | ![Android payment check](docs/screenshots/android-review.png) | ![Web phone view, payment held](docs/screenshots/web-phone-held.png) |
+**Demo video (3 min, two real phones):** https://drive.google.com/file/d/1skIPQZ90zPjyYpF_ggmZPAf7PCFXf7pm/view
+
+Screenshots from real phones (release v0.2.86):
+
+| Stop screen when Google Pay opens on an unknown call | Payment held: the call is still on | He hung up: the 30-minute wait starts | Trusted person's page: the one-time code |
+|---|---|---|---|
+| ![Stop screen over Google Pay](docs/screenshots/live-stop-screen.png) | ![Hold screen, call still on](docs/screenshots/live-hold-call-on.png) | ![Hold screen, cooling after the call](docs/screenshots/live-hold-cooling.png) | ![Trusted person's page with the release code](docs/screenshots/live-trusted-person-code.png) |
 
 ## The problem
 
@@ -66,15 +70,7 @@ Thehro's own rules decide every payment. They run on the phone, offline, and are
 | Hand-off to UPI | Real `upi://pay` intent | Real link on a phone; QR to the phone on a laptop |
 | Screen sharing | AnyDesk, TeamViewer, RustDesk and AirDroid detected; payment screens block screenshots | Simulated in the demo |
 
-## Screenshots
-
-**Demo video (3 min, two real phones):** https://drive.google.com/file/d/1skIPQZ90zPjyYpF_ggmZPAf7PCFXf7pm/view
-
-Real phones, release v0.2.85 (parent's phone on the left of the demo, scammer's phone on the right):
-
-| Stop screen when Google Pay opens on an unknown call | Payment held: the call is still on | He hung up: the 30-minute wait starts | Trusted person's page: the one-time code |
-|---|---|---|---|
-| ![Stop screen over Google Pay](docs/screenshots/live-stop-screen.png) | ![Hold screen, call still on](docs/screenshots/live-hold-call-on.png) | ![Hold screen, cooling after the call](docs/screenshots/live-hold-cooling.png) | ![Trusted person's page with the release code](docs/screenshots/live-trusted-person-code.png) |
+## More screenshots
 
 
 | Web on a laptop | |
