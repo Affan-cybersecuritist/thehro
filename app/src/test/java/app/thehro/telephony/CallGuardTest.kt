@@ -17,6 +17,12 @@ class CallGuardTest {
         assertFalse(CallGuard.screenedIncoming(observedAt = now - 90_000, lastEndedAt = now - 60_000, whatsApp = false, now = now))
     }
 
+    @Test fun aScreenedCallUsedUpByAHangUpDoesNotCountAgain() {
+        // A missed call Thehro never saw ring: its hang-up stored screen_used_at = observed_at, and onPhoneState passes the later of the two.
+        val observed = now - 60_000
+        assertFalse(CallGuard.screenedIncoming(observedAt = observed, lastEndedAt = maxOf(0L, observed), whatsApp = false, now = now))
+    }
+
     @Test fun anOldScreeningOrAWhatsAppCallerDoesNotCount() {
         assertFalse(CallGuard.screenedIncoming(observedAt = now - 5 * 60_000, lastEndedAt = 0, whatsApp = false, now = now))
         assertFalse(CallGuard.screenedIncoming(observedAt = now - 15_000, lastEndedAt = 0, whatsApp = true, now = now))

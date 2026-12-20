@@ -138,13 +138,17 @@ object CallGuard {
                 // Honor and other OEMs freeze Thehro as the call screen opens, so RINGING can be lost; the screening service
                 // still saw the call. Without this the call counted as outgoing and the after-call payment check never applied.
                 val cc = context.getSharedPreferences("call_context", Context.MODE_PRIVATE)
-                val screened = !heardRing && screenedIncoming(cc.getLong("observed_at", 0), cc.getLong("last_ended_at", 0), cc.contains("wa_last"), now)
+                val screened = !heardRing && screenedIncoming(cc.getLong("observed_at", 0), maxOf(cc.getLong("last_ended_at", 0), cc.getLong("screen_used_at", 0)), cc.contains("wa_last"), now)
                 val rang = heardRing || screened
                 prefs.edit().putString("kind", "phone").putBoolean("answered", true).putBoolean("rang", rang)
                     .putLong("started_at", when { heardRing -> prefs.getLong("started_at", now); screened -> cc.getLong("observed_at", now); else -> now }).apply()
                 show(context, if (rang) incomingCaller(context, now) else Caller.OUTGOING, ringing = false)
             }
-            "IDLE" -> end(context, now)
+            "IDLE" -> {
+                // Any hang-up uses up the screened call, even one Thehro never saw ring, so it can't mark a later outgoing call incoming.
+                context.getSharedPreferences("call_context", Context.MODE_PRIVATE).let { it.edit().putLong("screen_used_at", it.getLong("observed_at", 0)).apply() }
+                end(context, now)
+            }
         }
         // Around a risky call, watch for a UPI app coming to the front (stops by itself once the call window passes).
         UpiAppWatch.start(context)
