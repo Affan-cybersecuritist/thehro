@@ -59,6 +59,15 @@ India recorded **28.15 lakh cyber fraud cases in 2025 and lost ₹22,495 crore**
 | DoT Fraud Risk Indicator in UPI apps | Warns on numbers already flagged for fraud | Only works once a number is on the list. |
 | **Thehro** | Holds the payment while the call is live, starts the wait after hang-up, resets on call back, trusted person releases with a code, catches swapped QRs | Holds UPI payments started through Thehro; puts a stop screen over 25 UPI, bank and money apps during or just after an unknown call (see limits). |
 
+## Who it is for, and how it would reach people
+
+- **Who it protects:** parents and older relatives who pay by UPI, the people digital-arrest callers go after.
+- **Who holds the key:** a son, daughter or friend set as the trusted person. They can release a held payment early, and only after they have spoken to the person.
+- **Today:** a free Android app and web app. Thehro holds payments started inside it, and puts a stop screen over UPI and bank apps during or just after an unknown call. It cannot hold money inside those apps.
+- **The honest gap:** most people will keep paying in Google Pay or PhonePe, not in a new app. The call-aware hold belongs inside UPI and bank apps, as an SDK they can add.
+- **Why now:** RBI's draft Trusted Person rules (Nov 2026, from 1 Jul 2027) cover bank transfers and leave UPI out.
+- **Not proven yet:** no bank or UPI app has looked at it, and no real family has used it.
+
 ## Where the AI is used (and where it is not)
 
 Thehro's own rules decide every payment. They run on the phone, offline, and are unit-tested. AI is a second opinion on messages only:
