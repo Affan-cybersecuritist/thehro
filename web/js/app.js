@@ -1407,23 +1407,17 @@ const TOURS = {
   arrest: [
     { at: 'home', call: 1 },
     { at: 'home', call: 1, el: '#watch' },
-    { at: 'home', call: 1, panel: 1, el: '#msg-box' },
     { at: 'home', call: 1, el: '.qa[data-action="scan"]', tap: 400 },
     { at: 'scan', call: 1, el: '[data-action="sample"][data-i="1"]', tap: 400 },
-    { at: 'intent', call: 1, el: '[data-intent="pay"]', tap: 400 },
     { at: 'amount', call: 1, el: '#amount-form .btn', tap: 400 },
     { at: 'hold', call: 1, el: '.timer' },
-    { at: 'hold', call: 1, el: '.hold-side .card' },
     { at: 'hold', call: 1, panel: 1, el: '#call-kind label', tap: 900 },
-    { at: 'hold', call: 0, el: '.timer' },
-    // The scammer rings back: the clock goes back to waiting. This is the part no warning screen does.
+    // He hangs up, then rings back: the clock goes back to waiting. This is the part no warning screen does.
     { at: 'hold', call: 0, panel: 1, el: '#call-kind label:nth-child(3)', tap: 900 },
     { at: 'hold', call: 1, el: '.timer' },
     { at: 'hold', call: 1, el: '[data-action="helper-demo"]', tap: 400 },
     { at: 'helper', call: 1, el: '#show-code', tap: 2600 },
-    { at: 'code', call: 1, el: '#code-form .btn', tap: 600 },
     { at: 'pay', novelty: 1 },
-    { ...CHIPS, at: 'pay' },
   ],
   olx: [
     { at: 'home' },
