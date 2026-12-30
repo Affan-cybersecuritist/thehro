@@ -632,4 +632,5 @@
     <string name="tour_settings_t">Settings</string>
     <string name="tour_settings_b">Language, who you trust, privacy, and this tour again whenever you want it.</string>
     <string name="setup_turn_on_thehro">Last step: turn on Thehro on this screen, so it can check WhatsApp and SMS messages.</string>
+    <string name="data_disclosure">Turning protection on lets Thehro read call status and the caller\'s number, your contacts (to tell who is a stranger), and message notifications you allow. If you allow usage access, it sees which app is on screen during a risky call. Checks run on this phone. If AI check is on, an unclear message from a stranger is sent to an AI service with numbers masked. You can turn each of these off.</string>
 </resources>

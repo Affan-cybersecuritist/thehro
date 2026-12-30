@@ -1,0 +1,11 @@
+<resources>
+    <string name="sms_whatsapp">WhatsApp</string>
+    <string name="shield_sub_on">इस फ़ोन के हर WhatsApp संदेश और कॉल की जाँच हो रही है।</string>
+    <string name="sms_checks">WhatsApp जाँच</string>
+    <string name="auto_off_body">सूचना ऐक्सेस दें ताकि Thehro हर WhatsApp संदेश आते ही जाँच सके।</string>
+    <string name="no_messages">अभी कोई संदेश नहीं। आने वाला हर WhatsApp संदेश कुछ ही सेकंड में Thehro के फ़ैसले के साथ यहाँ दिखेगा। ये इस फ़ोन पर 7 दिन रहते हैं।</string>
+    <string name="activity_empty">अभी कुछ नहीं जाँचा गया। WhatsApp संदेश या कॉल आते ही कुछ सेकंड में Thehro के फ़ैसले के साथ यहाँ दिखेगा।</string>
+    <string name="tour_shield_b">हरा मतलब ठहरो आपकी कॉल, WhatsApp पर नज़र रख रहा है। संदिग्ध कॉल के दौरान यह पीला हो जाता है, और गिनती बताती है कि आज क्या जाँचा गया।</string>
+    <string name="tour_messages_b">WhatsApp संदेश, उनकी बात और भेजने वाले के हिसाब से जाँचे जाते हैं। कोई भी संदेश यहाँ चिपकाकर खुद जाँचें।</string>
+    <string name="setup_turn_on_thehro">आखिरी कदम: इस स्क्रीन पर Thehro चालू करें, ताकि यह WhatsApp संदेश जाँच सके।</string>
+</resources>

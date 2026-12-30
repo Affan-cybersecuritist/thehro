@@ -1,0 +1,11 @@
+<resources>
+    <string name="sms_whatsapp">WhatsApp</string>
+    <string name="shield_sub_on">இந்தத் தொலைபேசியின் ஒவ்வொரு WhatsApp செய்தி, அழைப்பும் சரிபார்க்கப்படுகிறது.</string>
+    <string name="sms_checks">WhatsApp சரிபார்ப்பு</string>
+    <string name="auto_off_body">ஒவ்வொரு WhatsApp செய்தியையும் வந்தவுடன் Thehro சரிபார்க்க, அறிவிப்பு அணுகலை அனுமதியுங்கள்.</string>
+    <string name="no_messages">இன்னும் செய்திகள் இல்லை. வரும் ஒவ்வொரு WhatsApp செய்தியும் சில நொடிகளில் Thehro-வின் முடிவுடன் இங்கே தெரியும். அவை 7 நாட்கள் இருக்கும்.</string>
+    <string name="activity_empty">இன்னும் எதுவும் சரிபார்க்கவில்லை. WhatsApp செய்தி அல்லது அழைப்பு வந்தவுடன் சில நொடிகளில் Thehro-வின் முடிவுடன் இங்கே தெரியும்.</string>
+    <string name="tour_shield_b">பச்சை என்றால் தெஹ்ரோ உங்கள் அழைப்புகள், WhatsApp-ஐக் கவனிக்கிறது. சந்தேகமான அழைப்பின்போது இது மஞ்சளாகும்; எண்ணிக்கைகள் இன்று சரிபார்த்தவற்றைக் காட்டும்.</string>
+    <string name="tour_messages_b">WhatsApp செய்திகள் அவற்றின் உள்ளடக்கத்தாலும் அனுப்பியவராலும் மதிப்பிடப்படும். எந்தச் செய்தியையும் இங்கே ஒட்டி நீங்களே சரிபாருங்கள்.</string>
+    <string name="setup_turn_on_thehro">கடைசி படி: இந்தத் திரையில் Thehro-ஐ இயக்குங்கள், அப்போது அது WhatsApp செய்திகளைச் சரிபார்க்கும்.</string>
+</resources>
