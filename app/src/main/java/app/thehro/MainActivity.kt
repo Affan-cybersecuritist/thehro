@@ -346,6 +346,7 @@ class MainActivity : ComponentActivity() {
     private fun requestPermissionsAndRole() {
         if (!getSharedPreferences("thehro_intro", MODE_PRIVATE).getBoolean("complete", false)) setupRunning = true
         val needed = arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CONTACTS, Manifest.permission.RECEIVE_SMS)
+            .filter { !BuildConfig.PLAY || it != Manifest.permission.RECEIVE_SMS }
             .filter { ActivityCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (Manifest.permission.READ_PHONE_STATE in needed || (needed.isNotEmpty() && !getSharedPreferences("thehro_permissions", MODE_PRIVATE).getBoolean("asked_v2", false))) {
             getSharedPreferences("thehro_permissions", MODE_PRIVATE).edit().putBoolean("asked_v2", true).apply()
@@ -1008,7 +1009,17 @@ private fun ThehroScreen(initial: Payment?, sharedText: String?, observedCall: C
             paired = !demoMode && pairingSecret != null && secret != null && pairingSecret.contentEquals(secret),
             expectedCode = if (demoMode) trustedCode else secret?.let { ReleaseCode.generate(it, requestId, payment) }.orEmpty(),
             enteredCode = enteredCode,
-            onEnteredCode = { enteredCode = it.filter(Char::isDigit).take(6) },
+            onEnteredCode = {
+                    // Five wrong codes and this hold only ends by waiting; the count survives restarts.
+                    val tries = context.getSharedPreferences("thehro_code_tries", Context.MODE_PRIVATE)
+                    val wrong = tries.getInt(requestId, 0)
+                    val typed = it.filter(Char::isDigit).take(6)
+                    if (demoMode || wrong < 5) {
+                        if (!demoMode && typed.length == 6 && typed != enteredCode && typed != secret?.let { s -> ReleaseCode.generate(s, requestId, payment) })
+                            tries.edit().putInt(requestId, wrong + 1).apply()
+                        enteredCode = typed
+                    }
+                },
             onAskTrusted = ::askTrusted,
             onGenerateCode = { trustedCode = ReleaseCode.generate(secret!!, requestId, payment) },
             onRelease = ::release,
@@ -1900,7 +1911,8 @@ private fun openBackgroundSettings(ctx: Context) {
         Intent("hihonor.intent.action.HSM_STARTUPAPP_MANAGER"),
         Intent("huawei.intent.action.HSM_STARTUPAPP_MANAGER"),
         Intent().setComponent(android.content.ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
-        Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))
+        if (BuildConfig.PLAY) Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        else Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))
     ).firstOrNull { runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
     Toast.makeText(ctx, ctx.getString(R.string.find_thehro_bg), Toast.LENGTH_LONG).show()
 }
@@ -2458,6 +2470,7 @@ private fun WelcomeScreen(onDemo: () -> Unit, onReal: () -> Unit) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
                         Text(s(R.string.setup_title), style = MaterialTheme.typography.headlineLarge, color = Color(0xFF1B2A4A))
                         Text(s(R.string.setup_body), style = MaterialTheme.typography.bodyLarge, color = Color(0xFF536079))
+                        Text(s(R.string.data_disclosure), style = MaterialTheme.typography.bodySmall, color = Color(0xFF536079))
                         OutlinedTextField(value = name, onValueChange = { name = it.take(24) }, label = { Text(s(R.string.name_question)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         Button(onClick = {
                             if (name.isNotBlank()) ctx.getSharedPreferences("thehro_intro", Context.MODE_PRIVATE).edit().putString("user_name", name.trim()).apply()

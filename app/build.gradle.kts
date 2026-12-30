@@ -6,8 +6,15 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// -PthehroPlay builds the Google Play variant: no SMS or battery-exemption permission, never signed with the debug key.
+val play = project.hasProperty("thehroPlay")
+
 android {
     sourceSets["main"].assets.srcDir(rootProject.file("models"))
+    if (play) {
+        sourceSets["release"].manifest.srcFile("src/play/AndroidManifest.xml")
+        sourceSets["release"].res.srcDir("src/play/res")
+    }
     namespace = "app.thehro"
     compileSdk = 36
 
@@ -28,6 +35,7 @@ android {
         }
         // Only the emulator test build treats Android's Settings app as a UPI app, so CI can open one; judges' APKs get "".
         // Only the demo-capture branch build sets this, so the hold screens can be screen-recorded for the demo video; releases never do.
+        buildConfigField("boolean", "PLAY", play.toString())
         buildConfigField("boolean", "DEMO_CAPTURE", (System.getenv("THEHRO_DEMO_CAPTURE") == "1").toString())
         buildConfigField("String", "TEST_UPI_PACKAGE", if (project.hasProperty("thehroEmulator")) "\"com.android.settings\"" else "\"\"")
     }
@@ -55,7 +63,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName(if (keystore != null) "thehro" else "debug")
+            signingConfig = if (keystore != null) signingConfigs.getByName("thehro") else if (play) null else signingConfigs.getByName("debug")
             isMinifyEnabled = false
         }
     }

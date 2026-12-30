@@ -44,7 +44,8 @@ class ThehroMessageListenerService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (getSharedPreferences("thehro_mode", Context.MODE_PRIVATE).getBoolean("demo_active", false)) return
-        val defaultSms = runCatching { Telephony.Sms.getDefaultSmsPackage(this) }.getOrNull()
+        // The Play build has no SMS approval, so it must not read the SMS app through notifications either.
+        val defaultSms = if (app.thehro.BuildConfig.PLAY) null else runCatching { Telephony.Sms.getDefaultSmsPackage(this) }.getOrNull()
         if (!AutomaticMessageMonitor.supports(sbn.packageName, defaultSms)) return
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         if (sbn.notification.visibility == Notification.VISIBILITY_SECRET) return

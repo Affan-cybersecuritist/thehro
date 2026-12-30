@@ -1,0 +1,11 @@
+<resources>
+    <string name="sms_whatsapp">WhatsApp</string>
+    <string name="shield_sub_on">Every WhatsApp message and call on this phone is being checked.</string>
+    <string name="sms_checks">WhatsApp checks</string>
+    <string name="auto_off_body">Allow notification access so Thehro can check every WhatsApp message as it arrives.</string>
+    <string name="no_messages">No messages yet. Every WhatsApp message that arrives shows up here within seconds, with Thehro\'s verdict. They stay on this phone for 7 days.</string>
+    <string name="activity_empty">Nothing checked yet. When a WhatsApp message or call arrives, it shows up here within seconds with Thehro\'s verdict.</string>
+    <string name="tour_shield_b">Green means Thehro is watching your calls and WhatsApp. It turns amber while a suspicious call is on, and the counts show what it checked today.</string>
+    <string name="tour_messages_b">WhatsApp messages, judged by what they say and by who sent them. Paste any message here to check it yourself.</string>
+    <string name="setup_turn_on_thehro">Last step: turn on Thehro on this screen, so it can check WhatsApp messages.</string>
+</resources>
