@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity() {
     private fun continueSetup() {
         if (!setupRunning) return
         setupRunning = false
-        if (!messageMonitoringEnabled.value) {
+        if (!BuildConfig.LITE && !messageMonitoringEnabled.value) {
             Toast.makeText(this, getString(R.string.setup_turn_on_thehro), Toast.LENGTH_LONG).show()
             openNotificationListenerSettings()
         }
@@ -322,7 +322,7 @@ class MainActivity : ComponentActivity() {
         val manager = getSystemService(android.app.NotificationManager::class.java)
         messageAlertsEnabled.value = manager.areNotificationsEnabled() &&
             (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
-        messageMonitoringEnabled.value = manager.isNotificationListenerAccessGranted(
+        messageMonitoringEnabled.value = !BuildConfig.LITE && manager.isNotificationListenerAccessGranted(
             ComponentName(this, app.thehro.messages.ThehroMessageListenerService::class.java))
         // Android drops the listener after app updates and on some OEMs (Honor); ask it to reconnect every time.
         if (messageMonitoringEnabled.value && !app.thehro.messages.ThehroMessageListenerService.connected) {
@@ -346,7 +346,7 @@ class MainActivity : ComponentActivity() {
     private fun requestPermissionsAndRole() {
         if (!getSharedPreferences("thehro_intro", MODE_PRIVATE).getBoolean("complete", false)) setupRunning = true
         val needed = arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CONTACTS, Manifest.permission.RECEIVE_SMS)
-            .filter { !BuildConfig.PLAY || it != Manifest.permission.RECEIVE_SMS }
+            .filter { !(BuildConfig.PLAY || BuildConfig.LITE) || it != Manifest.permission.RECEIVE_SMS }
             .filter { ActivityCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (Manifest.permission.READ_PHONE_STATE in needed || (needed.isNotEmpty() && !getSharedPreferences("thehro_permissions", MODE_PRIVATE).getBoolean("asked_v2", false))) {
             getSharedPreferences("thehro_permissions", MODE_PRIVATE).edit().putBoolean("asked_v2", true).apply()
@@ -1312,7 +1312,7 @@ private fun FinalistHomeScreen(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
             // "Protected" only when calls and messages are both watched, so the pill never contradicts the shield card.
-            val fullyOn = demoMode || (callScreeningEnabled && messageMonitoringEnabled)
+            val fullyOn = demoMode || (callScreeningEnabled && (messageMonitoringEnabled || BuildConfig.LITE))
             Surface(color = if (callActive || callRinging || !fullyOn) Color(0xFFFFF3D4) else Color(0xFFE1F1E8), shape = RoundedCornerShape(50.dp)) {
         Text(s(when { manualCallActive -> R.string.pill_manual; callRinging -> R.string.pill_ringing; callActive -> R.string.pill_on_call; fullyOn -> R.string.pill_protected; else -> R.string.pill_partly_off }), modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium, color = if (callActive || callRinging || !fullyOn) Color(0xFF8A5A00) else Color(0xFF1E7A4F), maxLines = 1)
             }
@@ -1400,7 +1400,7 @@ private fun FinalistHomeScreen(
                 val batteryFree = ctx.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
                 var listenerLive by remember { mutableStateOf(app.thehro.messages.ThehroMessageListenerService.connected) }
                 LaunchedEffect(Unit) { while (true) { listenerLive = app.thehro.messages.ThehroMessageListenerService.connected; kotlinx.coroutines.delay(3000) } }
-                val allOn = demoMode || (callScreeningEnabled && messageMonitoringEnabled && listenerLive && batteryFree)
+                val allOn = demoMode || (callScreeningEnabled && (BuildConfig.LITE || (messageMonitoringEnabled && listenerLive && batteryFree)))
                 Box(Modifier.tourTarget("shield", tourTargets)) { ShieldCard(
                     onCall = callActive || callRinging,
                     allOn = allOn,
@@ -1413,7 +1413,7 @@ private fun FinalistHomeScreen(
                     stats = remember(activity, demoMode) { todayCounts(ctx, activity, demoMode) }.let { c -> listOf("${c[0].first}" to s(R.string.stat_messages), "${c[1].first}" to s(R.string.stat_calls), "${c.sumOf { it.second }}" to s(R.string.stat_warnings)) }
                 ) {
                     MonitorRow(s(R.string.calls), s(when { callActive -> R.string.live_now; callRinging -> R.string.ringing; callScreeningEnabled -> R.string.watching; else -> R.string.off }), callScreeningEnabled || demoMode, if (demoMode) null else onRequestRole)
-                    MonitorRow(s(R.string.sms_whatsapp), s(when { demoMode -> R.string.simulated; !messageMonitoringEnabled -> R.string.off; !listenerLive -> R.string.paused_by_phone; !batteryFree -> R.string.battery_saver; else -> R.string.watching }),
+                    if (!BuildConfig.LITE) MonitorRow(s(R.string.sms_whatsapp), s(when { demoMode -> R.string.simulated; !messageMonitoringEnabled -> R.string.off; !listenerLive -> R.string.paused_by_phone; !batteryFree -> R.string.battery_saver; else -> R.string.watching }),
                         (messageMonitoringEnabled && listenerLive && batteryFree) || demoMode,
                         if (demoMode) null else if (!messageMonitoringEnabled) onSetupMessageMonitoring else { { openBackgroundSettings(ctx) } },
                         s(if (!messageMonitoringEnabled) R.string.turn_on else R.string.fix))
@@ -1520,7 +1520,7 @@ private fun FinalistHomeScreen(
                 }
                 SettingsSection(s(R.string.section_protection)) {
                     SettingsRow(s(R.string.call_protection), onOff(callScreeningEnabled), if (callScreeningEnabled) null else onRequestRole)
-                    SettingsRow(s(R.string.sms_checks), onOff(messageMonitoringEnabled), onSetupMessageMonitoring)
+                    if (!BuildConfig.LITE) SettingsRow(s(R.string.sms_checks), onOff(messageMonitoringEnabled), onSetupMessageMonitoring)
                     SettingsRow(s(R.string.run_background), s(R.string.open)) { openBackgroundSettings(ctx) }
                     SettingsRow(s(R.string.warning_notifs), onOff(messageAlertsEnabled), if (messageAlertsEnabled) null else onSetupMessageAlerts)
                 }
@@ -1648,7 +1648,7 @@ private fun FinalistHomeScreen(
             }
             "message" -> {
                 Text(s(R.string.messages), style = MaterialTheme.typography.headlineSmall, color = ink, fontWeight = FontWeight.SemiBold)
-                if (!messageMonitoringEnabled && !demoMode) {
+                if (!BuildConfig.LITE && !messageMonitoringEnabled && !demoMode) {
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0C7)), shape = RoundedCornerShape(22.dp)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(s(R.string.auto_off), style = MaterialTheme.typography.titleMedium, color = ink, fontWeight = FontWeight.SemiBold)
@@ -1911,7 +1911,7 @@ private fun openBackgroundSettings(ctx: Context) {
         Intent("hihonor.intent.action.HSM_STARTUPAPP_MANAGER"),
         Intent("huawei.intent.action.HSM_STARTUPAPP_MANAGER"),
         Intent().setComponent(android.content.ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
-        if (BuildConfig.PLAY) Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        if (BuildConfig.PLAY || BuildConfig.LITE) Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
         else Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))
     ).firstOrNull { runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
     Toast.makeText(ctx, ctx.getString(R.string.find_thehro_bg), Toast.LENGTH_LONG).show()

@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.RECEIVE_SMS" tools:node="remove" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove" />
+    <application android:label="Thehro Lite" tools:replace="android:label">
+        <receiver android:name=".messages.SmsReceiver" tools:node="remove" />
+        <service android:name=".messages.ThehroMessageListenerService" tools:node="remove" />
+    </application>
+</manifest>

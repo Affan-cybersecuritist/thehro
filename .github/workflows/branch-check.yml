@@ -101,3 +101,29 @@ jobs:
           name: thehro-play-aab
           path: app/build/outputs/bundle/release/app-release.aab*
           retention-days: 14
+
+      - name: Build the Lite APK and check its permissions
+        env:
+          THEHRO_KEYSTORE_PASSWORD: ${{ secrets.THEHRO_KEYSTORE_PASSWORD }}
+          THEHRO_RELEASE_RUN: ${{ github.run_number }}
+        run: |
+          manifest() { find app/build/intermediates/merged_manifest* -name AndroidManifest.xml -path '*release*' | head -1; }
+          report() { echo "== $1"; grep -oE 'android.permission.[A-Z_]+' "$(manifest)" | sort -u; }
+          report play > permissions.txt
+          ./gradlew --no-daemon assembleRelease -PthehroLite
+          report lite >> permissions.txt
+          if grep -E 'RECEIVE_SMS|READ_SMS|SmsReceiver|NotificationListener|NOTIFICATION_LISTENER' "$(manifest)"; then echo "::error::Lite still declares SMS or notification access"; exit 1; fi
+          APK=app/build/outputs/apk/release/app-release.apk
+          SIGNER=$("$ANDROID_HOME"/build-tools/36.0.0/apksigner verify --print-certs "$APK")
+          echo "$SIGNER" | grep -q "CN=Android Debug" && { echo "::error::Lite is signed with the debug key"; exit 1; }
+          mkdir -p lite-out && cp "$APK" lite-out/thehro-lite.apk && cp permissions.txt lite-out/
+          sha256sum lite-out/thehro-lite.apk | tee lite-out/thehro-lite.apk.sha256
+          echo "$SIGNER" > lite-out/signer.txt
+          cat permissions.txt
+
+      - name: Keep the Lite APK with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: thehro-lite-apk
+          path: lite-out/
+          retention-days: 14

@@ -1,0 +1,8 @@
+<resources>
+    <string name="shield_sub_on">Calls on this phone are being checked. Share or paste a message to check it.</string>
+    <string name="no_messages">No messages yet. Share a message to Thehro, or paste it here, to check it. Checked messages stay on this phone for 7 days.</string>
+    <string name="activity_empty">Nothing checked yet. Calls and the messages you share show up here with Thehro\'s verdict.</string>
+    <string name="tour_shield_b">Green means Thehro is watching your calls. It turns amber while a suspicious call is on, and the counts show what it checked today.</string>
+    <string name="tour_messages_b">Share a message to Thehro or paste it here. It is judged by what it says.</string>
+    <string name="data_disclosure">Turning protection on lets Thehro read call status and the caller\'s number, and your contacts (to tell who is a stranger). Lite never reads your SMS or notifications; it checks only messages you share or paste. If you allow usage access, it sees which app is on screen during a risky call. If AI check is on, an unclear message from a stranger is sent to an AI service with numbers masked.</string>
+</resources>

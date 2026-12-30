@@ -8,6 +8,9 @@ plugins {
 
 // -PthehroPlay builds the Google Play variant: no SMS or battery-exemption permission, never signed with the debug key.
 val play = project.hasProperty("thehroPlay")
+// -PthehroLite builds the direct-download variant with no SMS or notification access; it installs beside the full app.
+val lite = project.hasProperty("thehroLite")
+require(!(play && lite)) { "Choose -PthehroPlay or -PthehroLite, not both" }
 
 android {
     sourceSets["main"].assets.srcDir(rootProject.file("models"))
@@ -15,11 +18,16 @@ android {
         sourceSets["release"].manifest.srcFile("src/play/AndroidManifest.xml")
         sourceSets["release"].res.srcDir("src/play/res")
     }
+    if (lite) {
+        sourceSets["release"].manifest.srcFile("src/lite/AndroidManifest.xml")
+        sourceSets["release"].res.srcDir("src/lite/res")
+    }
     namespace = "app.thehro"
     compileSdk = 36
 
     defaultConfig {
         applicationId = "app.thehro"
+        if (lite) { applicationIdSuffix = ".lite"; versionNameSuffix = "-lite" }
         minSdk = 29
         targetSdk = 36
         // Matches the GitHub release tag v0.2.<run>; only release.yml sets THEHRO_RELEASE_RUN, other builds say "0.2-dev".
@@ -36,6 +44,7 @@ android {
         // Only the emulator test build treats Android's Settings app as a UPI app, so CI can open one; judges' APKs get "".
         // Only the demo-capture branch build sets this, so the hold screens can be screen-recorded for the demo video; releases never do.
         buildConfigField("boolean", "PLAY", play.toString())
+        buildConfigField("boolean", "LITE", lite.toString())
         buildConfigField("boolean", "DEMO_CAPTURE", (System.getenv("THEHRO_DEMO_CAPTURE") == "1").toString())
         buildConfigField("String", "TEST_UPI_PACKAGE", if (project.hasProperty("thehroEmulator")) "\"com.android.settings\"" else "\"\"")
     }
@@ -63,7 +72,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = if (keystore != null) signingConfigs.getByName("thehro") else if (play) null else signingConfigs.getByName("debug")
+            signingConfig = if (keystore != null) signingConfigs.getByName("thehro") else if (play || lite) null else signingConfigs.getByName("debug")
             isMinifyEnabled = false
         }
     }
